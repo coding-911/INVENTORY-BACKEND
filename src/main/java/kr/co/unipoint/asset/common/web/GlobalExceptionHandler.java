@@ -53,7 +53,7 @@ class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     ResponseEntity<ApiResponse<ErrorDetail>> handleBusiness(BusinessException e) {
-        return respond(e.errorCode(), e.getMessage(), e.invariant(), List.of(), e.details());
+        return respond(e.errorCode(), e.getMessage(), e.invariant(), e.violations(), e.details());
     }
 
     /** {@code @Valid @RequestBody} 검사 실패. */
