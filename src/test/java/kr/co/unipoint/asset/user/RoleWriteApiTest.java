@@ -14,6 +14,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import kr.co.unipoint.asset.support.TestLogins;
 import kr.co.unipoint.asset.support.TestcontainersConfiguration;
 import org.junit.jupiter.api.BeforeEach;
@@ -159,9 +160,12 @@ class RoleWriteApiTest {
         String code = newCode();
         int threads = 4;
         CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger seq = new AtomicInteger();
+        // 이름은 요청마다 달리 해 코드만 겹치게 한다. 이름까지 겹치면 어느 쪽이 먼저 걸리느냐에 따라 ROLE_NAME_DUPLICATE도 맞는 응답이다
         Callable<String> task = () -> {
+            String name = code + "-" + seq.incrementAndGet();
             start.await();
-            MvcTestResult result = create(manager, "{\"code\":\"" + code + "\",\"name\":\"" + code + "\"}");
+            MvcTestResult result = create(manager, "{\"code\":\"" + code + "\",\"name\":\"" + name + "\"}");
             return result.getResponse().getStatus() + " "
                     + JsonPath.read(result.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.code");
         };
