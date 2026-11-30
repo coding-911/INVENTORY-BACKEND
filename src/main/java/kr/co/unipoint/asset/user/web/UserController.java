@@ -9,6 +9,7 @@ import kr.co.unipoint.asset.user.internal.LoginUser;
 import kr.co.unipoint.asset.user.internal.UserService;
 import kr.co.unipoint.asset.user.internal.UserService.UserFilter;
 import kr.co.unipoint.asset.user.web.request.UserCreateRequest;
+import kr.co.unipoint.asset.user.web.request.UserUpdateRequest;
 import kr.co.unipoint.asset.user.web.response.UserResponse;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
@@ -17,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,7 +27,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 사용자 목록·하나, 계정 만들기 (API 목록 "사용자 목록", "사용자 하나", "계정 만들기"). 계정 관리 화면이 쓴다. {@code USER_MANAGE}만(권한 매트릭스 1.5). */
+/** 사용자 목록·하나, 계정 만들기·수정 (API 목록 "사용자 목록", "사용자 하나", "계정 만들기", "계정 수정"). 계정 관리 화면이 쓴다. {@code USER_MANAGE}만(권한 매트릭스 1.5). */
 @RestController
 @RequestMapping("/api/v1/user")
 @PreAuthorize("hasAuthority('USER_MANAGE')")
@@ -65,5 +67,21 @@ class UserController {
     @GetMapping("/{id}")
     ApiResponse<UserResponse> get(@PathVariable UUID id) {
         return ApiResponse.ok(UserResponse.from(userService.get(id)));
+    }
+
+    @PatchMapping("/{id}")
+    ApiResponse<UserResponse> update(
+            @AuthenticationPrincipal LoginUser user,
+            @PathVariable UUID id,
+            @Valid @RequestBody UserUpdateRequest request) {
+        return ApiResponse.ok(UserResponse.from(userService.update(
+                id,
+                request.version(),
+                request.loginId(),
+                request.name(),
+                request.email(),
+                request.roleId(),
+                request.isActive(),
+                user.id())));
     }
 }
