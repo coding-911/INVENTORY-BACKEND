@@ -33,7 +33,7 @@
 | DB | PostgreSQL | 18 (18.x 최신 패치) | 모듈별 스키마. 공식 지원 2030-11까지. `uuidv7()` 내장. DDL은 18.7에서 검증(2026-11-24) |
 | DB 마이그레이션 | Flyway (core + database-postgresql) ★ | Boot 관리 | 스키마 변경 이력. 운영에서는 Hibernate가 테이블을 만들지 않는다(`ddl-auto=validate`) |
 | JSON | Jackson 3 ★ | Boot 관리 | 금액은 문자열, 기록 시각은 시간대 포함 (API 명세서 1.8) |
-| API 문서 | springdoc-openapi (webmvc-ui) | 3.x | Boot 4 전용 버전. 코드에서 OpenAPI를 만들고, 프론트의 TypeScript 타입도 여기서 만든다. API를 바꾸는 PR에는 빌드가 만든 `docs/api/openapi.json`을 함께 커밋하고, CI가 최신인지 비교한다(프론트 저장소가 이 파일에서 타입을 만든다, ADR-18). 운영에서는 문서 화면을 끄거나 관리자만 |
+| API 문서 | springdoc-openapi (webmvc-ui) | 3.x | Boot 4 전용 버전. 코드에서 OpenAPI를 만들고, 프론트의 TypeScript 타입도 여기서 만든다. API를 바꾸는 PR에는 빌드가 만든 `docs/api/openapi.json`을 함께 커밋하고, CI가 최신인지 비교한다(프론트 저장소가 이 파일에서 타입을 만든다, ADR-18). 운영에서는 끈다. 개발 PC(`local` 프로필)와 비교 테스트(`OpenApiSpecTest`)에서만 켠다. 파일을 다시 만드는 명령은 `./gradlew test --tests '*OpenApiSpecTest' -Popenapi.update=true` |
 | 코드 줄이기 | Lombok ★ | Boot 관리 | 쓸 수 있는 애너테이션을 제한한다 (개발 컨벤션 2절) |
 | 객체 변환 | MapStruct | 1.6.x | 엔티티 → 응답 DTO만. 요청 → 엔티티에는 쓰지 않는다 (개발 컨벤션 3절). Lombok과 함께 쓸 때 `lombok-mapstruct-binding`을 넣는다 |
 | 캐시 | Spring Cache + Caffeine ★ | Boot 관리 | 서버 메모리 캐시. 바뀌는 일이 드문 기준 정보처럼 짧게 캐시할 값만. 재고·금액은 캐시하지 않는다 |

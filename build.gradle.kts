@@ -33,6 +33,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-session-jdbc")
     implementation("org.springframework.modulith:spring-modulith-starter-core")
+    implementation(libs.springdoc.webmvc.ui)
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
     developmentOnly("org.springframework.boot:spring-boot-docker-compose")
@@ -52,6 +53,8 @@ tasks.bootRun {
 
 tasks.test {
     useJUnitPlatform()
+    // ./gradlew test --tests '*OpenApiSpecTest' -Popenapi.update=true 로 docs/api/openapi.json을 다시 만든다 (ADR-18)
+    systemProperty("openapi.update", providers.gradleProperty("openapi.update").getOrElse("false"))
     finalizedBy(tasks.jacocoTestReport)
 }
 

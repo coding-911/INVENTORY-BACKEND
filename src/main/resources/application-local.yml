@@ -8,3 +8,11 @@ asset:
   first-admin: # 개발 편의 기본값 admin/1234 (2026-11-25). 개발 PC(local 프로필)에서만 쓸 수 있다
     login-id: ${ADMIN_LOGIN_ID:admin}
     password: ${ADMIN_PASSWORD:1234}
+
+springdoc: # 개발 PC에서만 문서와 화면(/swagger-ui.html)을 켠다. 로그인한 세션으로 호출하고, 쓰기 요청에는 XSRF-TOKEN을 붙인다
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    csrf:
+      enabled: true
