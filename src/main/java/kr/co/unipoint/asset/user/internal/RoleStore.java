@@ -47,6 +47,14 @@ class RoleStore {
                 .optional();
     }
 
+    /** 그 역할인 계정(삭제된 계정 제외)이 있는지 (R4). {@code ix_users_role_id}를 쓴다. */
+    boolean isInUse(UUID roleId) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM auth.users WHERE role_id = :roleId AND deleted_at IS NULL)")
+                .param("roleId", roleId)
+                .query(Boolean.class)
+                .single();
+    }
+
     List<PermissionView> findAllPermissions() {
         return jdbc.sql("SELECT code, name, description FROM auth.permissions ORDER BY sort_order")
                 .query((rs, rowNum) ->

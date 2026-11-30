@@ -223,9 +223,70 @@
           }
         },
         "tags" : [ "role-controller" ]
+      },
+      "post" : {
+        "operationId" : "roleCreate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RoleCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseRoleResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "role-controller" ]
       }
     },
     "/api/v1/user/role/{id}" : {
+      "delete" : {
+        "operationId" : "roleDelete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RoleDeleteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "role-controller" ]
+      },
       "get" : {
         "operationId" : "roleGet",
         "parameters" : [ {
@@ -237,6 +298,41 @@
             "format" : "uuid"
           }
         } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseRoleResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "role-controller" ]
+      },
+      "patch" : {
+        "operationId" : "roleUpdate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RoleUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
         "responses" : {
           "200" : {
             "content" : {
@@ -570,6 +666,45 @@
           }
         }
       },
+      "RoleCreateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string",
+            "maxLength" : 30,
+            "minLength" : 0,
+            "pattern" : "[A-Z][A-Z0-9_]*"
+          },
+          "description" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 50,
+            "minLength" : 0
+          },
+          "permissions" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "PARTNER_MANAGE", "PRODUCT_MANAGE", "MASTER_MANAGE", "DOCUMENT_MANAGE", "STOCK_OPERATE", "STOCK_ADJUST", "APPROVE", "CLOSING", "RECORD_CORRECT", "AUDIT_VIEW", "USER_MANAGE", "COST_VIEW", "COST_EDIT" ]
+            }
+          }
+        },
+        "required" : [ "code", "name" ]
+      },
+      "RoleDeleteRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "version" ]
+      },
       "RoleResponse" : {
         "type" : "object",
         "properties" : {
@@ -605,6 +740,34 @@
             "format" : "int32"
           }
         }
+      },
+      "RoleUpdateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "description" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 50,
+            "minLength" : 0,
+            "pattern" : "(?s).*\\S.*"
+          },
+          "permissions" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "PARTNER_MANAGE", "PRODUCT_MANAGE", "MASTER_MANAGE", "DOCUMENT_MANAGE", "STOCK_OPERATE", "STOCK_ADJUST", "APPROVE", "CLOSING", "RECORD_CORRECT", "AUDIT_VIEW", "USER_MANAGE", "COST_VIEW", "COST_EDIT" ]
+            }
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "version" ]
       },
       "Warning" : {
         "type" : "object",
