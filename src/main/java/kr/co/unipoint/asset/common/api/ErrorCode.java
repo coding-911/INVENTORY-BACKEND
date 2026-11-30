@@ -24,6 +24,7 @@ public enum ErrorCode {
     PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "현재 비밀번호가 맞지 않습니다"),
     CURRENCY_CODE_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 있는 통화입니다"),
     CURRENCY_KRW_REQUIRED(HttpStatus.BAD_REQUEST, "원화는 끌 수 없습니다"),
+    USER_LOGIN_ID_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 있는 로그인 ID입니다"),
     ROLE_CODE_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 있는 역할 코드입니다"),
     ROLE_NAME_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 있는 역할 이름입니다"),
     ROLE_LOCKED(HttpStatus.BAD_REQUEST, "관리자 역할은 바꾸거나 지울 수 없습니다"),
