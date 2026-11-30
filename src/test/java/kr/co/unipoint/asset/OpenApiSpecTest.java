@@ -2,10 +2,12 @@ package kr.co.unipoint.asset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jayway.jsonpath.JsonPath;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import kr.co.unipoint.asset.support.TestcontainersConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,6 +53,24 @@ class OpenApiSpecTest {
                 .as(
                         "docs/api/openapi.json이 코드와 다르다. ./gradlew test --tests '*OpenApiSpecTest' -Popenapi.update=true 로 다시 만들어 커밋한다")
                 .isEqualTo(current);
+    }
+
+    /**
+     * operationId는 "컨트롤러 + 메서드" 규칙(OpenApiConfig)으로 만들고 겹치지 않는다. 겹치면 springdoc이 {@code _1}을 붙이므로 밑줄이 있으면 겹친
+     * 것이다. 컨트롤러 안에서 메서드 이름을 다르게 지어 고친다.
+     */
+    @Test
+    void operationId는_겹치지_않고_컨트롤러와_메서드_이름으로_만든다() throws IOException {
+        MvcTestResult result = mvc.get().uri("/v3/api-docs").exchange();
+        assertThat(result).hasStatus(HttpStatus.OK);
+        List<String> ids = JsonPath.read(
+                result.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.paths.*.*.operationId");
+
+        assertThat(ids)
+                .isNotEmpty()
+                .doesNotHaveDuplicates()
+                .allMatch(id -> id.matches("[a-z][A-Za-z0-9]*"), "카멜 표기, 밑줄 없음");
+        assertThat(ids).contains("currencyList", "authLogin", "authLogout", "authMe");
     }
 
     /** 줄바꿈을 LF로, 파일 끝 줄바꿈 하나로 맞춘다. */

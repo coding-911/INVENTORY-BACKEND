@@ -4,8 +4,10 @@ import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.servers.Server;
 import java.util.List;
+import org.springdoc.core.customizers.OperationCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.util.StringUtils;
 
 /**
  * API 문서(springdoc)의 머리 정보. 프론트 저장소가 {@code docs/api/openapi.json}에서 타입을 만든다 (ADR-18).
@@ -24,5 +26,19 @@ class OpenApiConfig {
                         .version("v1")
                         .description("규칙은 docs/api/api-spec.md, API별 권한은 docs/rules/permissions.md를 본다."))
                 .servers(List.of(new Server().url("/")));
+    }
+
+    /**
+     * operationId = 컨트롤러 이름({@code Controller} 뺌, 첫 글자 소문자) + 메서드 이름(첫 글자 대문자). 예: {@code CurrencyController.list} →
+     * {@code currencyList}. 메서드 이름만 쓰면 컨트롤러가 늘 때 springdoc이 {@code list_1}처럼 번호를 붙이고, 그 번호는 API가 추가되는 순서에 따라
+     * 바뀐다. 겹치면 OpenApiSpecTest가 실패한다.
+     */
+    @Bean
+    OperationCustomizer operationIdByController() {
+        return (operation, handlerMethod) -> {
+            String controller = handlerMethod.getBeanType().getSimpleName().replaceFirst("Controller$", "");
+            return operation.operationId(StringUtils.uncapitalize(controller)
+                    + StringUtils.capitalize(handlerMethod.getMethod().getName()));
+        };
     }
 }

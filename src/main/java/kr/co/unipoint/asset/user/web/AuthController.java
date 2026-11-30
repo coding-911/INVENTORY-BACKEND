@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 로그인, 내 정보, 본인 비밀번호 변경 (API 목록 "로그인·로그아웃", "내 정보", "본인 비밀번호 변경"). 로그아웃({@code POST /api/v1/user/logout})은 스프링 시큐리티가 처리한다.
+ * 로그인·로그아웃, 내 정보, 본인 비밀번호 변경 (API 목록 "로그인·로그아웃", "내 정보", "본인 비밀번호 변경"). 로그아웃은 스프링 시큐리티가 처리한다({@link #logout()}).
  */
 @RestController
 @RequestMapping("/api/v1/user")
@@ -44,6 +44,16 @@ class AuthController {
         LoginResult result = loginService.login(request.loginId(), request.password());
         sessions.start(result.user(), httpRequest, httpResponse);
         return ApiResponse.ok(MeResponse.from(result.profile()));
+    }
+
+    /**
+     * 로그아웃. 실제로는 보안 필터({@code SecurityConfig}의 logout)가 이 경로를 먼저 받아 세션을 끝내고 200 {@code OK}를 주므로 이 메서드는 불리지
+     * 않는다. 다른 API와 같이 API 문서(openapi.json)에 나오게 하려고 둔다(ADR-18: 프론트는 이 문서로만 API 타입을 만든다). 로그인하지 않았어도 200이다.
+     * 동작은 AuthApiTest가 확인한다.
+     */
+    @PostMapping("/logout")
+    ApiResponse<Void> logout() {
+        throw new IllegalStateException("로그아웃은 보안 필터가 처리한다. SecurityConfig의 logout 설정을 확인한다");
     }
 
     @GetMapping("/me")

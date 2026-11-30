@@ -11,7 +11,7 @@
   "paths" : {
     "/api/v1/cost/currency" : {
       "get" : {
-        "operationId" : "list",
+        "operationId" : "currencyList",
         "parameters" : [ {
           "in" : "query",
           "name" : "isActive",
@@ -23,7 +23,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseListCurrencyResponse"
                 }
@@ -35,7 +35,7 @@
         "tags" : [ "currency-controller" ]
       },
       "post" : {
-        "operationId" : "add",
+        "operationId" : "currencyAdd",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -49,7 +49,7 @@
         "responses" : {
           "201" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseCurrencyResponse"
                 }
@@ -63,7 +63,7 @@
     },
     "/api/v1/cost/currency/{code}" : {
       "patch" : {
-        "operationId" : "update",
+        "operationId" : "currencyUpdate",
         "parameters" : [ {
           "in" : "path",
           "name" : "code",
@@ -85,7 +85,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseCurrencyResponse"
                 }
@@ -99,7 +99,7 @@
     },
     "/api/v1/user/login" : {
       "post" : {
-        "operationId" : "login",
+        "operationId" : "authLogin",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -113,7 +113,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseMeResponse"
                 }
@@ -125,13 +125,31 @@
         "tags" : [ "auth-controller" ]
       }
     },
-    "/api/v1/user/me" : {
-      "get" : {
-        "operationId" : "me",
+    "/api/v1/user/logout" : {
+      "post" : {
+        "operationId" : "authLogout",
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/user/me" : {
+      "get" : {
+        "operationId" : "authMe",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseMeResponse"
                 }
@@ -145,7 +163,7 @@
     },
     "/api/v1/user/me/password" : {
       "post" : {
-        "operationId" : "changePassword",
+        "operationId" : "authChangePassword",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -159,7 +177,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseVoid"
                 }
