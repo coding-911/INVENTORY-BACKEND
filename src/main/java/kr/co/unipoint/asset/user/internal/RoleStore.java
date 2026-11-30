@@ -33,8 +33,9 @@ class RoleStore {
         this.jdbc = jdbc;
     }
 
+    /** 코드 순. 코드는 대문자·숫자·밑줄이라 DB 언어 설정과 상관없이 문자 코드 순({@code COLLATE "C"})으로 고정한다. */
     List<RoleView> findAll() {
-        return jdbc.sql(ROLE_COLUMNS + "ORDER BY r.created_at, r.code")
+        return jdbc.sql(ROLE_COLUMNS + "ORDER BY r.code COLLATE \"C\"")
                 .query(RoleStore::role)
                 .list();
     }

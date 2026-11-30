@@ -191,11 +191,11 @@
     },
     "/api/v1/user/permission" : {
       "get" : {
-        "operationId" : "permissions",
+        "operationId" : "rolePermissions",
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseListPermissionResponse"
                 }
@@ -209,11 +209,11 @@
     },
     "/api/v1/user/role" : {
       "get" : {
-        "operationId" : "roles",
+        "operationId" : "roleList",
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseListRoleResponse"
                 }
@@ -227,7 +227,7 @@
     },
     "/api/v1/user/role/{id}" : {
       "get" : {
-        "operationId" : "role",
+        "operationId" : "roleGet",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -240,7 +240,7 @@
         "responses" : {
           "200" : {
             "content" : {
-              "*/*" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseRoleResponse"
                 }

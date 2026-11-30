@@ -21,7 +21,7 @@ public class RoleService {
         this.roles = roles;
     }
 
-    /** 삭제된 역할은 빼고, 만든 순서(같으면 코드 순)로 준다. 역할은 몇 개뿐이라 페이지가 없다. */
+    /** 삭제된 역할은 빼고 코드 순으로 준다(2026-11-30 확정). 역할은 몇 개뿐이라 페이지가 없다. */
     @Transactional(readOnly = true)
     public List<RoleView> list() {
         return roles.findAll();

@@ -2,7 +2,10 @@ package kr.co.unipoint.asset.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -46,17 +49,18 @@ class RoleReadApiTest {
     }
 
     @Test
-    void 역할_목록은_일반_사용자도_보고_기본_역할_6개가_만든_순서로_먼저_온다() {
+    void 역할_목록은_일반_사용자도_보고_코드_순이며_기본_역할_6개가_있다() throws IOException {
+        logins.loginWithPermissions(); // 기본 역할 사이에 들어가는 코드(T_…)의 역할을 하나 더 둔다
         Cookie viewer = logins.loginAs("USER_BASIC");
 
         MvcTestResult result = mvc.get().uri("/api/v1/user/role").cookie(viewer).exchange();
 
         assertThat(result).hasStatus(HttpStatus.OK);
-        assertThat(result)
-                .bodyJson()
-                .extractingPath("$.data[0:6].code")
-                .asArray()
-                .containsExactly(
+        List<String> codes =
+                JsonPath.read(result.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.data[*].code");
+        assertThat(codes).isSorted();
+        assertThat(codes)
+                .containsSubsequence(
                         "ADMIN",
                         "OPERATOR_BASIC",
                         "OPERATOR_COST_EDIT",

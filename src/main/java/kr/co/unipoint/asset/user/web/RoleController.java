@@ -26,13 +26,13 @@ class RoleController {
     }
 
     @GetMapping("/role")
-    ApiResponse<List<RoleResponse>> roles() {
+    ApiResponse<List<RoleResponse>> list() {
         return ApiResponse.ok(
                 roleService.list().stream().map(RoleResponse::from).toList());
     }
 
     @GetMapping("/role/{id}")
-    ApiResponse<RoleResponse> role(@PathVariable UUID id) {
+    ApiResponse<RoleResponse> get(@PathVariable UUID id) {
         return ApiResponse.ok(RoleResponse.from(roleService.get(id)));
     }
 
