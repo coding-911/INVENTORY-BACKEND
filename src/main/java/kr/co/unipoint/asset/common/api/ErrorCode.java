@@ -24,6 +24,11 @@ public enum ErrorCode {
     PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "현재 비밀번호가 맞지 않습니다"),
     CURRENCY_CODE_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 있는 통화입니다"),
     CURRENCY_KRW_REQUIRED(HttpStatus.BAD_REQUEST, "원화는 끌 수 없습니다"),
+    ROLE_CODE_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 있는 역할 코드입니다"),
+    ROLE_NAME_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 있는 역할 이름입니다"),
+    ROLE_LOCKED(HttpStatus.BAD_REQUEST, "관리자 역할은 바꾸거나 지울 수 없습니다"),
+    ROLE_IN_USE(HttpStatus.BAD_REQUEST, "이 역할을 쓰는 계정이 있어 지울 수 없습니다"),
+    ROLE_COST_EDIT_WITHOUT_VIEW(HttpStatus.BAD_REQUEST, "금액 수정에는 금액 보기가 함께 있어야 합니다"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다");
 
     private final HttpStatus status;
