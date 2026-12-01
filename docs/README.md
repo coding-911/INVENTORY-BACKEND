@@ -21,8 +21,8 @@
 | `rules/permissions.md` | 권한 매트릭스 | 권한 13개와 근거, 역할과 기본 역할 6개, 역할 규칙, 조건 표기, 기본과 다른 API, 같은 API 안 권한별 규칙 |
 | `dev/directory-structure.md` | 디렉토리 구조 | 저장소·패키지 구조, 모듈 목록, 모듈 안 DDD 계층(web·application·domain·infrastructure), 의존 규칙, Flyway 파일 이름 |
 | `dev/tech-stack.md` | 백엔드 기술 스택 | 버전, 쓰지 않는 기술, 실행 구성, 배포 |
-| `dev/conventions.md` | 개발 컨벤션 | Lombok·DTO와 변환·엔티티·조회·트랜잭션·오류·날짜·테스트·Git 규칙 |
-| `adr/adr-19-ddd-layers.md` | 기술적 의사 결정 ADR-19 | 모듈 안 DDD 계층(web·application·domain·infrastructure), 저장소를 domain 인터페이스와 infrastructure 구현으로 나눈 이유, 조회·변환 방법(MapStruct·Specification 제외), LayerRulesTest |
+| `dev/conventions.md` | 개발 컨벤션 | Lombok·DTO·MapStruct·엔티티·조회·트랜잭션·오류·날짜·테스트·Git 규칙 |
+| `adr/adr-19-ddd-layers.md` | 기술적 의사 결정 ADR-19 | 모듈 안 DDD 계층(web·application·domain·infrastructure), 저장소를 domain 인터페이스와 infrastructure 구현으로 나눈 이유, 조회 방법(Specification 제외)과 MapStruct 범위(View → 응답만), LayerRulesTest |
 | `adr/adr-17-session-login.md` | 기술적 의사 결정 ADR-17 | 인증 방식(세션 로그인)으로 바꾼 원인, 로그인 화면 위치·세션 저장·수명·쿠키·CSRF·권한 반영·첫 관리자의 후보와 이유 (2026-11-25) |
 
 변환하면서 바뀐 것: 노션의 글자 색(파란 글씨 = 정의서 v1.1 이후 새로 정한 내용)은 없어졌다. 노션 링크는 그대로 남아 있다.

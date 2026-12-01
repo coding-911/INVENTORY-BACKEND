@@ -35,6 +35,7 @@
 | JSON | Jackson 3 ★ | Boot 관리 | 금액은 문자열, 기록 시각은 시간대 포함 (API 명세서 1.8) |
 | API 문서 | springdoc-openapi (webmvc-ui) | 3.x | Boot 4 전용 버전. 코드에서 OpenAPI를 만들고, 프론트의 TypeScript 타입도 여기서 만든다. API를 바꾸는 PR에는 빌드가 만든 `docs/api/openapi.json`을 함께 커밋하고, CI가 최신인지 비교한다(프론트 저장소가 이 파일에서 타입을 만든다, ADR-18). 운영에서는 끈다. 개발 PC(`local` 프로필)와 비교 테스트(`OpenApiSpecTest`)에서만 켠다. 파일을 다시 만드는 명령은 `./gradlew test --tests '*OpenApiSpecTest' -Popenapi.update=true`. operationId는 컨트롤러 이름 + 메서드 이름(`currencyList`)으로 자동으로 만들고 겹치면 테스트가 실패한다. 보안 필터가 처리하는 로그아웃도 컨트롤러에 문서용 메서드를 두어 다른 API처럼 문서에 나오게 한다 |
 | 코드 줄이기 | Lombok ★ | Boot 관리 | 쓸 수 있는 애너테이션을 제한한다 (개발 컨벤션 2절) |
+| 객체 변환 | MapStruct | 1.6.x | 조회 결과(View) → 응답·모듈 간 DTO만. 요청 → 엔티티, 엔티티 → DTO에는 쓰지 않는다 (개발 컨벤션 3절). Lombok과 함께 쓸 때 `lombok-mapstruct-binding`을 넣는다 |
 | 캐시 | Spring Cache + Caffeine ★ | Boot 관리 | 서버 메모리 캐시. 바뀌는 일이 드문 기준 정보처럼 짧게 캐시할 값만. 재고·금액은 캐시하지 않는다 |
 | 일정 작업 | Spring Scheduling (`@Scheduled`) ★ | Boot 관리 | 매일 새벽 정합성 점검, 보증 만료 알림, 오래된 중복 요청 키 정리. 서버가 한 대라 중복 실행 방지(ShedLock)는 필요 없다 |
 | 로그 | SLF4J + Logback, 구조화 로그(JSON) ★ | Boot 관리 | 운영은 JSON 한 줄 로그, 개발은 읽기 쉬운 형식. 비밀번호·세션 쿠키·금액은 로그에 남기지 않는다 |
@@ -96,8 +97,7 @@
 | WebSocket, SSE | 알림은 "우선 화면 알림만"으로 정했다 | 화면이 주기적으로 알림 목록 조회 |
 | WebFlux(반응형) | JPA·행 잠금과 맞지 않고 코드가 복잡해진다 | Web MVC |
 | QueryDSL | 원래 프로젝트의 관리가 멈춰 커뮤니티 포크만 남았다 | JdbcClient |
-| JPA Specification | Spring Data 타입이라 domain의 저장소 인터페이스에 둘 수 없다. 조회는 JdbcClient로 한다 (ADR-19) | JdbcClient |
-| MapStruct | 조회는 SQL이 View record를 바로 채우고, 쓰기는 엔티티 메서드로만 값을 바꿔 엔티티 → DTO 자동 변환이 필요한 곳이 없다 (ADR-19) | 응답 record의 `from(view)` 정적 메서드 |
+| JPA Specification | 엔티티 단위로 읽어 화면에 필요한 열만 고르거나 합계를 낼 수 없고, 다른 모듈은 id로만 가리켜 연관이 없으니 조인 조건을 걸 수 없다. 조회 기술을 둘로 나누지 않기 위해 검색도 SQL로 한다 (ADR-19) | JdbcClient |
 | H2 등 메모리 DB | PostgreSQL 전용 기능을 테스트할 수 없다 | Testcontainers |
 | Apache Tika | 첨부 형식이 PDF·JPEG·PNG 세 가지뿐이다 | 파일 앞부분 서명 직접 확인 |
 | ShedLock | 서버가 한 대다 | `@Scheduled` |

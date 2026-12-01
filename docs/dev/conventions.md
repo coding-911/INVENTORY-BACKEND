@@ -23,7 +23,7 @@
 - 요청·응답 DTO는 `record`라 Lombok이 필요 없다.
 - 엔티티의 equals·hashCode는 쓰지 않거나, 필요하면 id만으로 직접 쓴다.
 
-## 3. DTO와 변환
+## 3. DTO와 MapStruct
 
 **DTO는 용도별로 나눈다.** 엔티티의 모든 속성을 담은 DTO 하나를 돌려 쓰지 않는다.
 
@@ -38,15 +38,35 @@
 
 **금액 필드**: `COST_VIEW` 권한이 없으면 필드 자체가 없어야 한다(INV-83). 금액 없는 응답과 금액 있는 응답을 따로 두고(예: `TradeLineResponse` / `TradeLineWithPriceResponse`), 서비스가 권한을 보고 고른다. null로 채워 보내지 않는다. OpenAPI에서는 금액 필드를 필수로 표시하지 않는다. 프론트가 자동 생성한 타입에서 "없을 수도 있음"으로 받기 위해서다(프론트엔드 개발 컨벤션 3절).
 
-**변환 방법** (변환 라이브러리는 쓰지 않는다)
+**변환 방법과 MapStruct 사용 범위**
 
 | 경우 | 방법 |
 |---|---|
-| 조회 (상세·목록) | 엔티티를 거치지 않는다. 조회 구현이 필요한 열만 골라 View record로 받고, 응답은 `ProductResponse.from(view)` 정적 메서드로 만든다 |
-| 등록·수정 (요청 → 엔티티) | 엔티티의 생성 메서드나 업무 메서드(`document.confirm()`, `line.changeQuantity(…)`)로만 값을 바꾼다. 자동 복사는 검증과 변경 이력을 건너뛸 수 있다. 응답은 저장 뒤 조회로 만든다 |
-| 모듈 간 DTO | `api/dto` record의 정적 메서드나 application 서비스에서 직접 만든다 |
+| 조회 (View → 응답) | 엔티티를 거치지 않는다. 조회 구현이 필요한 열만 골라 View record로 받고, 응답은 MapStruct 매퍼로 만든다. 매퍼는 `{모듈}/web/response`에 둔다 |
+| 모듈 간 DTO (View → `api/dto`) | MapStruct. 매퍼는 `api` 인터페이스를 구현하는 `application`에 둔다 |
+| 등록·수정 (요청 → 엔티티) | **MapStruct를 쓰지 않는다.** 엔티티의 생성 메서드나 업무 메서드(`document.confirm()`, `line.changeQuantity(…)`)로만 값을 바꾼다. 자동 복사는 검증과 변경 이력을 건너뛸 수 있다. 응답은 저장 뒤 조회로 만든다 |
+| 엔티티 → 무엇이든 | 쓰지 않는다. 조회는 엔티티를 거치지 않는다 |
 
-- `from` 안에 업무 로직(계산·권한 판단)을 넣지 않는다. 금액 계산·잔량 계산은 서비스·도메인·SQL에서 하고 결과만 옮긴다.
+**공통 설정** (모든 매퍼가 `config`로 쓴다)
+
+```java
+@MapperConfig(
+    componentModel = MappingConstants.ComponentModel.SPRING,
+    injectionStrategy = InjectionStrategy.CONSTRUCTOR,
+    unmappedTargetPolicy = ReportingPolicy.ERROR)   // 응답 필드를 못 채우면 빌드 실패
+public interface CommonMapperConfig {}
+
+@Mapper(config = CommonMapperConfig.class)
+interface ProductResponseMapper {
+    ProductResponse toResponse(ProductView view);
+    TradeLineResponse toResponse(TradeLineView view);
+    TradeLineWithPriceResponse toResponseWithPrice(TradeLineView view);   // 금액 있는 응답
+}
+```
+
+- 필드는 이름으로 맞춘다. 같은 타입 필드의 순서를 바꿔 넣는 실수와 빠진 필드를 빌드에서 잡기 위해서다. 이름이 다르면 `@Mapping`으로 지정한다.
+- 매퍼 안에 업무 로직(계산·권한 판단)을 넣지 않는다. 금액 응답을 쓸지는 서비스가 권한을 보고 정하고, 금액·잔량 계산은 서비스·도메인·SQL에서 한다. 매퍼는 옮기기만 한다.
+- `CommonMapperConfig`는 `common/api`에 둔다.
 
 ## 4. 엔티티
 
@@ -63,7 +83,7 @@
 
 - `spring.jpa.open-in-view=false`. 화면용 데이터는 서비스 안에서 다 만든다.
 - 목록은 페이지 조회(API 명세서 1.7). 필요한 열만 고르고, 연관 때문에 쿼리가 줄줄이 나가는(N+1) 코드는 리뷰에서 막는다.
-- 화면 조회는 application의 `…Queries` 인터페이스를 `infrastructure/persistence`의 JdbcClient 구현이 채운다(디렉토리 구조 4절). 검색 조건 조합, 집계·마진·재고 현황·정합성 점검도 같다. 조건은 들어온 값만 WHERE에 더하되 SQL 문자열에 값을 이어 붙이지 않고 항상 바인딩한다. 정렬 열처럼 바인딩할 수 없는 것은 허용 목록에서 고른다.
+- 화면 조회는 application의 `…Queries` 인터페이스를 `infrastructure/persistence`의 JdbcClient 구현이 채운다(디렉토리 구조 4절). 검색 조건 조합, 집계·마진·재고 현황·정합성 점검도 같다. JPA Specification은 쓰지 않는다(엔티티 단위로 읽어 필요한 열만 고르거나 합계를 낼 수 없고, 다른 모듈은 id로만 가리켜 연관이 없으니 조인 조건을 걸 수 없다). 조건은 들어온 값만 WHERE에 더하되 SQL 문자열에 값을 이어 붙이지 않고 항상 바인딩한다. 정렬 열처럼 바인딩할 수 없는 것은 허용 목록에서 고른다.
 - JPA는 쓰기(애그리거트 불러오기·저장·`@Version`)에만 쓴다.
 
 ## 6. 트랜잭션과 잠금

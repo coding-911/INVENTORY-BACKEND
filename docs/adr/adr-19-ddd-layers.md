@@ -16,8 +16,8 @@
 | 의존 방향 | web → application → domain ← infrastructure. web은 domain의 enum·값 객체만 쓰고 엔티티는 쓰지 않는다. application은 infrastructure를 모른다 |
 | 저장소 | domain에 순수 Java 인터페이스(`XRepository`: 쓰는 메서드만). Spring Data 인터페이스 `JpaXRepository extends JpaRepository<X, UUID>, XRepository`는 `infrastructure/persistence`에 package-private으로. domain은 `org.springframework.data`·`org.springframework.jdbc`를 가져오지 않는다 |
 | JPA 매핑 | 엔티티(domain)에 애너테이션을 직접 붙인다. 별도 저장용 모델은 두지 않는다 |
-| 조회 | domain을 거치지 않는다. application의 `XQueries` 인터페이스를 infrastructure의 JdbcClient 구현이 채워 View record로 돌려주고, 응답은 `XResponse.from(view)` |
-| 변환 라이브러리 | 쓰지 않는다(MapStruct 제외). JPA Specification도 쓰지 않는다 |
+| 조회 | domain을 거치지 않는다. application의 `XQueries` 인터페이스를 infrastructure의 JdbcClient 구현이 채워 View record로 돌려준다. JPA Specification은 쓰지 않는다 |
+| 변환 | View → 응답·모듈 간 DTO는 MapStruct(매퍼는 `web/response`, `api/dto`용은 `application`). 요청 → 엔티티, 엔티티 → DTO에는 쓰지 않는다 |
 | 규칙 강제 | 모듈 사이는 ModularityTest, 모듈 안 계층은 `LayerRulesTest`(ArchUnit). 엔티티 업무 메서드는 public이고 테스트가 web에서 못 쓰게 막는다 |
 
 ## 3. 결정별 후보와 이유
@@ -56,12 +56,21 @@
 
 | 후보 | 결과 |
 |---|---|
-| 엔티티를 불러와 MapStruct로 응답 DTO 변환 | 버림. 화면에 필요 없는 열과 연관까지 읽고, 목록에서 쿼리가 줄줄이 나가기(N+1) 쉽다 |
-| JPA Specification으로 검색 조건 조합 | 버림. Spring Data 타입이라 domain 저장소 인터페이스에 둘 수 없다 |
-| **application의 조회 인터페이스 + JdbcClient 구현 → View record → `from(view)`** | **채택** |
+| 엔티티를 불러와 응답 DTO로 변환 | 버림. 화면에 필요 없는 열과 연관까지 읽고, 목록에서 쿼리가 줄줄이 나가기(N+1) 쉽다 |
+| JPA Specification으로 검색 조건 조합 | 버림. 아래 이유 |
+| **application의 조회 인터페이스 + JdbcClient 구현 → View record** | **채택** |
 
-- 쓰기는 애그리거트 메서드로만 값을 바꾸고(자동 복사 금지), 응답은 저장 뒤 같은 조회로 만든다. 그래서 엔티티 → DTO 자동 변환이 필요한 곳이 없어 MapStruct를 쓰지 않는다.
-- 조회 SQL은 필요한 열만 고르고 값은 항상 바인딩한다.
+- **Specification을 쓰지 않는 이유:** Specification은 엔티티를 조건으로 거르는 도구라 결과가 엔티티 단위다. 화면에 필요한 열만 고르거나 재고 합계·배정 수량 같은 집계를 낼 수 없다. 다른 모듈의 데이터는 id로만 가리켜 JPA 연관이 없으므로, 품목군 이름·거래처 이름처럼 다른 테이블을 붙이는 조건도 걸기 어렵다. 집계·정합성 점검은 어차피 SQL이라, 검색만 Specification으로 하면 조회 기술이 둘로 나뉜다. 그래서 검색도 JdbcClient로 한다. 비용: 조건에 따라 SQL을 조립하는 코드를 직접 쓴다. 값은 항상 바인딩하고 정렬 열은 허용 목록에서만 고른다. 열 이름 오타는 컴파일이 아니라 테스트에서 잡힌다.
+- 쓰기는 애그리거트 메서드로만 값을 바꾸고(자동 복사 금지), 응답은 저장 뒤 같은 조회로 만든다.
+
+| 변환 후보 (View → 응답) | 결과 |
+|---|---|
+| 응답 record의 `from(view)`를 손으로 | 버림. record 생성자는 순서로 넣으므로 같은 타입 필드(`itemCode`·`name` 등)를 바꿔 넣어도 컴파일된다. 금액 있는·없는 응답(INV-83)까지 모듈마다 비슷한 코드가 반복된다 |
+| View를 응답으로 그대로 돌려주기 | 버림. 화면이 바뀔 때 application이 같이 바뀌어 계층을 나눈 의미가 줄어든다 |
+| **MapStruct (View → 응답·`api/dto`만)** | **채택** |
+
+- MapStruct는 이름으로 맞추고 `unmappedTargetPolicy = ERROR`로 빠진 필드를 빌드에서 잡는다. 컴파일할 때 코드를 만들어 실행 중 리플렉션이 없다.
+- 요청 → 엔티티에는 쓰지 않는다(검증·변경 이력을 건너뛰는 자동 복사 금지). 조회가 엔티티를 거치지 않으므로 엔티티 → DTO에도 쓰지 않는다. 매퍼 안에 계산·권한 판단을 넣지 않는다.
 
 ### 3.5 규칙 강제
 
@@ -70,7 +79,7 @@
 
 ## 4. 영향
 
-- 디렉토리 구조 2·4·7·8·9절, 개발 컨벤션 3·4·5·6·9절, 백엔드 기술 스택(MapStruct·Specification을 쓰지 않는 것으로), 불변 조건 목록 INV-13 강제 위치
+- 디렉토리 구조 2·4·7·8·9절, 개발 컨벤션 3·4·5·6·9절, 백엔드 기술 스택(MapStruct 사용 범위, Specification을 쓰지 않는 것으로), 불변 조건 목록 INV-13 강제 위치
 - 코드: 이미 만든 user·cost·common 모듈을 새 구조로 옮기고 `LayerRulesTest`를 더한다. 동작은 바꾸지 않는다(구조만 옮기는 PR 하나)
 
 ## 5. 남은 일

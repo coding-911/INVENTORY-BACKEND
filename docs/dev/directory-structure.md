@@ -111,7 +111,7 @@ inventory/
 ├── web/                                 REST 컨트롤러 (/api/v1/inventory/...). application과 api만 부른다
 │   ├── StockTransactionController.java
 │   ├── request/                         HTTP 요청 객체 (StockReceiptRequest …)
-│   └── response/                        HTTP 응답 객체 (StockTransactionResponse.from(view))
+│   └── response/                        HTTP 응답 객체, View → 응답 MapStruct 매퍼
 ├── application/                         유스케이스. 트랜잭션 경계
 │   ├── StockTransactionService.java     업무 동작 하나 = 메서드 하나, @Transactional. api.InventoryCommands 구현
 │   ├── StockTransactionQueries.java     화면 조회 인터페이스 (구현은 infrastructure)
@@ -142,7 +142,7 @@ inventory/
 - 하위 패키지는 `api`만 `@NamedInterface`로 공개한다. 나머지는 Spring Modulith가 모듈 밖 참조를 막는다(ModularityTest). 모듈 안 계층 간 규칙은 `LayerRulesTest`(ArchUnit)가 막는다(7절).
 - **domain은 기술을 모른다.** 저장소는 domain에 순수 Java 인터페이스(`StockTransactionRepository`: `save`, `findById` 등 쓰는 메서드만)로 두고, Spring Data 인터페이스(`JpaStockTransactionRepository extends JpaRepository<…>, StockTransactionRepository`)는 `infrastructure/persistence`에 package-private으로 둔다. domain은 `org.springframework.data`·`org.springframework.jdbc`를 가져오지 않는다. JPA 매핑 애너테이션(`@Entity`, `@Version` 등)은 엔티티에 그대로 둔다. 별도 저장용 모델을 두지 않는다.
 - **도메인 서비스**는 여러 애그리거트에 걸친 규칙이나 저장소·잠금이 필요한 규칙(예: 마지막 관리자 보호)을 둔다. 필요한 DB 접근은 domain의 인터페이스로 받는다. 애그리거트 하나로 끝나는 규칙은 애그리거트 메서드에 둔다.
-- **조회는 domain을 거치지 않는다.** application에 조회 인터페이스(`…Queries`)와 결과 record(`…View`)를 두고, `infrastructure/persistence`의 JdbcClient 구현이 필요한 열만 골라 View로 돌려준다. 컨트롤러는 `…Response.from(view)`로 응답을 만든다. 등록·수정 API도 저장 뒤 같은 조회로 응답을 만든다.
+- **조회는 domain을 거치지 않는다.** application에 조회 인터페이스(`…Queries`)와 결과 record(`…View`)를 두고, `infrastructure/persistence`의 JdbcClient 구현이 필요한 열만 골라 View로 돌려준다. 컨트롤러는 `web/response`의 MapStruct 매퍼로 View를 응답으로 바꾼다(개발 컨벤션 3절). 등록·수정 API도 저장 뒤 같은 조회로 응답을 만든다.
 - domain 파일이 많아지면 애그리거트별 하위 패키지(`domain/transaction`, `domain/stock`)로 나눈다. 계층 규칙은 같다.
 - 엔티티는 모듈 밖으로 나가지 않는다. 다른 모듈에는 `api/dto`만 넘긴다.
 - 컨트롤러 요청·응답 객체(`web/request`, `web/response`)와 모듈 간 DTO(`api/dto`)는 분리한다. 화면이 바뀌어도 모듈 간 계약은 그대로 유지하기 위해서다.
@@ -261,6 +261,7 @@ resources/
 | 그 밖의 DB 접근 인터페이스 (`domain`) | 하는 일을 나타내는 이름 | `CurrentStockLocks`, `AdminRoster` |
 | 기술 구현 (`infrastructure`) | 기술 접두 + 인터페이스 이름 | `JpaStockTransactionRepository`, `JdbcUserQueries`, `JdbcCurrentStockLocks` |
 | 컨트롤러 | `{리소스}Controller` | `StockTransactionController` |
+| 응답 매퍼 (`web/response`) | `{리소스}ResponseMapper` | `StockTransactionResponseMapper` |
 | 이벤트 | 과거형 | `StockTransactionPosted`, `TradeDocumentDeleted` |
 | API 경로 | `/api/v1/{모듈}/{리소스}` 단수형(2026-11-23 복수형에서 변경), kebab-case. 모듈의 대표 리소스는 모듈 경로 자체 | `/api/v1/inventory/stock-transaction`, `/api/v1/product/{id}` |
 | DB 테이블 | snake_case 복수형, 모듈 스키마 접두 | `inventory.ledger_entries` |
