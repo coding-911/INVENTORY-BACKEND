@@ -64,6 +64,7 @@ backend/
     └── test/
         └── java/kr/co/unipoint/asset/
             ├── ModularityTest.java
+            ├── LayerRulesTest.java
             ├── support/         Testcontainers 공통 설정, 테스트 데이터 빌더
             ├── inventory/       모듈별 테스트 (패키지 구조 동일)
             └── ...
@@ -94,48 +95,58 @@ backend/
 
 ## 4. 모듈 내부 구조
 
-모든 모듈은 같은 모양을 따른다. 예시는 핵심 모듈인 `inventory`.
+모든 모듈은 같은 모양을 따른다. 모듈 안은 DDD 계층(web·application·domain·infrastructure)으로 나눈다. 근거: [ADR-19 모듈 내부 구조: DDD 계층](https://app.notion.com/p/429b82ca31e5816c85d0f02aeb53ddf8). 예시는 핵심 모듈인 `inventory`.
 
 ```txt
 inventory/
-├── package-info.java              @ApplicationModule 선언, 허용 의존 명시
-├── api/                           ◀ 다른 모듈이 접근할 수 있는 유일한 영역
-│   ├── InventoryCommands.java     입고·출고·이동·조정·취소 요청 (인터페이스)
-│   ├── StockQueries.java          보유 수량 조회 (인터페이스)
+├── package-info.java                    @ApplicationModule 선언, 허용 의존 명시
+├── api/                                 ◀ 다른 모듈이 쓸 수 있는 유일한 영역 (@NamedInterface("api"))
+│   ├── InventoryCommands.java           입고·출고·이동·조정·취소 요청 (인터페이스)
+│   ├── StockQueries.java                보유 수량 조회 (인터페이스)
 │   ├── dto/
 │   │   ├── StockMovementRequest.java
-│   │   ├── StockMovementLine.java
 │   │   └── StockSnapshot.java
 │   └── event/
 │       └── StockTransactionPosted.java
-├── web/                           REST 컨트롤러 (/api/v1/inventory/...)
+├── web/                                 REST 컨트롤러 (/api/v1/inventory/...). application과 api만 부른다
 │   ├── StockTransactionController.java
-│   ├── StockQueryController.java
-│   └── request/ , response/       HTTP 전용 요청·응답 객체
-└── internal/                      ◀ 모듈 밖에서 참조 금지
-    ├── domain/
-    │   ├── StockTransaction.java      처리 묶음 (헤더)
-    │   ├── LedgerEntry.java           원장 라인 (LowData)
-    │   ├── TransactionType.java       초기재고·입고·출고·이동·조정·취소·정정
-    │   └── TransactionStatus.java     DRAFT, POSTED
-    ├── repository/
-    │   ├── StockTransactionRepository.java
-    │   ├── LedgerEntryRepository.java
-    │   └── CurrentStockRepository.java    잠금 조회(PESSIMISTIC_WRITE) 포함
-    └── service/
-        ├── InventoryCommandService.java   api 인터페이스 구현, @Transactional
-        ├── StockQueryService.java
-        └── PostingValidator.java          미등록 제품·수량·재고 초과 검증
+│   ├── request/                         HTTP 요청 객체 (StockReceiptRequest …)
+│   └── response/                        HTTP 응답 객체 (StockTransactionResponse.from(view))
+├── application/                         유스케이스. 트랜잭션 경계
+│   ├── StockTransactionService.java     업무 동작 하나 = 메서드 하나, @Transactional. api.InventoryCommands 구현
+│   ├── StockTransactionQueries.java     화면 조회 인터페이스 (구현은 infrastructure)
+│   └── StockTransactionView.java        조회 결과 record
+├── domain/                              업무 규칙. Spring Data·JDBC를 모른다
+│   ├── StockTransaction.java            애그리거트 루트 (처리 묶음). JPA 매핑 포함
+│   ├── LedgerEntry.java                 원장 라인 (LowData)
+│   ├── TransactionType.java             초기재고·입고·출고·이동·조정·취소·정정
+│   ├── StockKey.java                    값 객체 (제품·위치·상태·소유)
+│   ├── PostingPolicy.java               도메인 서비스: 미등록 제품·수량·재고 초과 검증
+│   ├── StockTransactionRepository.java  저장소 인터페이스 (순수 Java)
+│   └── CurrentStockLocks.java           재고 행 잠금 인터페이스
+└── infrastructure/
+    └── persistence/                     DB 접근 구현
+        ├── JpaStockTransactionRepository.java   extends JpaRepository<StockTransaction, UUID>, StockTransactionRepository
+        ├── JdbcCurrentStockLocks.java            잠금 SQL (재고 키 순서, FOR UPDATE)
+        └── JdbcStockTransactionQueries.java      JdbcClient 조회 → View record
 ```
 
-| 영역 | 역할 | 외부 접근 |
-| --- | --- | --- |
-| `api/` | 다른 모듈이 호출하는 인터페이스, DTO, 발행 이벤트, 위 모듈이 구현하는 확인 인터페이스(5절 규칙 7) | 허용 |
-| `web/` | HTTP 엔드포인트. api 또는 internal 서비스를 호출 | 프론트엔드만 |
-| `internal/` | 엔티티, 리포지토리, 서비스 구현 | **금지** |
+| 영역 | 역할 | 의존할 수 있는 곳 | 모듈 밖 접근 |
+| --- | --- | --- | --- |
+| `api/` | 다른 모듈이 부르는 인터페이스, DTO, 발행 이벤트, 위 모듈이 구현하는 확인 인터페이스(5절 규칙 7) | 자기 모듈의 `api` | 허용 |
+| `web/` | HTTP 엔드포인트, 요청·응답 객체. 입력 형식 검사 뒤 application을 부른다 | `application`, `api`, `domain`의 enum·값 객체(엔티티는 안 됨) | 프론트엔드만 |
+| `application/` | 유스케이스 서비스(트랜잭션 경계, 권한·순서 조합), 화면 조회 인터페이스와 View record, `api` 인터페이스 구현 | `domain`, `api` | 금지 |
+| `domain/` | 애그리거트(엔티티), 값 객체, 도메인 서비스, 저장소·잠금 인터페이스 | 자기 모듈의 `domain`, `common` | 금지 |
+| `infrastructure/` | `domain`·`application` 인터페이스의 기술 구현. `persistence/`(JPA·JdbcClient), 그 밖에 `security/` 등 기술별 하위 패키지 | `domain`, `application` | 금지 |
 
+- 하위 패키지는 `api`만 `@NamedInterface`로 공개한다. 나머지는 Spring Modulith가 모듈 밖 참조를 막는다(ModularityTest). 모듈 안 계층 간 규칙은 `LayerRulesTest`(ArchUnit)가 막는다(7절).
+- **domain은 기술을 모른다.** 저장소는 domain에 순수 Java 인터페이스(`StockTransactionRepository`: `save`, `findById` 등 쓰는 메서드만)로 두고, Spring Data 인터페이스(`JpaStockTransactionRepository extends JpaRepository<…>, StockTransactionRepository`)는 `infrastructure/persistence`에 package-private으로 둔다. domain은 `org.springframework.data`·`org.springframework.jdbc`를 가져오지 않는다. JPA 매핑 애너테이션(`@Entity`, `@Version` 등)은 엔티티에 그대로 둔다. 별도 저장용 모델을 두지 않는다.
+- **도메인 서비스**는 여러 애그리거트에 걸친 규칙이나 저장소·잠금이 필요한 규칙(예: 마지막 관리자 보호)을 둔다. 필요한 DB 접근은 domain의 인터페이스로 받는다. 애그리거트 하나로 끝나는 규칙은 애그리거트 메서드에 둔다.
+- **조회는 domain을 거치지 않는다.** application에 조회 인터페이스(`…Queries`)와 결과 record(`…View`)를 두고, `infrastructure/persistence`의 JdbcClient 구현이 필요한 열만 골라 View로 돌려준다. 컨트롤러는 `…Response.from(view)`로 응답을 만든다. 등록·수정 API도 저장 뒤 같은 조회로 응답을 만든다.
+- domain 파일이 많아지면 애그리거트별 하위 패키지(`domain/transaction`, `domain/stock`)로 나눈다. 계층 규칙은 같다.
 - 엔티티는 모듈 밖으로 나가지 않는다. 다른 모듈에는 `api/dto`만 넘긴다.
 - 컨트롤러 요청·응답 객체(`web/request`, `web/response`)와 모듈 간 DTO(`api/dto`)는 분리한다. 화면이 바뀌어도 모듈 간 계약은 그대로 유지하기 위해서다.
+- 다른 모듈의 확인 인터페이스(5절 규칙 7)는 구현하는 모듈의 `application`에 구현체를 두고, DB 조회가 필요하면 그 모듈의 `…Queries`를 부른다.
 
 ## 5. 의존 규칙
 
@@ -196,7 +207,7 @@ class ModularityTest {
 
     @Test
     void verifiesModularStructure() {
-        modules.verify();   // internal 참조, 순환 의존, 허용되지 않은 의존 시 실패
+        modules.verify();   // 다른 모듈의 공개되지 않은 패키지 참조, 순환 의존, 허용되지 않은 의존 시 실패
     }
 
     @Test
@@ -230,7 +241,8 @@ resources/
 | 위치 | 종류 | 내용 |
 | --- | --- | --- |
 | `ModularityTest` | 구조 | 모듈 경계·의존 규칙 검증 |
-| `{모듈}/internal/...Test` | 단위 | 검증 로직, 상태 전이, 계산 |
+| `LayerRulesTest` | 구조 | 모듈 안 계층 규칙 검증(ArchUnit, 4절): web은 infrastructure와 domain 엔티티를 쓰지 않는다, domain은 application·web·infrastructure와 Spring Data·JDBC를 모른다, application은 infrastructure를 모른다 |
+| `{모듈}/domain/...Test` | 단위 | 애그리거트·값 객체·도메인 서비스의 검증 로직, 상태 전이, 계산 (DB 없이) |
 | `{모듈}/...IntegrationTest` | 통합 | Testcontainers PostgreSQL로 트랜잭션·잠금 검증 |
 | `{모듈}/web/...ApiTest` | API | 권한, 요청 검증, 응답 형식 |
 | `acceptance/` | 검수 | 검수 시나리오 AT-01~21을 자동화한 테스트 |
@@ -242,8 +254,12 @@ resources/
 | 대상 | 규칙 | 예시 |
 | --- | --- | --- |
 | 패키지 | 소문자 단수 | `inventory`, `delivery` |
-| 모듈 공개 인터페이스 | `{도메인}Commands` / `{도메인}Queries` | `InventoryCommands`, `StockQueries` |
-| 서비스 구현 | `{도메인}CommandService` / `{도메인}QueryService` | `InventoryCommandService` |
+| 모듈 공개 인터페이스 (`api`) | `{도메인}Commands` / `{도메인}Queries` | `InventoryCommands`, `StockQueries` |
+| 유스케이스 서비스 (`application`) | `{애그리거트}Service` | `StockTransactionService`, `UserService` |
+| 화면 조회 인터페이스·결과 (`application`) | `{애그리거트}Queries` / `{대상}View` | `UserQueries`, `UserView` |
+| 저장소 인터페이스 (`domain`) | `{애그리거트}Repository` | `StockTransactionRepository` |
+| 그 밖의 DB 접근 인터페이스 (`domain`) | 하는 일을 나타내는 이름 | `CurrentStockLocks`, `AdminRoster` |
+| 기술 구현 (`infrastructure`) | 기술 접두 + 인터페이스 이름 | `JpaStockTransactionRepository`, `JdbcUserQueries`, `JdbcCurrentStockLocks` |
 | 컨트롤러 | `{리소스}Controller` | `StockTransactionController` |
 | 이벤트 | 과거형 | `StockTransactionPosted`, `TradeDocumentDeleted` |
 | API 경로 | `/api/v1/{모듈}/{리소스}` 단수형(2026-11-23 복수형에서 변경), kebab-case. 모듈의 대표 리소스는 모듈 경로 자체 | `/api/v1/inventory/stock-transaction`, `/api/v1/product/{id}` |
@@ -251,8 +267,8 @@ resources/
 
 ## 9. 새 모듈 추가 절차
 
-1. `kr.co.unipoint.asset.{모듈}` 아래 `api/`, `web/`, `internal/`과 `package-info.java`를 만든다.
-2. `package-info.java`에 허용 의존 모듈을 선언한다.
+1. `kr.co.unipoint.asset.{모듈}` 아래 `package-info.java`와 필요한 계층 패키지(`api/`, `web/`, `application/`, `domain/`, `infrastructure/persistence/`)를 만든다(4절). 쓰지 않는 계층은 만들지 않는다.
+2. `package-info.java`에 허용 의존 모듈을 선언한다. `api/`에는 `package-info.java`로 `@NamedInterface("api")`를 붙인다.
 3. 새 순번의 Flyway 마이그레이션으로 스키마·테이블을 만든다(6절).
 4. 이 문서의 모듈 목록과 의존 규칙 표를 갱신한다.
-5. `ModularityTest`가 통과하는지 확인한다.
+5. `ModularityTest`와 `LayerRulesTest`가 통과하는지 확인한다.

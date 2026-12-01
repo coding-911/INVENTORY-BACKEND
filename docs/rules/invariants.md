@@ -39,7 +39,7 @@
 | INV-10 | 원장 행은 한 번만 취소된다 | DB | `uq_ledger_entries_reversal_of_entry_id` |
 | INV-11 | 취소 행은 원본과 재고 키·업무 날짜가 같고 수량은 반대다. 취소 행 자체는 다시 취소할 수 없다 | TX (+ DB 제안 P5) | 재고 원장 처리 규칙 10절, 확정 사항 #21·#24 |
 | INV-12 | 취소한 뒤에도 재고가 음수가 되지 않는다. 뒤 처리(출고·배정·납품)가 걸린 행은 취소할 수 없다 | TX | 확정 사항 #22 |
-| INV-13 | 원장을 쓰는 모듈은 inventory 하나뿐이다 | ARCH | 원장 리포지토리는 `inventory/internal`, ModularityTest |
+| INV-13 | 원장을 쓰는 모듈은 inventory 하나뿐이다 | ARCH | 원장 저장소는 `inventory/domain`(인터페이스)·`inventory/infrastructure/persistence`(구현), ModularityTest |
 | INV-14 | 과거 날짜로 처리해도 그 날짜부터 오늘까지 날짜별 마감 재고가 음수가 되지 않는다 | TX | 9.2, 확정 사항 #13 |
 | INV-15 | 업무 날짜는 미래일 수 없고, 마감된 달일 수도 없다 | TX (+ DB 제안 P4) | 9.2, 확정 사항 #18 |
 | INV-16 | `RECORD_CORRECT` 권한이 없는 사람이 넣는 업무 날짜는 최근 7일 이내다. 재고 조정·초기 재고·기준일 이전 등록(`STOCK_ADJUST`)은 제외 | TX | 확정 사항 #14·#106 (2026-11-26 "입력자"를 권한으로 바꿈) |
