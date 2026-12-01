@@ -127,31 +127,30 @@ class UserUpdateApiTest {
     }
 
     @Test
-    void INV80_로그인ID를_바꾸면_그_사람은_바로_로그아웃된다() throws Exception {
+    void 로그인ID는_남의_것도_자기_것도_바뀌지_않는다() throws Exception {
         Cookie target = logins.loginAs("USER_BASIC");
         UUID id = myId(target);
-        String loginId = newLoginId();
+        String targetLoginId = loginIdOf(id);
+        String managerLoginId = loginIdOf(managerId);
 
-        MvcTestResult result = update(id, "{\"version\":0,\"loginId\":\"" + loginId + "\"}");
+        for (UUID who : List.of(id, managerId)) {
+            MvcTestResult result = update(who, "{\"version\":0,\"loginId\":\"" + newLoginId() + "\",\"name\":\"이름\"}");
+            assertThat(result).hasStatus(HttpStatus.OK);
+            assertThat(result).bodyJson().extractingPath("$.data.name").isEqualTo("이름");
+        }
 
-        assertThat(result).hasStatus(HttpStatus.OK);
-        assertThat(result).bodyJson().extractingPath("$.data.loginId").isEqualTo(loginId);
-        assertThat(mvc.get().uri("/api/v1/user/me").cookie(target)).hasStatus(HttpStatus.UNAUTHORIZED);
+        assertThat(loginIdOf(id)).isEqualTo(targetLoginId);
+        assertThat(loginIdOf(managerId)).isEqualTo(managerLoginId);
+        assertThat(tokensValidAfterIsSet(id)).isFalse();
+        assertThat(mvc.get().uri("/api/v1/user/me").cookie(target)).hasStatus(HttpStatus.OK);
     }
 
     @Test
     void 지금과_같은_값을_보내면_바꾸지_않은_것으로_보고_로그인도_유지된다() throws Exception {
         Cookie target = logins.loginAs("USER_BASIC");
         UUID id = myId(target);
-        String loginId = jdbc.sql("SELECT login_id FROM auth.users WHERE id = :id")
-                .param("id", id)
-                .query(String.class)
-                .single();
 
-        assertThat(update(
-                        id,
-                        "{\"version\":0,\"loginId\":\"" + loginId + "\",\"roleId\":\"" + basicRole
-                                + "\",\"isActive\":true}"))
+        assertThat(update(id, "{\"version\":0,\"roleId\":\"" + basicRole + "\",\"isActive\":true}"))
                 .hasStatus(HttpStatus.OK);
 
         assertThat(tokensValidAfterIsSet(id)).isFalse();
@@ -170,14 +169,10 @@ class UserUpdateApiTest {
                 .bodyJson()
                 .extractingPath("$.data.errors[0].field")
                 .isEqualTo("name");
-        assertThat(update(id, "{\"version\":0,\"loginId\":\"\"}"))
+        assertThat(update(id, "{\"version\":0,\"name\":\"" + "a".repeat(101) + "\"}"))
                 .bodyJson()
                 .extractingPath("$.data.errors[0].field")
-                .isEqualTo("loginId");
-        assertThat(update(id, "{\"version\":0,\"loginId\":\"" + "a".repeat(51) + "\"}"))
-                .bodyJson()
-                .extractingPath("$.data.errors[0].field")
-                .isEqualTo("loginId");
+                .isEqualTo("name");
     }
 
     @Test
@@ -207,23 +202,6 @@ class UserUpdateApiTest {
                     .extractingPath("$.data.errors[0].field")
                     .isEqualTo("roleId");
         }
-    }
-
-    @Test
-    void 로그인ID가_다른_계정과_겹치면_400이고_삭제된_계정과는_겹쳐도_된다() {
-        String taken = newLoginId();
-        UUID other = newUser(basicRole, taken);
-        UUID id = newUser(basicRole);
-
-        assertThat(update(id, "{\"version\":0,\"loginId\":\"" + taken + "\"}"))
-                .bodyJson()
-                .extractingPath("$.code")
-                .isEqualTo("USER_LOGIN_ID_DUPLICATE");
-
-        jdbc.sql("UPDATE auth.users SET deleted_at = now(), deleted_by = id WHERE id = :id")
-                .param("id", other)
-                .update();
-        assertThat(update(id, "{\"version\":0,\"loginId\":\"" + taken + "\"}")).hasStatus(HttpStatus.OK);
     }
 
     @Test
@@ -372,17 +350,20 @@ class UserUpdateApiTest {
     }
 
     private UUID newUser(UUID roleId) {
-        return newUser(roleId, newLoginId());
-    }
-
-    private UUID newUser(UUID roleId, String loginId) {
         return jdbc.sql("""
                         INSERT INTO auth.users (login_id, name, password_hash, is_active, must_change_password, role_id, created_by)
                         VALUES (:loginId, '대상', 'x', true, false, :roleId, uuidv7()) RETURNING id
                         """)
-                .param("loginId", loginId)
+                .param("loginId", newLoginId())
                 .param("roleId", roleId)
                 .query(UUID.class)
+                .single();
+    }
+
+    private String loginIdOf(UUID id) {
+        return jdbc.sql("SELECT login_id FROM auth.users WHERE id = :id")
+                .param("id", id)
+                .query(String.class)
                 .single();
     }
 

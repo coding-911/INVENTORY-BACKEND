@@ -62,22 +62,14 @@ public class UserService {
 
     /**
      * 보낸 항목만 바꾼다. 검사 순서: 없음 404 → version → 자기 역할·사용 여부 변경({@code USER_SELF_CHANGE}) → 마지막 관리자({@code
-     * USER_LAST_ADMIN}) → 새 역할(없거나 삭제됐으면 400 {@code VALIDATION_FAILED}) → 로그인 ID 겹침. 지금과 같은 값을 보내면 바꾸지 않은 것으로
-     * 본다.
+     * USER_LAST_ADMIN}) → 새 역할(없거나 삭제됐으면 400 {@code VALIDATION_FAILED}). 지금과 같은 값을 보내면 바꾸지 않은 것으로 본다. 로그인 ID는
+     * 바꿀 수 없다.
      *
      * <p>잠금 순서는 관리자 역할 행({@code FOR UPDATE}) → 새 역할 행({@code FOR KEY SHARE}) → 계정 행(저장할 때)이다. 같은 계정을 동시에 고치면
      * {@code @Version}이 늦은 쪽을 409로 막는다.
      */
     @Transactional
-    public UserView update(
-            UUID id,
-            int version,
-            String loginId,
-            String name,
-            String email,
-            UUID roleId,
-            Boolean active,
-            UUID actorId) {
+    public UserView update(UUID id, int version, String name, String email, UUID roleId, Boolean active, UUID actorId) {
         UserAccount account = accounts.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         account.checkVersion(version);
         boolean roleChanges = roleId != null && !roleId.equals(account.roleId());
@@ -92,10 +84,7 @@ public class UserService {
         if (roleChanges && !roles.lockForAccount(roleId)) {
             throw BusinessException.invalidField("roleId", "NOT_FOUND", "없는 역할입니다");
         }
-        if (loginId != null && !loginId.equals(account.loginId()) && accounts.existsByLoginIdAndIdNot(loginId, id)) {
-            throw new BusinessException(ErrorCode.USER_LOGIN_ID_DUPLICATE);
-        }
-        account.change(version, loginId, name, email, roleId, active, actorId);
+        account.change(version, name, email, roleId, active, actorId);
         return saveAndRead(account);
     }
 
@@ -114,7 +103,7 @@ public class UserService {
         }
     }
 
-    /** 같은 로그인 ID로 동시에 저장하면 늦은 쪽이 유니크 인덱스에 막히고 같은 오류가 된다. 저장한 내용은 조회와 같은 쿼리로 다시 읽는다. */
+    /** 같은 로그인 ID로 동시에 만들면 늦은 쪽이 유니크 인덱스에 막히고 같은 오류가 된다. 저장한 내용은 조회와 같은 쿼리로 다시 읽는다. */
     private UserView saveAndRead(UserAccount account) {
         try {
             accounts.saveAndFlush(account);

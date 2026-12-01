@@ -77,7 +77,6 @@ class UserController {
         return ApiResponse.ok(UserResponse.from(userService.update(
                 id,
                 request.version(),
-                request.loginId(),
                 request.name(),
                 request.email(),
                 request.roleId(),

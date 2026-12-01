@@ -7,6 +7,4 @@ import org.springframework.data.jpa.repository.JpaRepository;
 interface UserAccountRepository extends JpaRepository<UserAccount, UUID> {
 
     boolean existsByLoginId(String loginId);
-
-    boolean existsByLoginIdAndIdNot(String loginId, UUID id);
 }

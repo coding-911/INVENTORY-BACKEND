@@ -92,17 +92,12 @@ class UserAccount {
     }
 
     /**
-     * 보낸 항목만 바꾼다(API 명세서 1.9 수정에서 값 비우기). {@code email}은 빈 문자열이면 비운다. 로그인 ID·역할·사용 여부가 지금과 달라지면 {@code
-     * tokens_valid_after}를 지금으로 기록해 그 사람의 세션을 끊는다(INV-80). 이름·이메일만 바꾸면 로그인은 유지된다.
+     * 보낸 항목만 바꾼다(API 명세서 1.9 수정에서 값 비우기). 로그인 ID는 한번 정하면 바꿀 수 없다. {@code email}은 빈 문자열이면 비운다. 역할·사용
+     * 여부가 지금과 달라지면 {@code tokens_valid_after}를 지금으로 기록해 그 사람의 세션을 끊는다(INV-80). 이름·이메일만 바꾸면 로그인은 유지된다.
      */
-    void change(
-            int expectedVersion, String loginId, String name, String email, UUID roleId, Boolean active, UUID actorId) {
+    void change(int expectedVersion, String name, String email, UUID roleId, Boolean active, UUID actorId) {
         checkVersion(expectedVersion);
         boolean signOut = false;
-        if (loginId != null && !loginId.equals(this.loginId)) {
-            this.loginId = loginId;
-            signOut = true;
-        }
         if (name != null) {
             this.name = name;
         }
@@ -127,10 +122,6 @@ class UserAccount {
 
     UUID id() {
         return id;
-    }
-
-    String loginId() {
-        return loginId;
     }
 
     UUID roleId() {

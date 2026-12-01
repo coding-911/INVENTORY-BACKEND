@@ -1086,12 +1086,6 @@
           "isActive" : {
             "type" : "boolean"
           },
-          "loginId" : {
-            "type" : "string",
-            "maxLength" : 50,
-            "minLength" : 0,
-            "pattern" : "(?s).*\\S.*"
-          },
           "name" : {
             "type" : "string",
             "maxLength" : 100,

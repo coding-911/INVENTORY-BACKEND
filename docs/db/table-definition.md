@@ -92,7 +92,7 @@
 | 컬럼 | 타입 | NULL | 제약 | 설명 |
 |---|---|---|---|---|
 | id | uuid | N | PK |  |
-| login_id | varchar(50) | N | UNIQUE (삭제된 것 제외) | 로그인 ID. 바꿀 수 있다(겹침 검사) |
+| login_id | varchar(50) | N | UNIQUE (삭제된 것 제외) | 로그인 ID. 한번 정하면 바꿀 수 없다 |
 | name | varchar(100) | N |  | 이름 |
 | email | varchar(200) | Y |  |  |
 | password_hash | varchar(200) | N |  | 평문 저장 금지 |
@@ -100,7 +100,7 @@
 | last_login_at | timestamptz | Y |  |  |
 | role_id | uuid | N | FK roles | 역할 하나 (2026-11-26 추가, #106). 바꾸면 tokens_valid_after를 기록한다 |
 | must_change_password | boolean | N | 기본 false | 다음 로그인 때 비밀번호 변경 필요. `USER_MANAGE` 권한자가 계정을 만들거나 비밀번호를 초기화하면 true, 본인이 바꾸면 false. true인 동안은 내 정보·비밀번호 변경·로그아웃만 가능 (2026-11-23 추가, #100) |
-| tokens_valid_after | timestamptz | Y |  | 세션 무효 기준 시각. 역할·사용 여부·로그인 ID·비밀번호를 바꾸면 지금으로 기록한다. 이보다 먼저 로그인한 세션은 끊는다. 이름은 토큰 방식 때 지은 것을 그대로 둔다 (2026-11-23, 2026-11-25 세션 방식으로 바꿈, API 명세서 1.3절) |
+| tokens_valid_after | timestamptz | Y |  | 세션 무효 기준 시각. 역할·사용 여부·비밀번호를 바꾸면 지금으로 기록한다. 이보다 먼저 로그인한 세션은 끊는다. 이름은 토큰 방식 때 지은 것을 그대로 둔다 (2026-11-23, 2026-11-25 세션 방식으로 바꿈, API 명세서 1.3절) |
 | [DEL] |  |  |  | 소프트 삭제 (2026-11-23 추가, API 명세서 1.9절) |
 | [AUD] |  |  |  |  |
 
