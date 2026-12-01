@@ -97,6 +97,21 @@ class UserStore {
                 .optional();
     }
 
+    /**
+     * 이 계정 말고 그 역할의 사용 중인 계정(삭제된 계정 제외)이 있는지. 마지막 관리자 보호(INV-80)에서 관리자 역할 행을 잠근 뒤 부른다. {@code
+     * ix_users_role_id}를 쓴다.
+     */
+    boolean hasOtherActiveUserWithRole(UUID roleId, UUID exceptId) {
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM auth.users
+                                       WHERE role_id = :roleId AND is_active AND deleted_at IS NULL AND id <> :id)
+                        """)
+                .param("roleId", roleId)
+                .param("id", exceptId)
+                .query(Boolean.class)
+                .single();
+    }
+
     /** {@code ILIKE}에서 {@code %}·{@code _}·{@code \}를 글자 그대로 찾게 한다. */
     private static String escapeLike(String value) {
         return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");

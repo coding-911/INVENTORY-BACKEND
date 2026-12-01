@@ -67,6 +67,25 @@ class RoleStore {
                 .isPresent();
     }
 
+    /** 관리자 역할의 id. 관리자 역할은 고치거나 지울 수 없으므로(R1) 늘 있다. */
+    UUID adminRoleId() {
+        return jdbc.sql("SELECT id FROM auth.roles WHERE code = :code AND deleted_at IS NULL")
+                .param("code", Role.ADMIN)
+                .query(UUID.class)
+                .single();
+    }
+
+    /**
+     * 관리자 역할 계정을 줄이기(역할 바꾸기·사용 중지·삭제) 전에 관리자 역할 행을 잠근다(INV-80). 줄이는 요청끼리 차례로 처리되어, 둘이 동시에 "다른 관리자가
+     * 있다"고 보고 마지막 두 명을 함께 줄이지 못한다. 관리자 역할로 계정을 만들거나 바꾸는 쪽({@link #lockForAccount})도 이 잠금이 풀릴 때까지 기다린다.
+     */
+    void lockAdminRole(UUID adminRoleId) {
+        jdbc.sql("SELECT id FROM auth.roles WHERE id = :id FOR UPDATE")
+                .param("id", adminRoleId)
+                .query(UUID.class)
+                .single();
+    }
+
     List<PermissionView> findAllPermissions() {
         return jdbc.sql("SELECT code, name, description FROM auth.permissions ORDER BY sort_order")
                 .query((rs, rowNum) ->
