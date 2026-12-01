@@ -30,6 +30,7 @@
 | 종류 | 위치 | 이름 예 | 규칙 |
 |---|---|---|---|
 | 요청 | `{모듈}/web/request` | `ProductCreateRequest`, `ProductUpdateRequest`, `ReceiptRequest` | 동작마다 하나. Bean Validation으로 형식만 검사(`@NotNull`, `@Size` 등). 수정 요청은 바꿀 항목만 담고 `version`을 포함(API 명세서 1.6) |
+| 조회 결과 | `{모듈}/application` | `ProductView`, `ProductListRow` | 조회 구현(JdbcClient)이 채우는 record. 화면 하나·목록 한 줄에 필요한 열만 |
 | 응답 (하나) | `{모듈}/web/response` | `ProductResponse` | API 명세서 3절의 응답 객체와 같은 필드 |
 | 응답 (목록 한 줄) | `{모듈}/web/response` | `ProductListItem` | 목록 화면에 필요한 필드만 |
 | 다른 객체 가리키기 | `common` | `Ref(id, label)`, 또는 모듈별 `CategoryRef(id, code, name)` | 다른 객체는 `{id, 코드 또는 이름}`만 (API 명세서 3절) |
@@ -37,14 +38,14 @@
 
 **금액 필드**: `COST_VIEW` 권한이 없으면 필드 자체가 없어야 한다(INV-83). 금액 없는 응답과 금액 있는 응답을 따로 두고(예: `TradeLineResponse` / `TradeLineWithPriceResponse`), 서비스가 권한을 보고 고른다. null로 채워 보내지 않는다. OpenAPI에서는 금액 필드를 필수로 표시하지 않는다. 프론트가 자동 생성한 타입에서 "없을 수도 있음"으로 받기 위해서다(프론트엔드 개발 컨벤션 3절).
 
-**MapStruct 사용 범위**
+**변환 방법과 MapStruct 사용 범위**
 
 | 경우 | 방법 |
 |---|---|
-| 상세 조회 (엔티티 → 응답 DTO) | MapStruct. DTO마다 변환 메서드 하나. DTO에 없는 엔티티 필드는 자동으로 무시된다 |
-| 목록 조회 | 엔티티를 거치지 않는다. 쿼리에서 필요한 열만 골라 record로 바로 받는다(JPA 프로젝션 또는 JdbcClient) |
-| 등록·수정 (요청 → 엔티티) | **MapStruct를 쓰지 않는다.** 엔티티의 생성 메서드나 업무 메서드(`document.confirm()`, `line.changeQuantity(…)`)로만 값을 바꾼다. 자동 복사는 검증과 변경 이력을 건너뛸 수 있다 |
-| 모듈 간 DTO | MapStruct 가능 (엔티티 → `api/dto`) |
+| 조회 (View → 응답) | 엔티티를 거치지 않는다. 조회 구현이 필요한 열만 골라 View record로 받고, 응답은 MapStruct 매퍼로 만든다. 매퍼는 `{모듈}/web/response`에 둔다 |
+| 모듈 간 DTO (View → `api/dto`) | MapStruct. 매퍼는 `api` 인터페이스를 구현하는 `application`에 둔다 |
+| 등록·수정 (요청 → 엔티티) | **MapStruct를 쓰지 않는다.** 엔티티의 생성 메서드나 업무 메서드(`document.confirm()`, `line.changeQuantity(…)`)로만 값을 바꾼다. 자동 복사는 검증과 변경 이력을 건너뛸 수 있다. 응답은 저장 뒤 조회로 만든다 |
+| 엔티티 → 무엇이든 | 쓰지 않는다. 조회는 엔티티를 거치지 않는다 |
 
 **공통 설정** (모든 매퍼가 `config`로 쓴다)
 
@@ -52,23 +53,25 @@
 @MapperConfig(
     componentModel = MappingConstants.ComponentModel.SPRING,
     injectionStrategy = InjectionStrategy.CONSTRUCTOR,
-    unmappedTargetPolicy = ReportingPolicy.ERROR)   // DTO 필드를 못 채우면 빌드 실패
+    unmappedTargetPolicy = ReportingPolicy.ERROR)   // 응답 필드를 못 채우면 빌드 실패
 public interface CommonMapperConfig {}
 
 @Mapper(config = CommonMapperConfig.class)
-interface ProductMapper {
-    ProductResponse toResponse(Product product);
-    @Mapping(target = "category", source = "category")   // 이름이 다르거나 중첩이면 지정
-    ProductListItem toListItem(Product product);
+interface ProductResponseMapper {
+    ProductResponse toResponse(ProductView view);
+    TradeLineResponse toResponse(TradeLineView view);
+    TradeLineWithPriceResponse toResponseWithPrice(TradeLineView view);   // 금액 있는 응답
 }
 ```
 
-- 매퍼는 모듈의 `internal` 안에 두고 모듈 밖에서 부르지 않는다.
-- 매퍼 안에 업무 로직(계산·권한 판단)을 넣지 않는다. 금액 계산·잔량 계산은 서비스나 엔티티에서 하고 결과만 옮긴다.
+- 필드는 이름으로 맞춘다. 같은 타입 필드의 순서를 바꿔 넣는 실수와 빠진 필드를 빌드에서 잡기 위해서다. 이름이 다르면 `@Mapping`으로 지정한다.
+- 매퍼 안에 업무 로직(계산·권한 판단)을 넣지 않는다. 금액 응답을 쓸지는 서비스가 권한을 보고 정하고, 금액·잔량 계산은 서비스·도메인·SQL에서 한다. 매퍼는 옮기기만 한다.
+- `CommonMapperConfig`는 `common/api`에 둔다.
 
 ## 4. 엔티티
 
-- setter가 없다. 만들 때는 생성 메서드(`TradeDocument.create(…)`)를, 바꿀 때는 업무 이름의 메서드를 쓴다. 메서드 안에서 상태 규칙을 검사한다.
+- 엔티티는 모듈의 `domain`에 두고 JPA 매핑 애너테이션을 직접 붙인다(디렉토리 구조 4절). 애그리거트 루트마다 저장소 인터페이스 하나를 `domain`에 두고, 같은 애그리거트 안의 엔티티는 루트를 통해서만 바꾼다.
+- setter가 없다. 만들 때는 생성 메서드(`TradeDocument.create(…)`)를, 바꿀 때는 업무 이름의 메서드를 쓴다. 메서드 안에서 상태 규칙을 검사한다. 업무 메서드는 public이고 application 서비스만 부른다. 컨트롤러가 엔티티를 쓰지 못하게 `LayerRulesTest`가 막는다.
 - id는 UUID v7(Hibernate 내장 생성기). 수정·삭제 대상은 `@Version`을 둔다.
 - **다른 모듈의 엔티티를 연관으로 잡지 않는다.** 다른 모듈은 id(UUID)로만 가리킨다(예: 원장은 `productId`만 가진다). 모듈 경계는 ModularityTest가 검사한다.
 - 같은 모듈 안의 연관은 `@ManyToOne(fetch = LAZY)`만. EAGER, 연관을 따라 삭제(cascade REMOVE)는 쓰지 않는다(삭제는 소프트 삭제).
@@ -80,11 +83,17 @@ interface ProductMapper {
 
 - `spring.jpa.open-in-view=false`. 화면용 데이터는 서비스 안에서 다 만든다.
 - 목록은 페이지 조회(API 명세서 1.7). 필요한 열만 고르고, 연관 때문에 쿼리가 줄줄이 나가는(N+1) 코드는 리뷰에서 막는다.
-- 검색 조건 조합은 JPA Specification, 집계·마진·재고 현황·정합성 점검은 SQL(JdbcClient)로 쓴다. SQL 문자열에 값을 이어 붙이지 않고 항상 바인딩한다.
+- 화면 조회는 application의 `…Queries` 인터페이스를 `infrastructure/persistence`의 JdbcClient 구현이 채운다(디렉토리 구조 4절). 검색 조건 조합, 집계·마진·재고 현황·정합성 점검도 같다. 조회 방식은 이것 하나다. JPA Specification은 쓰지 않는다(ADR-19 3.4).
+- 조회 SQL은 `infrastructure/persistence`의 Queries 구현 안에만 쓴다. Repository에는 조회 메서드를 두지 않는다(디렉토리 구조 4절).
+- 목록 검색은 common의 조건 조립 도구로 만든다. 들어온 조건만 WHERE에 붙이고 값은 항상 바인딩한다. 정렬 열은 허용 목록에서만 고른다. 같은 조건으로 개수 쿼리를 만든다. SQL 문자열에 값을 이어 붙이지 않는다. 도구는 첫 목록 API를 만들 때 넣는다.
+- 소프트 삭제 테이블을 읽는 SQL은 `deleted_at IS NULL`을 직접 쓴다(JPA의 `@SQLRestriction`이 적용되지 않는다). 그 Queries 구현에는 "삭제된 행은 목록·상세에 나오지 않는다" 테스트를 반드시 둔다.
+- Queries 구현은 모두 Testcontainers PostgreSQL에서 실제로 실행하는 테스트를 둔다. 열 이름 오타는 컴파일이 아니라 이 테스트가 잡는다.
+- JPA는 쓰기(애그리거트 불러오기·저장·`@Version`)에만 쓴다.
 
 ## 6. 트랜잭션과 잠금
 
-- `@Transactional`은 서비스 클래스에만 붙인다. 조회 서비스는 `readOnly = true`.
+- `@Transactional`은 `application` 서비스에만 붙인다. 조회만 하는 메서드는 `readOnly = true`.
+- 잠금 SQL은 domain의 잠금 인터페이스(`CurrentStockLocks` 등)로 부르고, 구현은 `infrastructure/persistence`에 둔다.
 - 업무 동작 하나 = 트랜잭션 하나. 처리 묶음은 전부 반영되거나 전부 반영되지 않는다(INV-07).
 - 현재 재고 행은 PESSIMISTIC_WRITE로 잠근다. 여러 행을 잠글 때는 재고 키(제품 → 위치 → 상태 → 소유) 순서로 정렬해 잠가 교착을 피한다.
 - 검사 순서는 API 명세서 1.10을 따른다(중복 요청 키 → 권한 → 업무 날짜 → 실사 잠금 → 재고·배정 → 장비).
@@ -114,6 +123,8 @@ interface ProductMapper {
 - DB가 필요한 테스트는 Testcontainers PostgreSQL 18. 컨테이너는 테스트 전체에서 하나를 같이 쓴다.
 - 통합 테스트 끝에 정합성 점검 쿼리(C1–C15)를 돌려 0행인지 확인한다.
 - 모듈 하나만 띄우는 테스트는 `@ApplicationModuleTest`를 쓴다.
+- 애그리거트·값 객체·도메인 서비스의 규칙은 DB 없는 단위 테스트로 먼저 확인한다(도메인 서비스는 저장소 인터페이스를 가짜로 넣는다). 잠금·제약·동시성은 Testcontainers 통합 테스트로 확인한다.
+- 계층 규칙은 `LayerRulesTest`(ArchUnit, Spring Modulith에 포함)로 검사한다(디렉토리 구조 7절).
 
 ## 10. Git·Pull Request·버전 (2026-11-24)
 
