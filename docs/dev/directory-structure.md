@@ -143,6 +143,15 @@ inventory/
 - **domain은 기술을 모른다.** 저장소는 domain에 순수 Java 인터페이스(`StockTransactionRepository`: `save`, `findById` 등 쓰는 메서드만)로 두고, Spring Data 인터페이스(`JpaStockTransactionRepository extends JpaRepository<…>, StockTransactionRepository`)는 `infrastructure/persistence`에 package-private으로 둔다. domain은 `org.springframework.data`·`org.springframework.jdbc`를 가져오지 않는다. JPA 매핑 애너테이션(`@Entity`, `@Version` 등)은 엔티티에 그대로 둔다. 별도 저장용 모델을 두지 않는다.
 - **도메인 서비스**는 여러 애그리거트에 걸친 규칙이나 저장소·잠금이 필요한 규칙(예: 마지막 관리자 보호)을 둔다. 필요한 DB 접근은 domain의 인터페이스로 받는다. 애그리거트 하나로 끝나는 규칙은 애그리거트 메서드에 둔다.
 - **조회는 domain을 거치지 않는다.** application에 조회 인터페이스(`…Queries`)와 결과 record(`…View`)를 두고, `infrastructure/persistence`의 JdbcClient 구현이 필요한 열만 골라 View로 돌려준다. 컨트롤러는 `web/response`의 MapStruct 매퍼로 View를 응답으로 바꾼다(개발 컨벤션 3절). 등록·수정 API도 저장 뒤 같은 조회로 응답을 만든다.
+- **SQL을 쓰는 곳은 세 군데뿐이다.** 모두 `infrastructure/persistence`에 있다.
+
+  | 종류 | 인터페이스 | 구현 |
+  | --- | --- | --- |
+  | 화면 조회 | `application/…Queries` | `Jdbc…Queries` (JdbcClient) |
+  | 엔티티 불러오기·저장 | `domain/…Repository` | `Jpa…Repository` (Spring Data가 만든다. SQL을 직접 쓰지 않는다) |
+  | 잠금·업무 규칙에 필요한 확인 | `domain`의 해당 인터페이스 (`CurrentStockLocks`, `AdminRoster`) | `Jdbc…` (JdbcClient) |
+
+  Repository에는 화면 조회 메서드를 두지 않는다. View를 돌려주려면 domain이 화면용 타입을 알아야 하고, 화면이 늘수록 Repository가 모든 SQL이 모이는 곳이 되기 때문이다.
 - domain 파일이 많아지면 애그리거트별 하위 패키지(`domain/transaction`, `domain/stock`)로 나눈다. 계층 규칙은 같다.
 - 엔티티는 모듈 밖으로 나가지 않는다. 다른 모듈에는 `api/dto`만 넘긴다.
 - 컨트롤러 요청·응답 객체(`web/request`, `web/response`)와 모듈 간 DTO(`api/dto`)는 분리한다. 화면이 바뀌어도 모듈 간 계약은 그대로 유지하기 위해서다.

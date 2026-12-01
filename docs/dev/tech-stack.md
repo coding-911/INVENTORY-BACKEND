@@ -97,7 +97,8 @@
 | WebSocket, SSE | 알림은 "우선 화면 알림만"으로 정했다 | 화면이 주기적으로 알림 목록 조회 |
 | WebFlux(반응형) | JPA·행 잠금과 맞지 않고 코드가 복잡해진다 | Web MVC |
 | QueryDSL | 원래 프로젝트의 관리가 멈춰 커뮤니티 포크만 남았다 | JdbcClient |
-| JPA Specification | 엔티티 단위로 읽어 화면에 필요한 열만 고르거나 합계를 낼 수 없고, 다른 모듈은 id로만 가리켜 연관이 없으니 조인 조건을 걸 수 없다. 조회 기술을 둘로 나누지 않기 위해 검색도 SQL로 한다 (ADR-19) | JdbcClient |
+| JPA Specification | 결과가 엔티티라 화면에 필요한 열만 고르거나 잔량·합계를 붙일 수 없다. 2단계부터의 업무 목록은 대부분 계산 값이 붙어 SQL이 필요하므로, 단순 목록만 Specification으로 하면 조회 방식이 둘로 나뉜다 (ADR-19) | JdbcClient |
+| jOOQ | 보류. 컴파일 시점 열 검사·조건 조합의 이득 대부분을 "모든 Queries 구현을 실제 PostgreSQL로 테스트"가 이미 가져간다. 빌드에 스키마 코드 생성 단계가 생기는 비용이 더 크다. 다시 따질 조건은 ADR-19 3.4 | JdbcClient |
 | H2 등 메모리 DB | PostgreSQL 전용 기능을 테스트할 수 없다 | Testcontainers |
 | Apache Tika | 첨부 형식이 PDF·JPEG·PNG 세 가지뿐이다 | 파일 앞부분 서명 직접 확인 |
 | ShedLock | 서버가 한 대다 | `@Scheduled` |

@@ -83,7 +83,11 @@ interface ProductResponseMapper {
 
 - `spring.jpa.open-in-view=false`. 화면용 데이터는 서비스 안에서 다 만든다.
 - 목록은 페이지 조회(API 명세서 1.7). 필요한 열만 고르고, 연관 때문에 쿼리가 줄줄이 나가는(N+1) 코드는 리뷰에서 막는다.
-- 화면 조회는 application의 `…Queries` 인터페이스를 `infrastructure/persistence`의 JdbcClient 구현이 채운다(디렉토리 구조 4절). 검색 조건 조합, 집계·마진·재고 현황·정합성 점검도 같다. JPA Specification은 쓰지 않는다(엔티티 단위로 읽어 필요한 열만 고르거나 합계를 낼 수 없고, 다른 모듈은 id로만 가리켜 연관이 없으니 조인 조건을 걸 수 없다). 조건은 들어온 값만 WHERE에 더하되 SQL 문자열에 값을 이어 붙이지 않고 항상 바인딩한다. 정렬 열처럼 바인딩할 수 없는 것은 허용 목록에서 고른다.
+- 화면 조회는 application의 `…Queries` 인터페이스를 `infrastructure/persistence`의 JdbcClient 구현이 채운다(디렉토리 구조 4절). 검색 조건 조합, 집계·마진·재고 현황·정합성 점검도 같다. 조회 방식은 이것 하나다. JPA Specification은 쓰지 않는다(ADR-19 3.4).
+- 조회 SQL은 `infrastructure/persistence`의 Queries 구현 안에만 쓴다. Repository에는 조회 메서드를 두지 않는다(디렉토리 구조 4절).
+- 목록 검색은 common의 조건 조립 도구로 만든다. 들어온 조건만 WHERE에 붙이고 값은 항상 바인딩한다. 정렬 열은 허용 목록에서만 고른다. 같은 조건으로 개수 쿼리를 만든다. SQL 문자열에 값을 이어 붙이지 않는다. 도구는 첫 목록 API를 만들 때 넣는다.
+- 소프트 삭제 테이블을 읽는 SQL은 `deleted_at IS NULL`을 직접 쓴다(JPA의 `@SQLRestriction`이 적용되지 않는다). 그 Queries 구현에는 "삭제된 행은 목록·상세에 나오지 않는다" 테스트를 반드시 둔다.
+- Queries 구현은 모두 Testcontainers PostgreSQL에서 실제로 실행하는 테스트를 둔다. 열 이름 오타는 컴파일이 아니라 이 테스트가 잡는다.
 - JPA는 쓰기(애그리거트 불러오기·저장·`@Version`)에만 쓴다.
 
 ## 6. 트랜잭션과 잠금
