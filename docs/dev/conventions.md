@@ -75,7 +75,7 @@ interface ProductResponseMapper {
 - id는 UUID v7(Hibernate 내장 생성기). 수정·삭제 대상은 `@Version`을 둔다.
 - **다른 모듈의 엔티티를 연관으로 잡지 않는다.** 다른 모듈은 id(UUID)로만 가리킨다(예: 원장은 `productId`만 가진다). 모듈 경계는 ModularityTest가 검사한다.
 - 같은 모듈 안의 연관은 `@ManyToOne(fetch = LAZY)`만. EAGER, 연관을 따라 삭제(cascade REMOVE)는 쓰지 않는다(삭제는 소프트 삭제).
-- 소프트 삭제는 `deleted_at`·`deleted_by`. 조회 기본 조건으로 `deleted_at IS NULL`을 건다(Hibernate `@SQLRestriction`). 삭제 목록 조회만 예외.
+- 소프트 삭제는 `deleted_at`·`deleted_by`. 조회 기본 조건으로 `deleted_at IS NULL`을 건다(Hibernate `@SQLRestriction`). 복구할 거래 문서를 고르는 삭제된 문서 목록만 예외.
 - 원장(`ledger_entries`)은 저장만 하고 수정·삭제 메서드를 두지 않는다(INV-01).
 - 코드값은 Java enum으로 두고 DB에는 문자열로 저장한다(`@Enumerated(STRING)`). enum 이름 = DB CHECK 목록의 값.
 

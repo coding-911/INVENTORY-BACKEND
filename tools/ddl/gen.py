@@ -732,18 +732,6 @@ T("loan", "loan_document_changes", "대차 문서 변경 이력", [
     C("changed_at", "timestamptz", True, "now()", "변경 시각")],
   fks=[("loan_id", "loan_documents"), ("line_id", "loan_lines")])
 
-# ================================================================ trash
-T("trash", "trash_events", "삭제·복구 이력", [
-    ID(),
-    C("entity_type", "varchar(50)", True, comment="대상 유형"),
-    C("entity_id", "uuid", True, comment="대상 ID"),
-    C("action", "varchar(10)", True, comment="동작(삭제/복구)"),
-    C("reason", "text", comment="사유"),
-    C("acted_by", "uuid", True, comment="처리자"),
-    C("acted_at", "timestamptz", True, "now()", "처리 시각")],
-  checks=[inlist("action", ["DELETE", "RESTORE"])],
-  indexes=[["entity_type", "entity_id"]])
-
 
 # ================================================================ cost
 def MONEY(amount_col, amount_type, krw_col, krw_type=None):

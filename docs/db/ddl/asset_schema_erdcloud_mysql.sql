@@ -848,18 +848,6 @@ CREATE TABLE `loan_document_changes` (
     CONSTRAINT `fk_loan_document_changes_line_id` FOREIGN KEY (`line_id`) REFERENCES `loan_lines` (`id`)
 ) COMMENT = '[loan] 대차 문서 변경 이력';
 
-CREATE TABLE `trash_events` (
-    `id` CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)',
-    `entity_type` VARCHAR(50) NOT NULL COMMENT '대상 유형',
-    `entity_id` CHAR(36) NOT NULL COMMENT '대상 ID',
-    `action` VARCHAR(10) NOT NULL COMMENT '동작(삭제/복구)',
-    `reason` TEXT NULL COMMENT '사유',
-    `acted_by` CHAR(36) NOT NULL COMMENT '처리자',
-    `acted_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '처리 시각',
-    PRIMARY KEY (`id`),
-    CONSTRAINT `ck_trash_events_1` CHECK (action IN ('DELETE', 'RESTORE'))
-) COMMENT = '[trash] 삭제·복구 이력';
-
 CREATE TABLE `currencies` (
     `code` CHAR(3) NOT NULL COMMENT '통화 코드(ISO 4217)',
     `name` VARCHAR(50) NOT NULL COMMENT '통화명',

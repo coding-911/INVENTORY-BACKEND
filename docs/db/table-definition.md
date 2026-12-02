@@ -21,8 +21,8 @@
 
 | 파일 | 용도 | 내용 |
 |---|---|---|
-| `asset_v1_create.sql` | ① 처음 생성용 (개발·테스트 DB) | 스키마, 테이블, PK·FK·NOT NULL·기본값, 조회 인덱스, 주석, 초기 데이터 + 핵심 제약 26개 + 나중 마이그레이션(V3·V5)이 처음부터 건 제약 4개. Flyway V1~V5를 적용한 DB와 구조·초기 데이터가 같다(2026-11-26) |
-| `asset_v2_constraints.sql` | ② 추후 수정용 (서비스 테스트 후) | v1에서 미룬 제약 107개(2026-11-26 역할·권한 체계로 auth 제약 2개가 빠짐, 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 부분 유니크) + 보강 제안 P1–P5 11건을 ALTER로 추가 |
+| `asset_v1_create.sql` | ① 처음 생성용 (개발·테스트 DB) | 스키마, 테이블, PK·FK·NOT NULL·기본값, 조회 인덱스, 주석, 초기 데이터 + 핵심 제약 26개 + 나중 마이그레이션(V3·V5)이 처음부터 건 제약 4개. Flyway V1~V6을 적용한 DB와 구조·초기 데이터가 같다 |
+| `asset_v2_constraints.sql` | ② 추후 수정용 (서비스 테스트 후) | v1에서 미룬 제약 106개(코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 부분 유니크) + 보강 제안 P1–P5 11건을 ALTER로 추가 |
 | `asset_prod_full.sql` | ③ 운영 최종본 | v1 + v2를 한 파일로 합친 것. 2026-11-24 Flyway를 도입해 운영 DB도 마이그레이션으로 만들므로, 이 파일은 v2까지 다 적용한 최종 구조를 한 파일로 보는 참고용이다 |
 | `asset_schema_erdcloud_mysql.sql` | ERDCloud 가져오기용 | MySQL 문법. DB 생성에는 쓰지 않는다 ([ERD](https://app.notion.com/p/0f6b5085ff894ff79cdce72b84e74cc4) 2절) |
 
@@ -37,14 +37,14 @@
 
 **적용 순서**
 
-1. 개발·테스트 DB: v1 적용 → 서비스 개발·테스트 (2026-11-24부터 Flyway 마이그레이션으로 적용한다. v1 = Flyway V1~V5)
+1. 개발·테스트 DB: v1 적용 → 서비스 개발·테스트 (2026-11-24부터 Flyway 마이그레이션으로 적용한다. v1 = Flyway V1~V6)
 2. 서비스 테스트가 끝나면 v2 적용. ADD CONSTRAINT는 기존 데이터를 검사하므로, 막히면 에러의 제약 이름으로 서비스 버그나 잘못된 데이터를 찾는다. 파일 전체가 한 트랜잭션이라 중간 상태로 남지 않는다
 3. 운영 DB: Flyway 마이그레이션으로 만든다(예전 계획은 운영 최종본 하나만 적용)
 
 **관리 규칙**
 
 - 세 파일은 같은 생성 스크립트에서 함께 만든다. 파일을 직접 고치지 않는다. 협의 결과로 코드 목록이 바뀌면 이 페이지 → 생성 스크립트 순서로 고친 뒤 다시 만든다. Flyway 마이그레이션을 더하면 생성 스크립트도 같이 고치고, v1 = Flyway인지 확인한다(`tools/ddl/verify.sh`, 2026-11-26).
-- 만들 때마다 PostgreSQL 16(2026-11-24부터 18)에서 "v1 → v2 적용 DB"와 "운영 최종본 적용 DB"의 스키마·초기 데이터가 같은지 비교한다. 2026-10-30 기준 동일함을 확인했다. 기준일 이전 처리 수량·기준일 이전 납품 장비를 반영한 뒤 2026-11-02에 다시 확인했다 (테이블 46개, 외래 키 96개, 핵심 제약 25개, v2 제약 72개). 같은 날 옮길 기존 데이터가 없어 기존 데이터 ID 칸(legacy_id)을 products·partners·equipment·projects·trade_documents에서 뺐다 (컬럼 494개). 2026-11-03 대차 변경 이력을 일반형(loan_document_changes)으로 바꾼 뒤 다시 확인했다 (테이블 46개, 컬럼 496개, 외래 키 97개, 핵심 제약 25개, v2 제약 72개). 같은 날 제품 변경 이력(product_changes, #78)을 추가하고 다시 확인했다 (테이블 47개, 컬럼 504개, 외래 키 98개, 핵심 제약 25개, v2 제약 72개). 2026-11-09 초기 재고 단가(opening_costs, #81)를 추가하고 다시 확인했다 (테이블 48개, 컬럼 516개, 외래 키 100개, 핵심 제약 25개, v2 제약 74개, 보강 제안 11개). 2026-11-23 토큰 무효 기준 시각(users.tokens_valid_after)을 추가하고 다시 확인했다 (테이블 48개, 컬럼 517개, 외래 키 100개, 핵심 제약 25개, v2 제약 74개, 보강 제안 11개). 같은 날 API 설계에 필요한 테이블 6개(로그인 토큰, 중복 요청 키, 대차 정산 기록, 승인·확인 요청, 알림, 정합성 점검 결과)와 컬럼 3개(실사 담당자, 장비 이력의 이전·새 값)를 추가하고, 대차 품목의 정산 제품 칸을 정산 기록으로 옮긴 뒤 다시 확인했다 (테이블 55개, 컬럼 606개, 외래 키 105개, 핵심 제약 26개, v2 제약 107개, 보강 제안 11개). 같은 날 1단계 API를 쓰며 마스터 7개 테이블에 소프트 삭제([DEL])를 넣고 코드·번호 UNIQUE 6개를 삭제 제외 부분 유니크로 바꾼 뒤 다시 확인했다 (테이블 55개, 컬럼 645개, 외래 키 105개, 핵심 제약 26개, v2 제약 107개, 보강 제안 11개). 2026-11-24 PDF 읽기를 보류하고 증빙 첨부로 바꿔(#104) import_jobs와 trade_documents.source_file_id를 빼고 files를 첨부 테이블로 바꾼 뒤 다시 확인했다 (테이블 54개, 컬럼 639개, 외래 키 102개, 핵심 제약 26개, v2 제약 109개, 보강 제안 11개). 같은 날 대상 DB를 PostgreSQL 18로 올리고 id 기본값을 uuidv7()로 바꾼 뒤 18.7에서 다시 확인했다. 세 파일 스키마 동일, 점검 쿼리 C9–C15는 정상 데이터 0행·일부러 틀어 놓은 11가지 모두 감지. 2026-11-26 Flyway V2–V5(중복 요청 응답 json, 세션 로그인 테이블, 원래 통화 금액 소수 4자리, 역할·권한 체계)를 생성 스크립트에 반영해 다시 만들고 확인했다 (테이블 55개, 컬럼 627개, 외래 키 103개, 핵심 제약 26개 + 나중 마이그레이션 제약 4개, v2 제약 107개, 보강 제안 11개). v1 = Flyway V1–V5, v1 → v2 = 운영 최종본, 초기 데이터 모두 같음.
+- 만들 때마다 PostgreSQL 16(2026-11-24부터 18)에서 "v1 → v2 적용 DB"와 "운영 최종본 적용 DB"의 스키마·초기 데이터가 같은지 비교한다. 2026-10-30 기준 동일함을 확인했다. 기준일 이전 처리 수량·기준일 이전 납품 장비를 반영한 뒤 2026-11-02에 다시 확인했다 (테이블 46개, 외래 키 96개, 핵심 제약 25개, v2 제약 72개). 같은 날 옮길 기존 데이터가 없어 기존 데이터 ID 칸(legacy_id)을 products·partners·equipment·projects·trade_documents에서 뺐다 (컬럼 494개). 2026-11-03 대차 변경 이력을 일반형(loan_document_changes)으로 바꾼 뒤 다시 확인했다 (테이블 46개, 컬럼 496개, 외래 키 97개, 핵심 제약 25개, v2 제약 72개). 같은 날 제품 변경 이력(product_changes, #78)을 추가하고 다시 확인했다 (테이블 47개, 컬럼 504개, 외래 키 98개, 핵심 제약 25개, v2 제약 72개). 2026-11-09 초기 재고 단가(opening_costs, #81)를 추가하고 다시 확인했다 (테이블 48개, 컬럼 516개, 외래 키 100개, 핵심 제약 25개, v2 제약 74개, 보강 제안 11개). 2026-11-23 토큰 무효 기준 시각(users.tokens_valid_after)을 추가하고 다시 확인했다 (테이블 48개, 컬럼 517개, 외래 키 100개, 핵심 제약 25개, v2 제약 74개, 보강 제안 11개). 같은 날 API 설계에 필요한 테이블 6개(로그인 토큰, 중복 요청 키, 대차 정산 기록, 승인·확인 요청, 알림, 정합성 점검 결과)와 컬럼 3개(실사 담당자, 장비 이력의 이전·새 값)를 추가하고, 대차 품목의 정산 제품 칸을 정산 기록으로 옮긴 뒤 다시 확인했다 (테이블 55개, 컬럼 606개, 외래 키 105개, 핵심 제약 26개, v2 제약 107개, 보강 제안 11개). 같은 날 1단계 API를 쓰며 마스터 7개 테이블에 소프트 삭제([DEL])를 넣고 코드·번호 UNIQUE 6개를 삭제 제외 부분 유니크로 바꾼 뒤 다시 확인했다 (테이블 55개, 컬럼 645개, 외래 키 105개, 핵심 제약 26개, v2 제약 107개, 보강 제안 11개). 2026-11-24 PDF 읽기를 보류하고 증빙 첨부로 바꿔(#104) import_jobs와 trade_documents.source_file_id를 빼고 files를 첨부 테이블로 바꾼 뒤 다시 확인했다 (테이블 54개, 컬럼 639개, 외래 키 102개, 핵심 제약 26개, v2 제약 109개, 보강 제안 11개). 같은 날 대상 DB를 PostgreSQL 18로 올리고 id 기본값을 uuidv7()로 바꾼 뒤 18.7에서 다시 확인했다. 세 파일 스키마 동일, 점검 쿼리 C9–C15는 정상 데이터 0행·일부러 틀어 놓은 11가지 모두 감지. Flyway V2–V6(중복 요청 응답 json, 세션 로그인 테이블, 원래 통화 금액 소수 4자리, 역할·권한 체계, trash 스키마 삭제)를 생성 스크립트에 반영해 다시 만들고 확인했다 (테이블 54개, 컬럼 620개, 외래 키 103개, 핵심 제약 26개 + 나중 마이그레이션 제약 4개, v2 제약 106개, 보강 제안 11개). v1 = Flyway V1–V6, v1 → v2 = 운영 최종본, 초기 데이터 모두 같음.
 - 제약 이름은 세 파일에서 같다. 테스트·에러 코드 매핑에서 제약 이름을 그대로 쓸 수 있다.
 - 개발이 시작되면 원본은 Git의 Flyway 마이그레이션으로 옮기고, 이 파일들은 참고용이 된다.
 
@@ -79,7 +79,6 @@
 | allocation | allocations, allocation_events | allocation | 3 |
 | delivery | deliveries, delivery_lines, delivery_returns | delivery | 3 |
 | loan | loan_documents, loan_lines, loan_settlements, loan_document_changes | loan | 3 |
-| trash | trash_events | trash | 3 |
 | cost | currencies, line_prices, extra_costs, loan_fees, opening_costs, cost_changes | cost | 4 |
 | importing | files (import_jobs는 PDF 읽기와 함께 보류, #104) | importing | 5 |
 | common | idempotency_keys | common | 2 |
@@ -391,7 +390,7 @@ CHECK (opening_fulfilled_quantity + fulfilled_quantity + closed_quantity \<= qua
 
 | 컬럼 | 설명 |
 |---|---|
-| id, document_id, line_id Y, field_name, old_value text, new_value text, reason Y, changed_by, changed_at | 확정 문서의 모든 수정 기록 (누가·언제·무엇을·이전 값→새 값). 대체품 수락 시 품목 변경, 발주 증액도 여기 남음 |
+| id, document_id, line_id Y, field_name, old_value text, new_value text, reason Y, changed_by, changed_at | 확정 문서의 모든 수정 기록 (누가·언제·무엇을·이전 값→새 값). 대체품 수락 시 품목 변경, 발주 증액, 문서 삭제·복구도 여기 남음 |
 
 ### 5.7 allocation.allocations / allocation_events — 배정
 
@@ -445,13 +444,7 @@ CHECK (opening_fulfilled_quantity + fulfilled_quantity + closed_quantity \<= qua
 | loan_settlements (2026-11-23 추가) | id, loan_line_id FK, settled_date, method CHECK IN ('IN_KIND','CONVERT','RETURN_ORIGINAL'), quantity CHECK > 0, settled_product_id FK products, equipment_id Y FK, status CHECK IN ('PENDING_APPROVAL','POSTED','REJECTED','CANCELLED') 기본 POSTED, transaction_id Y FK stock_transactions, trade_document_id Y FK trade_documents, note, [AUD]. CHECK (CONVERT면 trade_document_id 필수, 장비가 있으면 수량 1) | 대차 정산 기록. 정산할 때마다 한 줄이라 나눠서 정산할 수 있다. settled_product_id는 실제로 주고받은 제품(같은 모델이면 대차 품목과 같음). 동급 모델이면 PENDING_APPROVAL로 만들고 `APPROVE` 권한자가 승인하면 POSTED, 반려하면 REJECTED (#40, review_requests). 재고가 움직이면 그 처리 묶음, 전환이면 만든 거래 문서를 연결. 그 처리 묶음을 취소하면 CANCELLED |
 | loan_document_changes | id, loan_id FK, line_id FK Y, field_name, old_value Y, new_value Y, reason, changed_by, changed_at | 대차 문서 변경 이력. trade_document_changes와 같은 일반형. 정산 방식(#42)·기한(#72) 등 바뀐 항목마다 한 줄. 2026-11-03 loan_method_changes에서 바꿈 |
 
-### 5.10 trash.trash_events — 삭제·복구 이력
-
-| 컬럼 | 설명 |
-|---|---|
-| id, entity_type, entity_id, action CHECK IN ('DELETE','RESTORE'), reason Y, acted_by, acted_at | 각 모듈의 삭제·복구 이벤트를 모은 목록 (PRJ-05). 실제 삭제 표시는 각 테이블의 [DEL] 컬럼. 복구는 원장·배정·납품 행을 만들지 않는다 (NFR-05) |
-
-### 5.11 cost — 금액 (권한 분리 스키마)
+### 5.10 cost — 금액 (권한 분리 스키마)
 
 금액은 이 스키마에만 저장한다. COST_VIEW·COST_EDIT 권한이 없는 사용자는 API에서도 접근할 수 없다 (COST-04, 권한 매트릭스 3.3). 산식·세금·원가 배분은 ISS-4, ISS-16 확정 후 컬럼을 보완한다.
 
@@ -472,7 +465,7 @@ CHECK (opening_fulfilled_quantity + fulfilled_quantity + closed_quantity \<= qua
 
 **원가·마진 (2026-11-09 확정, #79–#81):** 원가·마진·재고 평가액은 테이블에 저장하지 않고 조회할 때 계산한다. 단가를 나중에 고칠 수 있어(#73) 저장하면 어긋나기 때문이다. 시리얼 장비는 입고 발주 품목의 line_prices(개별 원가), 직납은 delivery_lines.purchase_line_id의 단가, 수량 품목 창고 출고는 제품별 이동평균(발주 입고 단가와 opening_costs로 계산), 차입 장비는 정산 방식별(재고 원장 처리 규칙 13.2). 부가세 제외, 줄 금액은 통화 소수 자리로 반올림한 뒤 합계. 상세 규칙은 재고 원장 처리 규칙 14절. 조회가 느려지면 그때 계산 결과 캐시를 추가한다. 차입 장비를 다른 프로젝트가 쓴 경우 원가는 실제 사용 프로젝트로 귀속한다.
 
-### 5.12 importing.files — 증빙 첨부 (5단계, 2026-11-24 변경)
+### 5.11 importing.files — 증빙 첨부 (5단계, 2026-11-24 변경)
 
 | 테이블 | 컬럼 | 설명 |
 |---|---|---|
@@ -480,7 +473,7 @@ CHECK (opening_fulfilled_quantity + fulfilled_quantity + closed_quantity \<= qua
 
 PDF 읽기(import_jobs: 추출 결과 확인 후 작성 중 문서로 저장)는 보류했다(2026-11-24). 다시 하게 되면 이 테이블에 파일을 올리고 작업 테이블을 더한다.
 
-### 5.13 common.idempotency_keys — 중복 요청 키 (2026-11-23 추가)
+### 5.12 common.idempotency_keys — 중복 요청 키 (2026-11-23 추가)
 
 | 테이블 | 컬럼 | 설명 |
 |---|---|---|
@@ -491,7 +484,7 @@ PDF 읽기(import_jobs: 추출 결과 확인 후 작성 중 문서로 저장)는
 - 7일 지난 행은 매일 지운다. `stock_transactions.request_id`는 그대로 둔다(재고 처리의 DB 차원 중복 방지).
 - common 모듈이 갖는 유일한 테이블이다.
 
-### 5.14 admin 스키마 — review_requests / notifications / integrity_check_results (2026-11-23 추가)
+### 5.13 admin 스키마 — review_requests / notifications / integrity_check_results (2026-11-23 추가)
 
 | 테이블 | 컬럼 | 설명 |
 |---|---|---|
@@ -547,6 +540,6 @@ stock_transactions.source_type/source_id ──> 업무 모듈 (느슨한 참조
 | ISS-6 구성비 | bundle_components | 구조만 생성 |
 | ISS-7 출고·납품 분리 | deliveries.transaction_id, equipment.status | 두 방식 모두 수용 가능한 구조 |
 | ISS-8 동명 프로젝트 | projects.project_code | 코드로 구분, 이름 중복 허용 |
-| ISS-9 중복 판정 | trade_documents 유니크, importing.files.content_hash | 거래처+문서번호는 차단(삭제 목록 제외), 같은 파일 내용은 경고 (#77). 2026-11-24: PDF 읽기 보류, 증빙 첨부만(PDF·JPG·PNG, 20MB), 첨부는 영구 보관, 서버 디스크 (#104) |
-| ISS-10 운영 | trash 보존 기간, 백업 | 영구 보존 |
+| ISS-9 중복 판정 | trade_documents 유니크, importing.files.content_hash | 거래처+문서번호는 차단(삭제된 문서 제외), 같은 파일 내용은 경고 (#77). 2026-11-24: PDF 읽기 보류, 증빙 첨부만(PDF·JPG·PNG, 20MB), 첨부는 영구 보관, 서버 디스크 (#104) |
+| ISS-10 운영 | 삭제한 행 보존 기간, 백업 | 영구 보존 |
 | ISS-14 제품 코드 변경 | products.item_code, 코드 변경 이력 테이블 | 확정(#78). 원장에 스냅샷이 있어 지난 기록은 유지됨. 변경 이력은 product_changes(2026-11-03 추가) |

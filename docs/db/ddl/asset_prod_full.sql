@@ -19,7 +19,6 @@ CREATE SCHEMA IF NOT EXISTS project;
 CREATE SCHEMA IF NOT EXISTS allocation;
 CREATE SCHEMA IF NOT EXISTS delivery;
 CREATE SCHEMA IF NOT EXISTS loan;
-CREATE SCHEMA IF NOT EXISTS trash;
 CREATE SCHEMA IF NOT EXISTS cost;
 CREATE SCHEMA IF NOT EXISTS importing;
 CREATE SCHEMA IF NOT EXISTS common;
@@ -773,18 +772,6 @@ CREATE TABLE loan.loan_document_changes (
     CONSTRAINT pk_loan_document_changes PRIMARY KEY (id)
 );
 
-CREATE TABLE trash.trash_events (
-    id uuid NOT NULL DEFAULT uuidv7(),
-    entity_type varchar(50) NOT NULL,
-    entity_id uuid NOT NULL,
-    action varchar(10) NOT NULL,
-    reason text,
-    acted_by uuid NOT NULL,
-    acted_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT pk_trash_events PRIMARY KEY (id),
-    CONSTRAINT ck_trash_events_1 CHECK (action IN ('DELETE', 'RESTORE'))
-);
-
 CREATE TABLE cost.currencies (
     code char(3) NOT NULL,
     name varchar(50) NOT NULL,
@@ -1190,7 +1177,6 @@ CREATE INDEX ix_loan_settlements_transaction_id ON loan.loan_settlements (transa
 CREATE INDEX ix_loan_settlements_trade_document_id ON loan.loan_settlements (trade_document_id);
 CREATE INDEX ix_loan_document_changes_loan_id ON loan.loan_document_changes (loan_id);
 CREATE INDEX ix_loan_document_changes_line_id ON loan.loan_document_changes (line_id);
-CREATE INDEX ix_trash_events_entity_type_entity_id ON trash.trash_events (entity_type, entity_id);
 CREATE INDEX ix_line_prices_trade_line_id ON cost.line_prices (trade_line_id);
 CREATE INDEX ix_line_prices_currency ON cost.line_prices (currency);
 CREATE INDEX ix_extra_costs_project_id ON cost.extra_costs (project_id);
@@ -1833,14 +1819,6 @@ COMMENT ON COLUMN loan.loan_document_changes.new_value IS '새 값';
 COMMENT ON COLUMN loan.loan_document_changes.reason IS '사유';
 COMMENT ON COLUMN loan.loan_document_changes.changed_by IS '변경자';
 COMMENT ON COLUMN loan.loan_document_changes.changed_at IS '변경 시각';
-COMMENT ON TABLE trash.trash_events IS '삭제·복구 이력';
-COMMENT ON COLUMN trash.trash_events.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
-COMMENT ON COLUMN trash.trash_events.entity_type IS '대상 유형';
-COMMENT ON COLUMN trash.trash_events.entity_id IS '대상 ID';
-COMMENT ON COLUMN trash.trash_events.action IS '동작(삭제/복구)';
-COMMENT ON COLUMN trash.trash_events.reason IS '사유';
-COMMENT ON COLUMN trash.trash_events.acted_by IS '처리자';
-COMMENT ON COLUMN trash.trash_events.acted_at IS '처리 시각';
 COMMENT ON TABLE cost.currencies IS '통화';
 COMMENT ON COLUMN cost.currencies.code IS '통화 코드(ISO 4217)';
 COMMENT ON COLUMN cost.currencies.name IS '통화명';
