@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V8를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V9를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -1111,6 +1111,8 @@ CREATE UNIQUE INDEX ux_roles_code ON auth.roles (code);
 CREATE UNIQUE INDEX ux_roles_name ON auth.roles (name);
 -- 세션 ID로 세션 1개를 찾는다(V3, Spring Session JDBC)
 CREATE UNIQUE INDEX ux_spring_session_session_id ON auth.spring_session (session_id);
+-- 품목군 코드는 삭제된 것까지 하나(V9, ADR-13)
+CREATE UNIQUE INDEX ux_product_categories_code ON product.product_categories (code);
 -- 원장 수정·삭제 차단 함수(INV-01)
 CREATE OR REPLACE FUNCTION inventory.fn_ledger_entries_append_only()
 RETURNS trigger LANGUAGE plpgsql AS $$
@@ -1883,6 +1885,7 @@ COMMIT;
 --   ck_roles_code                              역할 코드는 대문자·숫자·밑줄(V5, #106)
 --   ux_roles_code                              역할 코드는 삭제된 것까지 하나(V5·V7, #106)
 --   ux_roles_name                              역할 이름은 삭제된 것까지 하나(V5·V7, #106)
+--   ux_product_categories_code                 품목군 코드는 삭제된 것까지 하나(V9, ADR-13)
 
 -- 운영 계정 권한 (원장 보호, INV-01):
 -- REVOKE UPDATE, DELETE ON inventory.ledger_entries FROM app_user;

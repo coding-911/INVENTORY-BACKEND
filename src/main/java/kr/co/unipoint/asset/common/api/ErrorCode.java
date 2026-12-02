@@ -23,6 +23,7 @@ public enum ErrorCode {
     REQUEST_KEY_REUSED(HttpStatus.BAD_REQUEST, "이미 다른 요청에 쓴 키입니다"),
     PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "현재 비밀번호가 맞지 않습니다"),
     CURRENCY_CODE_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 있는 통화입니다"),
+    CATEGORY_CODE_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 있는 품목군 코드입니다"),
     CURRENCY_KRW_REQUIRED(HttpStatus.BAD_REQUEST, "원화는 끌 수 없습니다"),
     USER_LOGIN_ID_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 있는 로그인 ID입니다"),
     USER_LAST_ADMIN(HttpStatus.BAD_REQUEST, "사용 중인 관리자가 한 명은 있어야 합니다"),
