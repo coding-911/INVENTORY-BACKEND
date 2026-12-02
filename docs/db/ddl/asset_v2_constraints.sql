@@ -1,5 +1,5 @@
 -- ============================================================
--- 자산관리 시스템 PostgreSQL DDL — ② 추후 수정용 (v2, 제약 추가)
+-- 재고관리 시스템 PostgreSQL DDL — ② 추후 수정용 (v2, 제약 추가)
 -- 생성: 2026-11-26 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V9가 적용된 DB)

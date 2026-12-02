@@ -140,7 +140,7 @@ def is_core(name):
 # ---------------------------------------------------------------- 공통 조각
 def header(title, lines):
     out = ["-- ============================================================",
-           f"-- 자산관리 시스템 PostgreSQL DDL — {title}",
+           f"-- 재고관리 시스템 PostgreSQL DDL — {title}",
            f"-- 생성: {DATE} / 기준: 노션 '테이블 정의서', '불변 조건 목록'",
            "-- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)"]
     out += [f"-- {l}" for l in lines]
