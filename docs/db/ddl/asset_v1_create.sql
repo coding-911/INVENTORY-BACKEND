@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V6를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V7를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -1101,14 +1101,14 @@ CREATE INDEX ix_review_requests_status_request_type ON admin.review_requests (st
 CREATE INDEX ix_notifications_recipient_user_id_read_at ON admin.notifications (recipient_user_id, read_at);
 
 -- ---------------------------------------------------------------- 핵심 제약 (트리거·부분 유니크)
--- 로그인 ID로 사용자 1명을 찾는다(삭제된 계정 제외)
-CREATE UNIQUE INDEX ux_users_login_id ON auth.users (login_id) WHERE deleted_at IS NULL;
+-- 로그인 ID로 사용자 1명을 찾는다(삭제된 계정과도 겹치지 않음, V7)
+CREATE UNIQUE INDEX ux_users_login_id ON auth.users (login_id);
 -- 역할 코드는 대문자·숫자·밑줄(V5, #106)
 ALTER TABLE auth.roles ADD CONSTRAINT ck_roles_code CHECK (code ~ '^[A-Z][A-Z0-9_]*$');
--- 역할 코드는 삭제된 것을 빼고 하나(V5, #106)
-CREATE UNIQUE INDEX ux_roles_code ON auth.roles (code) WHERE deleted_at IS NULL;
--- 역할 이름은 삭제된 것을 빼고 하나(V5, #106)
-CREATE UNIQUE INDEX ux_roles_name ON auth.roles (name) WHERE deleted_at IS NULL;
+-- 역할 코드는 삭제된 것까지 하나(V5·V7, #106)
+CREATE UNIQUE INDEX ux_roles_code ON auth.roles (code);
+-- 역할 이름은 삭제된 것까지 하나(V5·V7, #106)
+CREATE UNIQUE INDEX ux_roles_name ON auth.roles (name);
 -- 세션 ID로 세션 1개를 찾는다(V3, Spring Session JDBC)
 CREATE UNIQUE INDEX ux_spring_session_session_id ON auth.spring_session (session_id);
 -- 원장 수정·삭제 차단 함수(INV-01)
@@ -1852,7 +1852,7 @@ JOIN auth.permissions p ON
 COMMIT;
 
 -- 이 파일에 포함된 핵심 제약 목록
---   ux_users_login_id                          로그인 ID로 사용자 1명을 찾는다(삭제된 계정 제외)
+--   ux_users_login_id                          로그인 ID로 사용자 1명을 찾는다(삭제된 계정과도 겹치지 않음, V7)
 --   uq_stock_transactions_request_id           중복 요청 방지(INV-08)
 --   ux_stock_balances_key                      현재 재고 업서트(ON CONFLICT) 대상 키(INV-05)
 --   uq_period_closings_period                  월별 마감 행 1개, 마감 잠금 대상(INV-45)
@@ -1881,8 +1881,8 @@ COMMIT;
 -- 나중 Flyway 마이그레이션이 처음부터 건 제약 (v2로 미루지 않음)
 --   ux_spring_session_session_id               세션 ID로 세션 1개를 찾는다(V3, Spring Session JDBC)
 --   ck_roles_code                              역할 코드는 대문자·숫자·밑줄(V5, #106)
---   ux_roles_code                              역할 코드는 삭제된 것을 빼고 하나(V5, #106)
---   ux_roles_name                              역할 이름은 삭제된 것을 빼고 하나(V5, #106)
+--   ux_roles_code                              역할 코드는 삭제된 것까지 하나(V5·V7, #106)
+--   ux_roles_name                              역할 이름은 삭제된 것까지 하나(V5·V7, #106)
 
 -- 운영 계정 권한 (원장 보호, INV-01):
 -- REVOKE UPDATE, DELETE ON inventory.ledger_entries FROM app_user;

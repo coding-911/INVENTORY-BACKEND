@@ -84,7 +84,7 @@ class JdbcLoginAccounts implements LoginAccounts {
 
     @Override
     public boolean loginIdExists(String loginId) {
-        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM auth.users WHERE login_id = :loginId AND deleted_at IS NULL)")
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM auth.users WHERE login_id = :loginId)")
                 .param("loginId", loginId)
                 .query(Boolean.class)
                 .single();

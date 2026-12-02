@@ -21,7 +21,7 @@
 
 | 파일 | 용도 | 내용 |
 |---|---|---|
-| `asset_v1_create.sql` | ① 처음 생성용 (개발·테스트 DB) | 스키마, 테이블, PK·FK·NOT NULL·기본값, 조회 인덱스, 주석, 초기 데이터 + 핵심 제약 26개 + 나중 마이그레이션(V3·V5)이 처음부터 건 제약 4개. Flyway V1~V6을 적용한 DB와 구조·초기 데이터가 같다 |
+| `asset_v1_create.sql` | ① 처음 생성용 (개발·테스트 DB) | 스키마, 테이블, PK·FK·NOT NULL·기본값, 조회 인덱스, 주석, 초기 데이터 + 핵심 제약 26개 + 나중 마이그레이션(V3·V5)이 처음부터 건 제약 4개. Flyway V1~V7을 적용한 DB와 구조·초기 데이터가 같다 |
 | `asset_v2_constraints.sql` | ② 추후 수정용 (서비스 테스트 후) | v1에서 미룬 제약 106개(코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 부분 유니크) + 보강 제안 P1–P5 11건을 ALTER로 추가 |
 | `asset_prod_full.sql` | ③ 운영 최종본 | v1 + v2를 한 파일로 합친 것. 2026-11-24 Flyway를 도입해 운영 DB도 마이그레이션으로 만들므로, 이 파일은 v2까지 다 적용한 최종 구조를 한 파일로 보는 참고용이다 |
 | `asset_schema_erdcloud_mysql.sql` | ERDCloud 가져오기용 | MySQL 문법. DB 생성에는 쓰지 않는다 ([ERD](https://app.notion.com/p/0f6b5085ff894ff79cdce72b84e74cc4) 2절) |
@@ -37,14 +37,14 @@
 
 **적용 순서**
 
-1. 개발·테스트 DB: v1 적용 → 서비스 개발·테스트 (2026-11-24부터 Flyway 마이그레이션으로 적용한다. v1 = Flyway V1~V6)
+1. 개발·테스트 DB: v1 적용 → 서비스 개발·테스트 (2026-11-24부터 Flyway 마이그레이션으로 적용한다. v1 = Flyway V1~V7)
 2. 서비스 테스트가 끝나면 v2 적용. ADD CONSTRAINT는 기존 데이터를 검사하므로, 막히면 에러의 제약 이름으로 서비스 버그나 잘못된 데이터를 찾는다. 파일 전체가 한 트랜잭션이라 중간 상태로 남지 않는다
 3. 운영 DB: Flyway 마이그레이션으로 만든다(예전 계획은 운영 최종본 하나만 적용)
 
 **관리 규칙**
 
 - 세 파일은 같은 생성 스크립트에서 함께 만든다. 파일을 직접 고치지 않는다. 협의 결과로 코드 목록이 바뀌면 이 페이지 → 생성 스크립트 순서로 고친 뒤 다시 만든다. Flyway 마이그레이션을 더하면 생성 스크립트도 같이 고치고, v1 = Flyway인지 확인한다(`tools/ddl/verify.sh`, 2026-11-26).
-- 만들 때마다 PostgreSQL 16(2026-11-24부터 18)에서 "v1 → v2 적용 DB"와 "운영 최종본 적용 DB"의 스키마·초기 데이터가 같은지 비교한다. 2026-10-30 기준 동일함을 확인했다. 기준일 이전 처리 수량·기준일 이전 납품 장비를 반영한 뒤 2026-11-02에 다시 확인했다 (테이블 46개, 외래 키 96개, 핵심 제약 25개, v2 제약 72개). 같은 날 옮길 기존 데이터가 없어 기존 데이터 ID 칸(legacy_id)을 products·partners·equipment·projects·trade_documents에서 뺐다 (컬럼 494개). 2026-11-03 대차 변경 이력을 일반형(loan_document_changes)으로 바꾼 뒤 다시 확인했다 (테이블 46개, 컬럼 496개, 외래 키 97개, 핵심 제약 25개, v2 제약 72개). 같은 날 제품 변경 이력(product_changes, #78)을 추가하고 다시 확인했다 (테이블 47개, 컬럼 504개, 외래 키 98개, 핵심 제약 25개, v2 제약 72개). 2026-11-09 초기 재고 단가(opening_costs, #81)를 추가하고 다시 확인했다 (테이블 48개, 컬럼 516개, 외래 키 100개, 핵심 제약 25개, v2 제약 74개, 보강 제안 11개). 2026-11-23 토큰 무효 기준 시각(users.tokens_valid_after)을 추가하고 다시 확인했다 (테이블 48개, 컬럼 517개, 외래 키 100개, 핵심 제약 25개, v2 제약 74개, 보강 제안 11개). 같은 날 API 설계에 필요한 테이블 6개(로그인 토큰, 중복 요청 키, 대차 정산 기록, 승인·확인 요청, 알림, 정합성 점검 결과)와 컬럼 3개(실사 담당자, 장비 이력의 이전·새 값)를 추가하고, 대차 품목의 정산 제품 칸을 정산 기록으로 옮긴 뒤 다시 확인했다 (테이블 55개, 컬럼 606개, 외래 키 105개, 핵심 제약 26개, v2 제약 107개, 보강 제안 11개). 같은 날 1단계 API를 쓰며 마스터 7개 테이블에 소프트 삭제([DEL])를 넣고 코드·번호 UNIQUE 6개를 삭제 제외 부분 유니크로 바꾼 뒤 다시 확인했다 (테이블 55개, 컬럼 645개, 외래 키 105개, 핵심 제약 26개, v2 제약 107개, 보강 제안 11개). 2026-11-24 PDF 읽기를 보류하고 증빙 첨부로 바꿔(#104) import_jobs와 trade_documents.source_file_id를 빼고 files를 첨부 테이블로 바꾼 뒤 다시 확인했다 (테이블 54개, 컬럼 639개, 외래 키 102개, 핵심 제약 26개, v2 제약 109개, 보강 제안 11개). 같은 날 대상 DB를 PostgreSQL 18로 올리고 id 기본값을 uuidv7()로 바꾼 뒤 18.7에서 다시 확인했다. 세 파일 스키마 동일, 점검 쿼리 C9–C15는 정상 데이터 0행·일부러 틀어 놓은 11가지 모두 감지. Flyway V2–V6(중복 요청 응답 json, 세션 로그인 테이블, 원래 통화 금액 소수 4자리, 역할·권한 체계, trash 스키마 삭제)를 생성 스크립트에 반영해 다시 만들고 확인했다 (테이블 54개, 컬럼 620개, 외래 키 103개, 핵심 제약 26개 + 나중 마이그레이션 제약 4개, v2 제약 106개, 보강 제안 11개). v1 = Flyway V1–V6, v1 → v2 = 운영 최종본, 초기 데이터 모두 같음.
+- 만들 때마다 PostgreSQL 16(2026-11-24부터 18)에서 "v1 → v2 적용 DB"와 "운영 최종본 적용 DB"의 스키마·초기 데이터가 같은지 비교한다. 2026-10-30 기준 동일함을 확인했다. 기준일 이전 처리 수량·기준일 이전 납품 장비를 반영한 뒤 2026-11-02에 다시 확인했다 (테이블 46개, 외래 키 96개, 핵심 제약 25개, v2 제약 72개). 같은 날 옮길 기존 데이터가 없어 기존 데이터 ID 칸(legacy_id)을 products·partners·equipment·projects·trade_documents에서 뺐다 (컬럼 494개). 2026-11-03 대차 변경 이력을 일반형(loan_document_changes)으로 바꾼 뒤 다시 확인했다 (테이블 46개, 컬럼 496개, 외래 키 97개, 핵심 제약 25개, v2 제약 72개). 같은 날 제품 변경 이력(product_changes, #78)을 추가하고 다시 확인했다 (테이블 47개, 컬럼 504개, 외래 키 98개, 핵심 제약 25개, v2 제약 72개). 2026-11-09 초기 재고 단가(opening_costs, #81)를 추가하고 다시 확인했다 (테이블 48개, 컬럼 516개, 외래 키 100개, 핵심 제약 25개, v2 제약 74개, 보강 제안 11개). 2026-11-23 토큰 무효 기준 시각(users.tokens_valid_after)을 추가하고 다시 확인했다 (테이블 48개, 컬럼 517개, 외래 키 100개, 핵심 제약 25개, v2 제약 74개, 보강 제안 11개). 같은 날 API 설계에 필요한 테이블 6개(로그인 토큰, 중복 요청 키, 대차 정산 기록, 승인·확인 요청, 알림, 정합성 점검 결과)와 컬럼 3개(실사 담당자, 장비 이력의 이전·새 값)를 추가하고, 대차 품목의 정산 제품 칸을 정산 기록으로 옮긴 뒤 다시 확인했다 (테이블 55개, 컬럼 606개, 외래 키 105개, 핵심 제약 26개, v2 제약 107개, 보강 제안 11개). 같은 날 1단계 API를 쓰며 마스터 7개 테이블에 소프트 삭제([DEL])를 넣고 코드·번호 UNIQUE를 손본 뒤 다시 확인했다 (테이블 55개, 컬럼 645개, 외래 키 105개, 핵심 제약 26개, v2 제약 107개, 보강 제안 11개). 2026-11-24 PDF 읽기를 보류하고 증빙 첨부로 바꿔(#104) import_jobs와 trade_documents.source_file_id를 빼고 files를 첨부 테이블로 바꾼 뒤 다시 확인했다 (테이블 54개, 컬럼 639개, 외래 키 102개, 핵심 제약 26개, v2 제약 109개, 보강 제안 11개). 같은 날 대상 DB를 PostgreSQL 18로 올리고 id 기본값을 uuidv7()로 바꾼 뒤 18.7에서 다시 확인했다. 세 파일 스키마 동일, 점검 쿼리 C9–C15는 정상 데이터 0행·일부러 틀어 놓은 11가지 모두 감지. Flyway V2–V7(중복 요청 응답 json, 세션 로그인 테이블, 원래 통화 금액 소수 4자리, 역할·권한 체계, trash 스키마 삭제, 로그인 ID·역할 코드·이름을 삭제된 것까지 유니크)를 생성 스크립트에 반영해 다시 만들고 확인했다 (테이블 54개, 컬럼 620개, 외래 키 103개, 핵심 제약 26개 + 나중 마이그레이션 제약 4개, v2 제약 106개, 보강 제안 11개). v1 = Flyway V1–V7, v1 → v2 = 운영 최종본, 초기 데이터 모두 같음.
 - 제약 이름은 세 파일에서 같다. 테스트·에러 코드 매핑에서 제약 이름을 그대로 쓸 수 있다.
 - 개발이 시작되면 원본은 Git의 Flyway 마이그레이션으로 옮기고, 이 파일들은 참고용이 된다.
 
@@ -60,7 +60,7 @@
 | 금액 | 단가는 `numeric(19,4)`, 원래 통화로 넣는 금액·비용(`amount`)은 `numeric(20,4)`, 원화 환산(`amount_krw`)은 `numeric(18,2)` (2026-11-26 변경, COST-05: 소수 3자리 통화도 담도록. 통화마다 받는 자리 수는 `currencies.minor_unit`으로 서버가 검사). 모든 금액 행에 `currency`(통화, 기본 KRW), `exchange_rate`(기본 1), `amount_krw`(원화 환산)를 둔다. 현재는 원화만 쓰므로 기본값으로 채워지고 화면에서는 숨긴다. 마진·합계는 amount_krw 기준으로 계산한다. 금액은 cost 스키마에만 둔다 (권한 분리, COST-04) |
 | 코드값 | 시스템 로직이 의존하는 값(처리 유형, 재고 상태 등)은 `varchar`와 CHECK 제약. 사용자가 늘릴 수 있는 분류(품목군)는 코드 테이블 |
 | [AUD] 공통 감사 컬럼 | `created_at`, `created_by`, `updated_at`, `updated_by`, `version`(낙관적 잠금). 표에서는 [AUD]로 줄여 표기. 모든 id와 id를 가리키는 커럼(FK, created_by 등 \*_by, source_id·target_id·entity_id)은 uuid다. UUID v7을 앱이 만들고 DB 기본값은 uuidv7()(PostgreSQL 18 내장, 2026-11-24 gen_random_uuid()에서 변경). size_bytes만 bigint (2026-11-23 bigint IDENTITY에서 변경, ADR "모든 ID는 UUID") |
-| [DEL] 소프트 삭제 | `deleted_at`, `deleted_by`. 사용자가 등록하는 마스터(제품·품목군·창고·위치·거래처·담당자·사용자)와 업무 문서에 둔다(2026-11-23 마스터로 확대). 원장·이력 테이블에는 두지 않는다. 코드·번호의 UNIQUE는 삭제된 행을 뺀 부분 유니크로 건다 |
+| [DEL] 소프트 삭제 | `deleted_at`, `deleted_by`. 사용자가 등록하는 마스터(제품·품목군·창고·위치·거래처·담당자·사용자)와 업무 문서에 둔다(2026-11-23 마스터로 확대). 원장·이력 테이블에는 두지 않는다. 코드·번호의 UNIQUE는 삭제된 행까지 포함한다(삭제된 것과도 겹치지 않음) |
 | 원장 보호 | 애플리케이션 계정에는 `inventory.ledger_entries`의 UPDATE·DELETE 권한을 주지 않고, 트리거로도 차단한다 |
 | 소유 키 | 재고 키는 `제품 × 위치 × 재고 상태 × 소유`. 소유는 `owner_type`(OWN/THIRD_PARTY) + `owner_partner_id`(타사일 때 필수) |
 | 예외 | `auth.spring_session`·`auth.spring_session_attributes`는 Spring Session JDBC 공식 스키마를 그대로 쓴다(char(36) PK, 시각은 epoch 밀리초 bigint, 감사 컬럼 없음. 2026-11-25 `oauth2_authorization`에서 바꿈). 시스템이 쓰는 기록인 `common.idempotency_keys`, `admin.notifications`, `admin.integrity_check_results`에는 [AUD]를 두지 않는다 (2026-11-23) |
@@ -91,7 +91,7 @@
 | 컬럼 | 타입 | NULL | 제약 | 설명 |
 |---|---|---|---|---|
 | id | uuid | N | PK |  |
-| login_id | varchar(50) | N | UNIQUE (삭제된 것 제외) | 로그인 ID. 한번 정하면 바꿀 수 없다 |
+| login_id | varchar(50) | N | UNIQUE (삭제된 것 포함) | 로그인 ID. 한번 정하면 바꿀 수 없다 |
 | name | varchar(100) | N |  | 이름 |
 | email | varchar(200) | Y |  |  |
 | password_hash | varchar(200) | N |  | 평문 저장 금지 |
@@ -110,7 +110,7 @@
 | 테이블 | 컬럼 | 설명 |
 |---|---|---|
 | permissions | code varchar(30) PK, name varchar(50), description varchar(200), sort_order smallint | 권한 13개. 마이그레이션으로만 넣고 화면에서 바꾸지 않는다(코드가 권한을 검사하므로). 코드의 권한 목록과 같은지 테스트한다 |
-| roles | id uuid PK, code varchar(30), name varchar(50), description varchar(200) Y, [AUD], [DEL], version | 역할. code는 만든 뒤 바꾸지 않고 대문자·숫자·밑줄(`^[A-Z][A-Z0-9_]*$`). code·name은 삭제된 것을 빼고 겹치지 않는다(`ux_roles_code`, `ux_roles_name`, 부분 유니크). 기본 역할 6개를 마이그레이션으로 넣는다: ADMIN 관리자, OPERATOR_BASIC 일반 운영자, OPERATOR_COST_VIEW 영업 운영자, OPERATOR_COST_EDIT 정산 운영자, USER_BASIC 일반 사용자, USER_COST_VIEW 회계 사용자. 코드 형식은 `ck_roles_code`로 DB에서도 막는다. 기본 역할은 만든 사람이 없어 `created_by`가 NULL이다(roles만 created_by NULL 허용) |
+| roles | id uuid PK, code varchar(30), name varchar(50), description varchar(200) Y, [AUD], [DEL], version | 역할. code는 만든 뒤 바꾸지 않고 대문자·숫자·밑줄(`^[A-Z][A-Z0-9_]*$`). code·name은 삭제된 것과도 겹치지 않는다(`ux_roles_code`, `ux_roles_name`). 기본 역할 6개를 마이그레이션으로 넣는다: ADMIN 관리자, OPERATOR_BASIC 일반 운영자, OPERATOR_COST_VIEW 영업 운영자, OPERATOR_COST_EDIT 정산 운영자, USER_BASIC 일반 사용자, USER_COST_VIEW 회계 사용자. 코드 형식은 `ck_roles_code`로 DB에서도 막는다. 기본 역할은 만든 사람이 없어 `created_by`가 NULL이다(roles만 created_by NULL 허용) |
 | role_permissions | role_id FK roles, permission_code FK permissions (PK 복합) | 역할에 넣은 권한. ADMIN은 13개 전부이고 바꿀 수 없다(서비스에서 막음). COST_EDIT이 있으면 COST_VIEW도 있다(서비스에서 검사, INV-88) |
 
 - users에 `role_id uuid NOT NULL FK roles`를 더한다(3.1). 인덱스 `ix_users_role_id`(역할 삭제 전 사용 중인지 확인, R4).
@@ -135,7 +135,7 @@
 | 컬럼 | 타입 | NULL | 제약 | 설명 |
 |---|---|---|---|---|
 | id | uuid | N | PK |  |
-| code | varchar(30) | N | UNIQUE (삭제된 것 제외) | UPS, RPDU, RACK, KVM, MONITORING_SENSOR, TH_SENSOR, COOLING (PROD-03) |
+| code | varchar(30) | N | UNIQUE (삭제된 것 포함) | UPS, RPDU, RACK, KVM, MONITORING_SENSOR, TH_SENSOR, COOLING (PROD-03) |
 | name | varchar(100) | N |  | 표시명 |
 | sort_order | integer | N |  | 홈·필터 표시 순서 |
 | [DEL] |  |  |  | 소프트 삭제 (2026-11-23 추가, API 명세서 1.9절). 코드도 바꿀 수 있다(겹침 검사) |
@@ -146,7 +146,7 @@
 | 컬럼 | 타입 | NULL | 제약 | 설명 |
 |---|---|---|---|---|
 | id | uuid | N | PK | 기존 설계의 UUID를 uuid로 변경 |
-| item_code | varchar(50) | N | UNIQUE (삭제된 것 제외) | 문자열 저장, 앞자리 0 보존 (PROD-01) |
+| item_code | varchar(50) | N | UNIQUE (삭제된 것 포함) | 문자열 저장, 앞자리 0 보존 (PROD-01) |
 | product_name | varchar(200) | N |  |  |
 | model_name | varchar(100) | Y |  |  |
 | category_id | uuid | N | FK product_categories | 기존 category·product_group 정리 |
@@ -170,7 +170,7 @@
 
 | 테이블 | 컬럼 | 설명 |
 |---|---|---|
-| bundles | id, bundle_code UNIQUE(삭제된 것 제외, ux_bundles_bundle_code), bundle_name, is_active, note, [AUD], [DEL] (2026-11-23 추가) | GXE3 같은 구성 묶음. 묶음 자체의 재고는 두지 않는다 (KIT-01) |
+| bundles | id, bundle_code UNIQUE(삭제된 것 포함, ux_bundles_bundle_code), bundle_name, is_active, note, [AUD], [DEL] (2026-11-23 추가) | GXE3 같은 구성 묶음. 묶음 자체의 재고는 두지 않는다 (KIT-01) |
 | bundle_components | id, bundle_id FK, product_id FK, quantity_per_set integer > 0, UNIQUE(bundle_id, product_id) | 묶음 1세트당 구성품 수량. 구성비 확정 전까지 비워 둘 수 있음 (ISS-6) |
 
 ### 3.6 warehouse.warehouses — 창고
@@ -178,7 +178,7 @@
 | 컬럼 | 타입 | NULL | 제약 | 설명 |
 |---|---|---|---|---|
 | id | uuid | N | PK |  |
-| warehouse_code | varchar(30) | N | UNIQUE (삭제된 것 제외) |  |
+| warehouse_code | varchar(30) | N | UNIQUE (삭제된 것 포함) |  |
 | warehouse_name | varchar(100) | N |  | 예: 유니포인트 창고 |
 | [DEL] |  |  |  | 소프트 삭제 (2026-11-23 추가). 위치가 없을 때만 삭제 |
 | address | varchar(300) | Y |  |  |
@@ -193,7 +193,7 @@
 | 컬럼 | 타입 | NULL | 제약 | 설명 |
 |---|---|---|---|---|
 | id | uuid | N | PK |  |
-| location_code | varchar(30) | N | UNIQUE (삭제된 것 제외) |  |
+| location_code | varchar(30) | N | UNIQUE (삭제된 것 포함) |  |
 | location_name | varchar(100) | N |  | 예: 본사 지하 4층 |
 | [DEL] |  |  |  | 소프트 삭제 (2026-11-23 추가). 이력 없는 위치만 삭제. 재고가 남아 있어도 사용 중지는 가능 |
 | location_type | varchar(20) | N | CHECK IN ('INTERNAL','REPAIR','LOAN_OUT','CUSTOMER_SITE') | 자사 창고 / 수리처 / 대여처 / 고객사 현장 |
@@ -208,7 +208,7 @@
 
 | 테이블 | 컬럼 | 설명 |
 |---|---|---|
-| partners | id, partner_name varchar(200) N, business_reg_no varchar(20) Y (값이 있으면 UNIQUE, 삭제된 것 제외), address, phone, is_active, note, [AUD], [DEL](2026-11-23) | 고객사·공급사·차입처·대여처 공통 (PARTY-01~02) |
+| partners | id, partner_name varchar(200) N, business_reg_no varchar(20) Y (값이 있으면 UNIQUE, 삭제된 것 포함), address, phone, is_active, note, [AUD], [DEL](2026-11-23) | 고객사·공급사·차입처·대여처 공통 (PARTY-01~02) |
 | partner_roles | partner_id, role CHECK IN ('CUSTOMER','SUPPLIER') (PK 복합) | 한 거래처가 여러 역할 가능. 매입·매출·선발주 구분은 거래 문서에 둔다 |
 | contacts | id, partner_id FK, name, department, position, phone, email, is_primary(주 담당자는 거래처당 한 명, 트랜잭션 검증), [AUD], [DEL](2026-11-23) | 담당자 (소속·직위·번호·이메일) |
 
@@ -360,7 +360,7 @@ UNIQUE NULLS NOT DISTINCT (product_id, location_id, stock_condition, owner_type,
 | project_id | uuid | N | FK projects | 한 프로젝트에 여러 문서 (PRJ-01) |
 | trade_type | varchar(20) | N | CHECK IN ('PURCHASE','SALES','PRE_ORDER') | 사용자가 직접 선택. 자동 변경 없음 (PRJ-02) |
 | partner_id | uuid | N | FK partners | 공급사 또는 고객사 |
-| document_no | varchar(50) | Y | UNIQUE(partner_id, document_no) WHERE 삭제되지 않음 | 거래처 문서번호. 중복 기준은 ISS-9 |
+| document_no | varchar(50) | Y | UNIQUE(partner_id, document_no) (삭제된 문서 포함) | 거래처 문서번호. 중복 기준은 ISS-9 |
 | document_date | date | N |  | 발주일·매출일 |
 | status | varchar(20) | N | CHECK IN ('DRAFT','CONFIRMED','COMPLETED','CANCELLED') | 수정 규칙은 재고 원장 처리 규칙 11절 |
 | copied_from_document_id | uuid | Y | FK 자기 자신 | 매입→매출 복사 출처. 참조만, 이후 독립 (PRJ-04) |
@@ -442,7 +442,7 @@ CHECK (opening_fulfilled_quantity + fulfilled_quantity + closed_quantity \<= qua
 |---|---|---|
 | loan_lines | id, loan_id FK, line_no, product_id, quantity CHECK > 0, moved_quantity 기본 0 (받은(차입)·내보낸(대여) 수량, CHECK 0 ≤ moved ≤ quantity, #89, 2026-11-23 추가), settled_quantity 기본 0, equipment_id Y, note. CHECK (settled_quantity \<= quantity) | 차입 잔량·대여 잔량 = quantity − settled_quantity. settled_quantity = 확정된 정산 기록 합계(점검 C13). 정산한 실제 제품 칸(settled_product_id)은 2026-11-23 loan_settlements로 옮김 |
 | loan_settlements (2026-11-23 추가) | id, loan_line_id FK, settled_date, method CHECK IN ('IN_KIND','CONVERT','RETURN_ORIGINAL'), quantity CHECK > 0, settled_product_id FK products, equipment_id Y FK, status CHECK IN ('PENDING_APPROVAL','POSTED','REJECTED','CANCELLED') 기본 POSTED, transaction_id Y FK stock_transactions, trade_document_id Y FK trade_documents, note, [AUD]. CHECK (CONVERT면 trade_document_id 필수, 장비가 있으면 수량 1) | 대차 정산 기록. 정산할 때마다 한 줄이라 나눠서 정산할 수 있다. settled_product_id는 실제로 주고받은 제품(같은 모델이면 대차 품목과 같음). 동급 모델이면 PENDING_APPROVAL로 만들고 `APPROVE` 권한자가 승인하면 POSTED, 반려하면 REJECTED (#40, review_requests). 재고가 움직이면 그 처리 묶음, 전환이면 만든 거래 문서를 연결. 그 처리 묶음을 취소하면 CANCELLED |
-| loan_document_changes | id, loan_id FK, line_id FK Y, field_name, old_value Y, new_value Y, reason, changed_by, changed_at | 대차 문서 변경 이력. trade_document_changes와 같은 일반형. 정산 방식(#42)·기한(#72) 등 바뀐 항목마다 한 줄. 2026-11-03 loan_method_changes에서 바꿈 |
+| loan_document_changes | id, loan_id FK, line_id FK Y, field_name, old_value Y, new_value Y, reason, changed_by, changed_at | 대차 문서 변경 이력. trade_document_changes와 같은 일반형. 정산 방식(#42)·기한(#72) 등 바뀐 항목마다 한 줄. 문서 삭제·복구도 여기 남음. 2026-11-03 loan_method_changes에서 바꿈 |
 
 ### 5.10 cost — 금액 (권한 분리 스키마)
 
@@ -540,6 +540,6 @@ stock_transactions.source_type/source_id ──> 업무 모듈 (느슨한 참조
 | ISS-6 구성비 | bundle_components | 구조만 생성 |
 | ISS-7 출고·납품 분리 | deliveries.transaction_id, equipment.status | 두 방식 모두 수용 가능한 구조 |
 | ISS-8 동명 프로젝트 | projects.project_code | 코드로 구분, 이름 중복 허용 |
-| ISS-9 중복 판정 | trade_documents 유니크, importing.files.content_hash | 거래처+문서번호는 차단(삭제된 문서 제외), 같은 파일 내용은 경고 (#77). 2026-11-24: PDF 읽기 보류, 증빙 첨부만(PDF·JPG·PNG, 20MB), 첨부는 영구 보관, 서버 디스크 (#104) |
+| ISS-9 중복 판정 | trade_documents 유니크, importing.files.content_hash | 거래처+문서번호는 차단(취소·삭제된 문서 포함), 같은 파일 내용은 경고 (#77). 2026-11-24: PDF 읽기 보류, 증빙 첨부만(PDF·JPG·PNG, 20MB), 첨부는 영구 보관, 서버 디스크 (#104) |
 | ISS-10 운영 | 삭제한 행 보존 기간, 백업 | 영구 보존 |
 | ISS-14 제품 코드 변경 | products.item_code, 코드 변경 이력 테이블 | 확정(#78). 원장에 스냅샷이 있어 지난 기록은 유지됨. 변경 이력은 product_changes(2026-11-03 추가) |

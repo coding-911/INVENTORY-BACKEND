@@ -1195,28 +1195,28 @@ CREATE INDEX ix_review_requests_status_request_type ON admin.review_requests (st
 CREATE INDEX ix_notifications_recipient_user_id_read_at ON admin.notifications (recipient_user_id, read_at);
 
 -- ---------------------------------------------------------------- 트리거·부분 유니크
--- 로그인 ID로 사용자 1명을 찾는다(삭제된 계정 제외)
-CREATE UNIQUE INDEX ux_users_login_id ON auth.users (login_id) WHERE deleted_at IS NULL;
+-- 로그인 ID로 사용자 1명을 찾는다(삭제된 계정과도 겹치지 않음, V7)
+CREATE UNIQUE INDEX ux_users_login_id ON auth.users (login_id);
 -- 역할 코드는 대문자·숫자·밑줄(V5, #106)
 ALTER TABLE auth.roles ADD CONSTRAINT ck_roles_code CHECK (code ~ '^[A-Z][A-Z0-9_]*$');
--- 역할 코드는 삭제된 것을 빼고 하나(V5, #106)
-CREATE UNIQUE INDEX ux_roles_code ON auth.roles (code) WHERE deleted_at IS NULL;
--- 역할 이름은 삭제된 것을 빼고 하나(V5, #106)
-CREATE UNIQUE INDEX ux_roles_name ON auth.roles (name) WHERE deleted_at IS NULL;
+-- 역할 코드는 삭제된 것까지 하나(V5·V7, #106)
+CREATE UNIQUE INDEX ux_roles_code ON auth.roles (code);
+-- 역할 이름은 삭제된 것까지 하나(V5·V7, #106)
+CREATE UNIQUE INDEX ux_roles_name ON auth.roles (name);
 -- 세션 ID로 세션 1개를 찾는다(V3, Spring Session JDBC)
 CREATE UNIQUE INDEX ux_spring_session_session_id ON auth.spring_session (session_id);
 -- ux_product_categories_code
-CREATE UNIQUE INDEX ux_product_categories_code ON product.product_categories (code) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX ux_product_categories_code ON product.product_categories (code);
 -- ux_products_item_code
-CREATE UNIQUE INDEX ux_products_item_code ON product.products (item_code) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX ux_products_item_code ON product.products (item_code);
 -- ux_bundles_bundle_code
-CREATE UNIQUE INDEX ux_bundles_bundle_code ON product.bundles (bundle_code) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX ux_bundles_bundle_code ON product.bundles (bundle_code);
 -- ux_warehouses_warehouse_code
-CREATE UNIQUE INDEX ux_warehouses_warehouse_code ON warehouse.warehouses (warehouse_code) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX ux_warehouses_warehouse_code ON warehouse.warehouses (warehouse_code);
 -- ux_locations_location_code
-CREATE UNIQUE INDEX ux_locations_location_code ON warehouse.locations (location_code) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX ux_locations_location_code ON warehouse.locations (location_code);
 -- ux_partners_business_reg_no
-CREATE UNIQUE INDEX ux_partners_business_reg_no ON partner.partners (business_reg_no) WHERE business_reg_no IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX ux_partners_business_reg_no ON partner.partners (business_reg_no) WHERE business_reg_no IS NOT NULL;
 -- 원장 수정·삭제 차단 함수(INV-01)
 CREATE OR REPLACE FUNCTION inventory.fn_ledger_entries_append_only()
 RETURNS trigger LANGUAGE plpgsql AS $$
@@ -1235,7 +1235,7 @@ ALTER TABLE inventory.monthly_stock_snapshots ADD CONSTRAINT ux_monthly_stock_sn
 -- ux_equipment_product_serial
 CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment (product_id, serial_no) WHERE serial_no IS NOT NULL;
 -- ux_trade_documents_partner_docno
-CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents (partner_id, document_no) WHERE deleted_at IS NULL AND document_no IS NOT NULL;
+CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents (partner_id, document_no) WHERE document_no IS NOT NULL;
 -- ux_review_requests_pending
 CREATE UNIQUE INDEX ux_review_requests_pending ON admin.review_requests (request_type, target_type, target_id) WHERE status = 'PENDING';
 -- ux_integrity_check_results_open

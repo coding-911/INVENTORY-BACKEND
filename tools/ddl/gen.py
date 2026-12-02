@@ -87,7 +87,7 @@ T("auth", "users", "사용자", [
     *AUD(), *DEL(),
     C("role_id", "uuid", True, comment="역할 (계정마다 하나)")],
   fks=[("role_id", "roles")],
-  pg_extra=["CREATE UNIQUE INDEX ux_users_login_id ON auth.users (login_id) WHERE deleted_at IS NULL;"])
+  pg_extra=["CREATE UNIQUE INDEX ux_users_login_id ON auth.users (login_id);"])
 
 # 2026-11-26 역할·권한 체계 (Flyway V5, 확정 사항 #106). 예전 user_roles·user_permissions는 없앴다.
 T("auth", "permissions", "권한 (시스템이 정함, 화면에서 추가·삭제하지 않음)", [
@@ -111,8 +111,8 @@ T("auth", "roles", "역할", [
     C("deleted_at", "timestamptz", comment="삭제 시각 (소프트 삭제)"),
     C("deleted_by", "uuid", comment="삭제한 사람")],
   pg_extra=["ALTER TABLE auth.roles ADD CONSTRAINT ck_roles_code CHECK (code ~ '^[A-Z][A-Z0-9_]*$');",
-            "CREATE UNIQUE INDEX ux_roles_code ON auth.roles (code) WHERE deleted_at IS NULL;",
-            "CREATE UNIQUE INDEX ux_roles_name ON auth.roles (name) WHERE deleted_at IS NULL;"])
+            "CREATE UNIQUE INDEX ux_roles_code ON auth.roles (code);",
+            "CREATE UNIQUE INDEX ux_roles_name ON auth.roles (name);"])
 
 T("auth", "role_permissions", "역할에 넣은 권한", [
     C("role_id", "uuid", True, comment="역할"),
@@ -151,7 +151,7 @@ T("product", "product_categories", "품목군", [
     C("sort_order", "integer", True, "0", "표시 순서"),
     C("is_active", "boolean", True, "true", "사용 여부"),
     *DEL()],
-  pg_extra=["CREATE UNIQUE INDEX ux_product_categories_code ON product.product_categories (code) WHERE deleted_at IS NULL;"])
+  pg_extra=["CREATE UNIQUE INDEX ux_product_categories_code ON product.product_categories (code);"])
 
 T("product", "products", "제품", [
     ID(),
@@ -168,7 +168,7 @@ T("product", "products", "제품", [
     C("note", "text", comment="비고"),
     *AUD(), *DEL()],
   fks=[("category_id", "product_categories")],
-  pg_extra=["CREATE UNIQUE INDEX ux_products_item_code ON product.products (item_code) WHERE deleted_at IS NULL;"])
+  pg_extra=["CREATE UNIQUE INDEX ux_products_item_code ON product.products (item_code);"])
 
 T("product", "product_changes", "제품 변경 이력", [
     ID(),
@@ -188,7 +188,7 @@ T("product", "bundles", "구성 묶음", [
     C("is_active", "boolean", True, "true", "사용 여부"),
     C("note", "text", comment="비고"),
     *AUD(), *DEL()],
-  pg_extra=["CREATE UNIQUE INDEX ux_bundles_bundle_code ON product.bundles (bundle_code) WHERE deleted_at IS NULL;"])
+  pg_extra=["CREATE UNIQUE INDEX ux_bundles_bundle_code ON product.bundles (bundle_code);"])
 
 T("product", "bundle_components", "구성 묶음 구성품", [
     ID(),
@@ -207,7 +207,7 @@ T("warehouse", "warehouses", "창고", [
     C("is_active", "boolean", True, "true", "사용 여부"),
     C("note", "text", comment="비고"),
     *AUD(), *DEL()],
-  pg_extra=["CREATE UNIQUE INDEX ux_warehouses_warehouse_code ON warehouse.warehouses (warehouse_code) WHERE deleted_at IS NULL;"])
+  pg_extra=["CREATE UNIQUE INDEX ux_warehouses_warehouse_code ON warehouse.warehouses (warehouse_code);"])
 
 T("warehouse", "locations", "위치(자사 창고 내 위치 + 외부 위치)", [
     ID(),
@@ -222,7 +222,7 @@ T("warehouse", "locations", "위치(자사 창고 내 위치 + 외부 위치)", 
     C("is_active", "boolean", True, "true", "사용 여부"),
     C("note", "text", comment="비고"),
     *AUD(), *DEL()],
-  pg_extra=["CREATE UNIQUE INDEX ux_locations_location_code ON warehouse.locations (location_code) WHERE deleted_at IS NULL;"],
+  pg_extra=["CREATE UNIQUE INDEX ux_locations_location_code ON warehouse.locations (location_code);"],
   checks=[inlist("location_type", ["INTERNAL", "REPAIR", "LOAN_OUT", "CUSTOMER_SITE"]),
           "(location_type = 'INTERNAL' AND warehouse_id IS NOT NULL AND partner_id IS NULL) OR "
           "(location_type <> 'INTERNAL' AND partner_id IS NOT NULL)"],
@@ -239,7 +239,7 @@ T("partner", "partners", "거래처", [
     C("note", "text", comment="비고"),
     *AUD(), *DEL()],
   pg_extra=["CREATE UNIQUE INDEX ux_partners_business_reg_no ON partner.partners (business_reg_no) "
-            "WHERE business_reg_no IS NOT NULL AND deleted_at IS NULL;"])
+            "WHERE business_reg_no IS NOT NULL;"])
 
 T("partner", "partner_roles", "거래처 역할", [
     C("partner_id", "uuid", True, comment="거래처"),
@@ -528,7 +528,7 @@ T("project", "trade_documents", "거래 문서(발주서·매출·선발주)", [
   fks=[("project_id", "projects"), ("partner_id", "partners"),
        ("copied_from_document_id", "trade_documents")],
   pg_extra=["CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents "
-            "(partner_id, document_no) WHERE deleted_at IS NULL AND document_no IS NOT NULL;"])
+            "(partner_id, document_no) WHERE document_no IS NOT NULL;"])
 
 T("project", "trade_lines", "거래 품목", [
     ID(),
