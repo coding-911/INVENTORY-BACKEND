@@ -25,7 +25,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
-/** 계정 삭제 (API 목록 "계정 삭제", INV-80, API 명세서 1.6·1.9). */
+/** 계정 삭제·회원 탈퇴 (API 목록 "계정 삭제", "회원 탈퇴", INV-80, API 명세서 1.6·1.9). */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -83,12 +83,49 @@ class UserDeleteApiTest {
     }
 
     @Test
-    void 로그인한_적이_있는_계정은_400_USER_HAS_HISTORY() throws Exception {
-        UUID id = myId(logins.loginAs("USER_BASIC"));
+    void 로그인한_적이_있는_계정도_지워지고_그_사람의_세션은_끊긴다() throws Exception {
+        Cookie target = logins.loginAs("USER_BASIC");
+        UUID id = myId(target);
 
-        MvcTestResult result = delete(id, "{\"version\":0}");
+        assertThat(delete(id, "{\"version\":0}")).hasStatus(HttpStatus.OK);
+
+        assertThat(mvc.get().uri("/api/v1/user/me").cookie(target)).hasStatus(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void 회원_탈퇴는_USER_MANAGE가_없어도_되고_세션이_끝난다() throws Exception {
+        Cookie me = logins.loginAs("USER_BASIC");
+        UUID id = myId(me);
+
+        assertThat(withdraw(me, TestLogins.PASSWORD)).hasStatus(HttpStatus.OK);
+
+        assertThat(mvc.get().uri("/api/v1/user/me").cookie(me)).hasStatus(HttpStatus.UNAUTHORIZED);
+        assertThat(jdbc.sql("SELECT deleted_by FROM auth.users WHERE id = :id")
+                        .param("id", id)
+                        .query(UUID.class)
+                        .single())
+                .isEqualTo(id);
+    }
+
+    @Test
+    void 회원_탈퇴는_비밀번호가_틀리면_400_PASSWORD_MISMATCH이고_세션은_그대로다() {
+        Cookie me = logins.loginAs("USER_BASIC");
+
+        MvcTestResult result = withdraw(me, "wrong");
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
-        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("USER_HAS_HISTORY");
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("PASSWORD_MISMATCH");
+        assertThat(withdraw(me, "")).bodyJson().extractingPath("$.code").isEqualTo("VALIDATION_FAILED");
+        assertThat(mvc.get().uri("/api/v1/user/me").cookie(me)).hasStatus(HttpStatus.OK);
+    }
+
+    @Test
+    void INV80_사용_중인_마지막_관리자는_탈퇴할_수_없다() throws Exception {
+        Cookie admin = logins.loginAs("ADMIN");
+        leaveOnlyAdmins(myId(admin));
+
+        MvcTestResult result = withdraw(admin, TestLogins.PASSWORD);
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("USER_LAST_ADMIN");
     }
 
     @Test
@@ -180,6 +217,16 @@ class UserDeleteApiTest {
                 .param("code", code)
                 .query(UUID.class)
                 .single();
+    }
+
+    private MvcTestResult withdraw(Cookie session, String password) {
+        return mvc.delete()
+                .uri("/api/v1/user/me")
+                .cookie(session)
+                .with(xsrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\":\"" + password + "\"}")
+                .exchange();
     }
 
     private MvcTestResult delete(UUID id, String body) {

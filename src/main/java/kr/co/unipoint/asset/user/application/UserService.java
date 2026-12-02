@@ -14,7 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 사용자 목록·하나, 계정 만들기·수정·삭제 (API 목록 "사용자 목록", "사용자 하나", "계정 만들기", "계정 수정", "계정 삭제"). {@code USER_MANAGE}는 컨트롤러가 본다. */
+/** 사용자 목록·하나, 계정 만들기·수정·삭제, 회원 탈퇴 (API 목록 "사용자 목록", "사용자 하나", "계정 만들기", "계정 수정", "계정 삭제", "회원 탈퇴"). 회원 탈퇴 말고는 {@code USER_MANAGE}가 필요하고 컨트롤러가 본다. */
 @Service
 public class UserService {
 
@@ -97,10 +97,8 @@ public class UserService {
     }
 
     /**
-     * 한 번도 로그인하지 않은 계정만 지운다. 검사 순서: 없음 404 → version → 자기 계정({@code USER_SELF_CHANGE}) → 로그인 기록({@code
-     * USER_HAS_HISTORY}) → 마지막 관리자({@code USER_LAST_ADMIN}).
-     *
-     * <p>잠금 순서는 수정과 같이 관리자 역할 행 → 계정 행이다. 계정 행을 잠근 뒤 로그인 기록을 다시 봐서, 확인과 삭제 사이에 로그인이 끼지 않게 한다.
+     * 남의 계정을 지운다. 로그인한 적이 있어도 지울 수 있다. 검사 순서: 없음 404 → version → 자기 계정({@code USER_SELF_CHANGE}, 회원 탈퇴로) →
+     * 마지막 관리자({@code USER_LAST_ADMIN}). 잠금 순서는 수정과 같이 관리자 역할 행 → 계정 행이다.
      */
     @Transactional
     public void delete(UUID id, int version, UUID actorId) {
@@ -109,16 +107,24 @@ public class UserService {
         if (id.equals(actorId)) {
             throw new BusinessException(ErrorCode.USER_SELF_CHANGE, null, "INV-80", null);
         }
-        if (!account.neverLoggedIn()) {
-            throw new BusinessException(ErrorCode.USER_HAS_HISTORY);
+        remove(account, actorId);
+    }
+
+    /** 회원 탈퇴. 비밀번호가 틀리면 400 {@code PASSWORD_MISMATCH}, 사용 중인 마지막 관리자면 400 {@code USER_LAST_ADMIN}. */
+    @Transactional
+    public void withdraw(UUID id, String password) {
+        UserAccount account = accounts.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED));
+        if (!passwordEncoder.matches(password, account.passwordHash())) {
+            throw new BusinessException(ErrorCode.PASSWORD_MISMATCH);
         }
+        remove(account, id);
+    }
+
+    private void remove(UserAccount account, UUID actorId) {
         if (account.active()) {
             lastAdminPolicy.checkNotLastAdmin(account);
         }
-        if (!accounts.lockNeverLoggedIn(id)) {
-            throw new BusinessException(ErrorCode.USER_HAS_HISTORY);
-        }
-        account.delete(version, actorId);
+        account.delete(actorId);
         accounts.flush();
     }
 

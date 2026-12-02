@@ -15,7 +15,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
  */
 public final class TestLogins {
 
-    private static final String PASSWORD = "pw-1234";
+    public static final String PASSWORD = "pw-1234";
 
     private final MockMvcTester mvc;
     private final JdbcClient jdbc;

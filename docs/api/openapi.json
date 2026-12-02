@@ -245,6 +245,32 @@
       }
     },
     "/api/v1/user/me" : {
+      "delete" : {
+        "operationId" : "authWithdraw",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WithdrawRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      },
       "get" : {
         "operationId" : "authMe",
         "responses" : {
@@ -1158,6 +1184,16 @@
             "type" : "string"
           }
         }
+      },
+      "WithdrawRequest" : {
+        "type" : "object",
+        "properties" : {
+          "password" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "password" ]
       }
     }
   }
