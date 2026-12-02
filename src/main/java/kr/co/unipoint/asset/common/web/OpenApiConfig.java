@@ -22,7 +22,7 @@ class OpenApiConfig {
     OpenAPI assetOpenApi() {
         return new OpenAPI()
                 .info(new Info()
-                        .title("자산관리 API")
+                        .title("재고관리 API")
                         .version("v1")
                         .description("규칙은 docs/api/api-spec.md, API별 권한은 docs/rules/permissions.md를 본다."))
                 .servers(List.of(new Server().url("/")));
