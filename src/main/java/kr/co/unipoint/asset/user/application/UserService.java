@@ -14,7 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 사용자 목록·하나, 계정 만들기·수정·삭제, 비밀번호 초기화, 회원 탈퇴 (API 목록 "사용자 목록", "사용자 하나", "계정 만들기", "계정 수정", "계정 삭제", "비밀번호 초기화", "회원 탈퇴"). 회원 탈퇴 말고는 {@code USER_MANAGE}가 필요하고 컨트롤러가 본다. */
+/** 사용자 목록·상세, 계정 만들기·수정·삭제, 비밀번호 초기화, 회원 탈퇴 (API 목록 "사용자 목록", "사용자 상세", "계정 만들기", "계정 수정", "계정 삭제", "비밀번호 초기화", "회원 탈퇴"). 회원 탈퇴 말고는 {@code USER_MANAGE}가 필요하고 컨트롤러가 본다. */
 @Service
 public class UserService {
 
