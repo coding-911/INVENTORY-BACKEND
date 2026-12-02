@@ -14,7 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 사용자 목록·하나, 계정 만들기·수정·삭제, 회원 탈퇴 (API 목록 "사용자 목록", "사용자 하나", "계정 만들기", "계정 수정", "계정 삭제", "회원 탈퇴"). 회원 탈퇴 말고는 {@code USER_MANAGE}가 필요하고 컨트롤러가 본다. */
+/** 사용자 목록·하나, 계정 만들기·수정·삭제, 비밀번호 초기화, 회원 탈퇴 (API 목록 "사용자 목록", "사용자 하나", "계정 만들기", "계정 수정", "계정 삭제", "비밀번호 초기화", "회원 탈퇴"). 회원 탈퇴 말고는 {@code USER_MANAGE}가 필요하고 컨트롤러가 본다. */
 @Service
 public class UserService {
 
@@ -108,6 +108,14 @@ public class UserService {
             throw new BusinessException(ErrorCode.USER_SELF_CHANGE, null, "INV-80", null);
         }
         remove(account, actorId);
+    }
+
+    /** 비밀번호 초기화. 없거나 삭제된 계정이면 404. */
+    @Transactional
+    public void resetPassword(UUID id, String newPassword, UUID actorId) {
+        UserAccount account = accounts.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        account.resetPassword(passwordEncoder.encode(newPassword), actorId);
+        accounts.flush();
     }
 
     /** 회원 탈퇴. 비밀번호가 틀리면 400 {@code PASSWORD_MISMATCH}, 사용 중인 마지막 관리자면 400 {@code USER_LAST_ADMIN}. */
