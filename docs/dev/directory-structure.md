@@ -53,7 +53,6 @@ backend/
     │   │   ├── loan/            차입·대여 (대차)
     │   │   ├── cost/            원가·판매 금액·마진
     │   │   ├── importing/       증빙 첨부 (5단계, PDF 읽기는 보류)
-    │   │   ├── trash/           삭제 목록·복구
     │   │   ├── dashboard/       홈 집계 (읽기 전용)
     │   │   └── admin/           승인·확인 대기함, 알림, 정합성 점검 (2026-11-23 추가)
     │   └── resources/
@@ -81,11 +80,10 @@ backend/
 | partner | 고객사·공급사, 담당자 | PARTY-01~02 | partner | 1 |
 | inventory | 처리 묶음, 원장, 입출고·이동·실사 조정·취소/정정, 현재 재고 | WH-02~07, WH-09, HIST-01~02, NFR-02~05 | inventory | 2 |
 | equipment | 시리얼 장비, 상태 전이, 이동 이력, 보증 | ASSET-01~04 | equipment | 2 / 4 |
-| project | 프로젝트, 거래 문서(매입·매출·선발주), 품목, 비교·복사 | PRJ-01~05, PO-01~05, CMP-01~04 | project | 2 / 3 (프로젝트·거래 문서 등록·조회는 2단계, 2026-11-23) |
+| project | 프로젝트, 거래 문서(매입·매출·선발주), 품목, 비교·복사, 삭제한 거래 문서 복구 | PRJ-01~05, PO-01~05, CMP-01~04 | project | 2 / 3 (프로젝트·거래 문서 등록·조회는 2단계, 2026-11-23) |
 | allocation | 공용 스탁·프로젝트 배정, 예정 배정, 배정 가능 수량 | ALLOC-01~04 | allocation | 3 |
 | delivery | 발주·입고 잔량, 납품 회차, 부분 납품, 직납 | DEL-01~04, WH-08 | delivery | 2 / 3 (발주 입고·창고 출고는 2단계, 2026-11-23) |
-| loan | 차입·대여 문서, 정산(현물·거래 전환·원물 반환)과 정산 기록, 차입·대여 잔량 | 재고 원장 처리 규칙 13절 | loan | 3 |
-| trash | 삭제 목록, 복구. 삭제 기록과 복구는 common의 인터페이스로 주고받는다 (5절 규칙 5, 2026-11-24) | PRJ-05, NFR-05 | trash | 1 / 3 (1단계는 삭제 기록만: common의 인터페이스와 `trash_events` 쓰기. 목록·복구·영구 삭제는 3단계, 2026-11-24) |
+| loan | 차입·대여 문서, 정산(현물·거래 전환·원물 반환)과 정산 기록, 차입·대여 잔량, 삭제한 대차 문서 복구 | 재고 원장 처리 규칙 13절 | loan | 3 |
 | cost | 매입 원가, 판매 금액, 마진, 부대비용, 통화, 대여료 | COST-01~03 | cost | 4 |
 | dashboard | 홈 프로젝트 수·품목군별 재고 집계 (조회 전용) | UI-02~03 | — | 4 |
 | importing | 증빙 첨부 파일(올리기·목록·열기·떼기)과 서버 디스크 저장. PDF 읽기(추출·확인 후 저장)는 보류 (2026-11-24, #104) | PO-02~03 | importing | 5 |
@@ -173,7 +171,6 @@ equipment ─┴──▶ inventory ──▶ warehouse
 모든 모듈 ──▶ common, user(권한 확인)
 승인·확인 요청, 알림, 변경 이력을 쓰는 모듈 ──▶ admin (api만)
 admin ──(ReviewDecided 이벤트)──▶ 대상 모듈이 승인·반려 결과를 처리
-지우는 모듈 ──(common의 삭제 기록·복구 인터페이스)──▶ trash가 구현·호출
 아래 모듈 ──(동기 이벤트 / 확인 인터페이스)──▶ 위 모듈이 받거나 구현 (규칙 6·7)
 ```
 
@@ -191,7 +188,6 @@ admin ──(ReviewDecided 이벤트)──▶ 대상 모듈이 승인·반려 �
 | delivery | project, inventory, equipment, product, partner, user, common. allocation·loan은 모른다 (규칙 8) |
 | loan | inventory, equipment, allocation, project, delivery(정산 방식 바꾸기의 납품 회차), partner, product, admin, user, common |
 | cost | project, product, loan, inventory, delivery, equipment, allocation(마진·재고 평가액 계산), admin(금액 변경 이력), user, common |
-| trash | admin(변경 이력 제공), common. 다른 업무 모듈은 모른다 (규칙 5) |
 | dashboard | project, inventory, product, admin(대기 건수), user, common (조회 API만) |
 | importing | project(첨부 대상 문서 확인·label), user(열기 권한), admin(파일 없음 알림), common |
 | admin | user, common. 다른 모듈은 admin의 api(요청·알림 만들기, 변경 이력 인터페이스 구현)를 쓰고, 승인·반려 결과는 admin이 이벤트로 알려 대상 모듈이 처리한다(순환 의존 방지). 정합성 점검은 여러 스키마를 읽기 전용 SQL로 조회한다 (2026-11-23) |
@@ -204,7 +200,7 @@ admin ──(ReviewDecided 이벤트)──▶ 대상 모듈이 승인·반려 �
 2. **inventory는 업무 모듈(project·delivery·allocation)을 모른다.** 요청 출처는 `source_type`, `source_id`, `reference_no`로만 기록한다.
 3. **직납은 inventory를 호출하지 않는다.** delivery와 equipment만 갱신한다 (WH-08).
 4. **project의 매입·매출 수량은 재고를 바꾸지 않는다** (PO-04). 차이 수량 표시는 조회만 한다.
-5. **삭제·복구는 common의 인터페이스로 trash와 주고받는다.** 지우는 모듈이 같은 트랜잭션에서 common의 삭제 기록 인터페이스를 부르고 trash가 구현한다. 삭제 목록의 label·restorable과 복구는 각 모듈이 common의 인터페이스를 구현하고 trash가 모아 부른다. 그래서 trash와 업무 모듈은 서로 의존하지 않는다. 복구가 입출고·배정·납품을 재생성하지 않는다 (NFR-05). (2026-11-24 이벤트 방식에서 바꿈: 복구는 충돌 오류를 돌려받아야 하고 목록은 label·restorable을 물어야 해서 이벤트보다 인터페이스가 맞다. 삭제 기록 구현은 common에만 의존하므로 1단계에 먼저 만들어 1단계 모듈이 지울 때부터 기록한다. 먼저 만든 모듈의 삭제 코드를 3단계에 다시 고치지 않기 위해서다)
+5. **삭제는 그 데이터를 가진 모듈 안에서 끝난다.** 삭제 표시는 각 테이블의 `deleted_at`·`deleted_by`이고, 여러 모듈을 모으는 삭제 목록·삭제 기록은 없다. 삭제는 되돌리지 않는다. 예외인 거래 문서·대차 문서 복구(PRJ-05)도 각각 project·loan이 한다. 복구가 입출고·배정·납품·정산을 다시 만들지 않는다 (NFR-05, INV-54)
 6. **순환 의존 금지. 아래 모듈(의존을 받는 쪽, 먼저 만드는 단계)은 위 모듈을 모른다.** 같은 트랜잭션의 후속 처리는 아래 모듈이 동기 이벤트를 발행하고 위 모듈이 받는다. 리스너가 예외를 던지면 전체가 롤백된다.
 7. **아래 모듈이 위 모듈의 답이 필요하면 확인 인터페이스를 쓴다.** 아래 모듈 `api/`에 인터페이스를 두고(예: product의 "이 제품을 쓰는 곳이 있나") 위 모듈이 구현한다. 아래 모듈은 구현 목록을 주입받아 모아 부른다. 목록 응답에 붙는 값(배정 수량, 금액, 첨부 수)은 id 여러 개를 한 번에 묻는다. 다른 스키마를 직접 읽는 SQL은 admin 정합성 점검에만 쓴다 (2026-11-24).
 8. **업무 모듈끼리도 단계 순서를 지킨다.** 창고 출고의 배정 소진과 발주 입고의 예정 배정 전환은 delivery가 동기 이벤트를 내고 allocation이 처리한다(`ALLOCATION_SHORTAGE`도 allocation이 낸다). 현장 직납의 대차 이동 수량은 delivery 이벤트를 loan이 받아 올리고, 정산 방식 바꾸기의 납품 회차는 loan이 delivery api를 불러 만든다. 2단계에 만든 delivery는 3단계 모듈이 들어와도 바뀌지 않는다 (2026-11-24).
@@ -240,7 +236,7 @@ resources/
     └── ...
 ```
 
-- 파일명: `V{순번}__{모듈}_{설명}.sql`. 순번은 main에 합치는 순서대로 1씩 올리고, 모듈은 설명 앞에 쓴다(예: `V2__trash_add_xxx.sql`). 두 PR이 같은 순번을 쓰면 Flyway가 중복 버전으로 실패하므로 main을 합친 뒤 번호를 올린다. (2026-11-24 `V{대버전}_{모듈 번호}{순번}`에서 바꿈: 이미 적용된 큰 번호 뒤에 작은 모듈 번호를 더하면 Flyway가 순서 밖이라 거부한다)
+- 파일명: `V{순번}__{모듈}_{설명}.sql`. 순번은 main에 합치는 순서대로 1씩 올리고, 모듈은 설명 앞에 쓴다(예: `V2__project_add_xxx.sql`). 두 PR이 같은 순번을 쓰면 Flyway가 중복 버전으로 실패하므로 main을 합친 뒤 번호를 올린다. (2026-11-24 `V{대버전}_{모듈 번호}{순번}`에서 바꿈: 이미 적용된 큰 번호 뒤에 작은 모듈 번호를 더하면 Flyway가 순서 밖이라 거부한다)
 - `V1`은 `asset_v1_create.sql`을 `BEGIN;`/`COMMIT;`만 빼고 그대로 옮긴 것이다(Flyway가 파일마다 트랜잭션을 건다). 스키마끼리 외래 키가 서로 물려 있어(원장 ↔ 장비 이력 등) 모듈별 파일로 나누지 않는다 (2026-11-24).
 - 이미 main에 합친 마이그레이션은 고치지 않는다. 바꿀 것은 새 순번 파일로 넣는다. v2 제약(`asset_v2_constraints.sql`)도 서비스 테스트 뒤 새 순번으로 넣는다.
 - 애플리케이션 DB 계정에는 `inventory.ledger_entries`의 UPDATE·DELETE 권한을 주지 않는다 (HIST-02, NFR-08).

@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V5를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V7를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -21,7 +21,6 @@ CREATE SCHEMA IF NOT EXISTS project;
 CREATE SCHEMA IF NOT EXISTS allocation;
 CREATE SCHEMA IF NOT EXISTS delivery;
 CREATE SCHEMA IF NOT EXISTS loan;
-CREATE SCHEMA IF NOT EXISTS trash;
 CREATE SCHEMA IF NOT EXISTS cost;
 CREATE SCHEMA IF NOT EXISTS importing;
 CREATE SCHEMA IF NOT EXISTS common;
@@ -714,17 +713,6 @@ CREATE TABLE loan.loan_document_changes (
     CONSTRAINT pk_loan_document_changes PRIMARY KEY (id)
 );
 
-CREATE TABLE trash.trash_events (
-    id uuid NOT NULL DEFAULT uuidv7(),
-    entity_type varchar(50) NOT NULL,
-    entity_id uuid NOT NULL,
-    action varchar(10) NOT NULL,
-    reason text,
-    acted_by uuid NOT NULL,
-    acted_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT pk_trash_events PRIMARY KEY (id)
-);
-
 CREATE TABLE cost.currencies (
     code char(3) NOT NULL,
     name varchar(50) NOT NULL,
@@ -1095,7 +1083,6 @@ CREATE INDEX ix_loan_settlements_transaction_id ON loan.loan_settlements (transa
 CREATE INDEX ix_loan_settlements_trade_document_id ON loan.loan_settlements (trade_document_id);
 CREATE INDEX ix_loan_document_changes_loan_id ON loan.loan_document_changes (loan_id);
 CREATE INDEX ix_loan_document_changes_line_id ON loan.loan_document_changes (line_id);
-CREATE INDEX ix_trash_events_entity_type_entity_id ON trash.trash_events (entity_type, entity_id);
 CREATE INDEX ix_line_prices_trade_line_id ON cost.line_prices (trade_line_id);
 CREATE INDEX ix_line_prices_currency ON cost.line_prices (currency);
 CREATE INDEX ix_extra_costs_project_id ON cost.extra_costs (project_id);
@@ -1114,14 +1101,14 @@ CREATE INDEX ix_review_requests_status_request_type ON admin.review_requests (st
 CREATE INDEX ix_notifications_recipient_user_id_read_at ON admin.notifications (recipient_user_id, read_at);
 
 -- ---------------------------------------------------------------- 핵심 제약 (트리거·부분 유니크)
--- 로그인 ID로 사용자 1명을 찾는다(삭제된 계정 제외)
-CREATE UNIQUE INDEX ux_users_login_id ON auth.users (login_id) WHERE deleted_at IS NULL;
+-- 로그인 ID로 사용자 1명을 찾는다(삭제된 계정과도 겹치지 않음, V7)
+CREATE UNIQUE INDEX ux_users_login_id ON auth.users (login_id);
 -- 역할 코드는 대문자·숫자·밑줄(V5, #106)
 ALTER TABLE auth.roles ADD CONSTRAINT ck_roles_code CHECK (code ~ '^[A-Z][A-Z0-9_]*$');
--- 역할 코드는 삭제된 것을 빼고 하나(V5, #106)
-CREATE UNIQUE INDEX ux_roles_code ON auth.roles (code) WHERE deleted_at IS NULL;
--- 역할 이름은 삭제된 것을 빼고 하나(V5, #106)
-CREATE UNIQUE INDEX ux_roles_name ON auth.roles (name) WHERE deleted_at IS NULL;
+-- 역할 코드는 삭제된 것까지 하나(V5·V7, #106)
+CREATE UNIQUE INDEX ux_roles_code ON auth.roles (code);
+-- 역할 이름은 삭제된 것까지 하나(V5·V7, #106)
+CREATE UNIQUE INDEX ux_roles_name ON auth.roles (name);
 -- 세션 ID로 세션 1개를 찾는다(V3, Spring Session JDBC)
 CREATE UNIQUE INDEX ux_spring_session_session_id ON auth.spring_session (session_id);
 -- 원장 수정·삭제 차단 함수(INV-01)
@@ -1678,14 +1665,6 @@ COMMENT ON COLUMN loan.loan_document_changes.new_value IS '새 값';
 COMMENT ON COLUMN loan.loan_document_changes.reason IS '사유';
 COMMENT ON COLUMN loan.loan_document_changes.changed_by IS '변경자';
 COMMENT ON COLUMN loan.loan_document_changes.changed_at IS '변경 시각';
-COMMENT ON TABLE trash.trash_events IS '삭제·복구 이력';
-COMMENT ON COLUMN trash.trash_events.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
-COMMENT ON COLUMN trash.trash_events.entity_type IS '대상 유형';
-COMMENT ON COLUMN trash.trash_events.entity_id IS '대상 ID';
-COMMENT ON COLUMN trash.trash_events.action IS '동작(삭제/복구)';
-COMMENT ON COLUMN trash.trash_events.reason IS '사유';
-COMMENT ON COLUMN trash.trash_events.acted_by IS '처리자';
-COMMENT ON COLUMN trash.trash_events.acted_at IS '처리 시각';
 COMMENT ON TABLE cost.currencies IS '통화';
 COMMENT ON COLUMN cost.currencies.code IS '통화 코드(ISO 4217)';
 COMMENT ON COLUMN cost.currencies.name IS '통화명';
@@ -1873,7 +1852,7 @@ JOIN auth.permissions p ON
 COMMIT;
 
 -- 이 파일에 포함된 핵심 제약 목록
---   ux_users_login_id                          로그인 ID로 사용자 1명을 찾는다(삭제된 계정 제외)
+--   ux_users_login_id                          로그인 ID로 사용자 1명을 찾는다(삭제된 계정과도 겹치지 않음, V7)
 --   uq_stock_transactions_request_id           중복 요청 방지(INV-08)
 --   ux_stock_balances_key                      현재 재고 업서트(ON CONFLICT) 대상 키(INV-05)
 --   uq_period_closings_period                  월별 마감 행 1개, 마감 잠금 대상(INV-45)
@@ -1902,8 +1881,8 @@ COMMIT;
 -- 나중 Flyway 마이그레이션이 처음부터 건 제약 (v2로 미루지 않음)
 --   ux_spring_session_session_id               세션 ID로 세션 1개를 찾는다(V3, Spring Session JDBC)
 --   ck_roles_code                              역할 코드는 대문자·숫자·밑줄(V5, #106)
---   ux_roles_code                              역할 코드는 삭제된 것을 빼고 하나(V5, #106)
---   ux_roles_name                              역할 이름은 삭제된 것을 빼고 하나(V5, #106)
+--   ux_roles_code                              역할 코드는 삭제된 것까지 하나(V5·V7, #106)
+--   ux_roles_name                              역할 이름은 삭제된 것까지 하나(V5·V7, #106)
 
 -- 운영 계정 권한 (원장 보호, INV-01):
 -- REVOKE UPDATE, DELETE ON inventory.ledger_entries FROM app_user;

@@ -141,19 +141,22 @@ class RoleWriteApiTest {
     }
 
     @Test
-    void 코드나_이름이_겹치면_400이고_삭제된_역할과는_겹쳐도_된다() {
+    void 코드나_이름이_겹치면_400이고_삭제된_역할과도_겹치면_안_된다() {
         Role role = createRole("[]");
         Role deleted = createRole("[]");
         assertThat(delete(manager, deleted.id(), 0)).hasStatus(HttpStatus.OK);
 
         MvcTestResult sameCode = create(manager, "{\"code\":\"" + role.code() + "\",\"name\":\"" + newCode() + "\"}");
         MvcTestResult sameName = create(manager, "{\"code\":\"" + newCode() + "\",\"name\":\"" + role.code() + "\"}");
-        MvcTestResult reuseDeleted =
-                create(manager, "{\"code\":\"" + deleted.code() + "\",\"name\":\"" + deleted.code() + "\"}");
+        MvcTestResult deletedCode =
+                create(manager, "{\"code\":\"" + deleted.code() + "\",\"name\":\"" + newCode() + "\"}");
+        MvcTestResult deletedName =
+                create(manager, "{\"code\":\"" + newCode() + "\",\"name\":\"" + deleted.code() + "\"}");
 
         assertThat(sameCode).bodyJson().extractingPath("$.code").isEqualTo("ROLE_CODE_DUPLICATE");
         assertThat(sameName).bodyJson().extractingPath("$.code").isEqualTo("ROLE_NAME_DUPLICATE");
-        assertThat(reuseDeleted).hasStatus(HttpStatus.CREATED);
+        assertThat(deletedCode).bodyJson().extractingPath("$.code").isEqualTo("ROLE_CODE_DUPLICATE");
+        assertThat(deletedName).bodyJson().extractingPath("$.code").isEqualTo("ROLE_NAME_DUPLICATE");
     }
 
     @Test

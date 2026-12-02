@@ -14,10 +14,13 @@ public interface RoleRepository {
      */
     Optional<Role> findForDelete(UUID id);
 
+    /** 삭제된 역할까지 본다. 코드·이름은 삭제와 상관없이 하나뿐이다. */
     boolean existsByCode(String code);
 
+    /** 삭제된 역할까지 본다. */
     boolean existsByName(String name);
 
+    /** 삭제된 역할까지 본다. */
     boolean existsByNameAndIdNot(String name, UUID id);
 
     Role saveAndFlush(Role role);

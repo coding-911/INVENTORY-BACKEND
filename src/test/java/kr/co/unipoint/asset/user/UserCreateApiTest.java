@@ -185,7 +185,7 @@ class UserCreateApiTest {
     }
 
     @Test
-    void 로그인ID가_겹치면_400이고_삭제된_계정과는_겹쳐도_된다() {
+    void 로그인ID가_겹치면_400이고_삭제된_계정과도_겹치면_안_된다() {
         String loginId = newLoginId();
         assertThat(create(manager, body(loginId, "x", null, "pw", basicRole))).hasStatus(HttpStatus.CREATED);
 
@@ -197,7 +197,10 @@ class UserCreateApiTest {
         jdbc.sql("UPDATE auth.users SET deleted_at = now(), deleted_by = id WHERE login_id = :loginId")
                 .param("loginId", loginId)
                 .update();
-        assertThat(create(manager, body(loginId, "z", null, "pw", basicRole))).hasStatus(HttpStatus.CREATED);
+        assertThat(create(manager, body(loginId, "z", null, "pw", basicRole)))
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("USER_LOGIN_ID_DUPLICATE");
     }
 
     @Test

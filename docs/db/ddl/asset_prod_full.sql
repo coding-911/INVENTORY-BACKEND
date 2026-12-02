@@ -19,7 +19,6 @@ CREATE SCHEMA IF NOT EXISTS project;
 CREATE SCHEMA IF NOT EXISTS allocation;
 CREATE SCHEMA IF NOT EXISTS delivery;
 CREATE SCHEMA IF NOT EXISTS loan;
-CREATE SCHEMA IF NOT EXISTS trash;
 CREATE SCHEMA IF NOT EXISTS cost;
 CREATE SCHEMA IF NOT EXISTS importing;
 CREATE SCHEMA IF NOT EXISTS common;
@@ -773,18 +772,6 @@ CREATE TABLE loan.loan_document_changes (
     CONSTRAINT pk_loan_document_changes PRIMARY KEY (id)
 );
 
-CREATE TABLE trash.trash_events (
-    id uuid NOT NULL DEFAULT uuidv7(),
-    entity_type varchar(50) NOT NULL,
-    entity_id uuid NOT NULL,
-    action varchar(10) NOT NULL,
-    reason text,
-    acted_by uuid NOT NULL,
-    acted_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT pk_trash_events PRIMARY KEY (id),
-    CONSTRAINT ck_trash_events_1 CHECK (action IN ('DELETE', 'RESTORE'))
-);
-
 CREATE TABLE cost.currencies (
     code char(3) NOT NULL,
     name varchar(50) NOT NULL,
@@ -1190,7 +1177,6 @@ CREATE INDEX ix_loan_settlements_transaction_id ON loan.loan_settlements (transa
 CREATE INDEX ix_loan_settlements_trade_document_id ON loan.loan_settlements (trade_document_id);
 CREATE INDEX ix_loan_document_changes_loan_id ON loan.loan_document_changes (loan_id);
 CREATE INDEX ix_loan_document_changes_line_id ON loan.loan_document_changes (line_id);
-CREATE INDEX ix_trash_events_entity_type_entity_id ON trash.trash_events (entity_type, entity_id);
 CREATE INDEX ix_line_prices_trade_line_id ON cost.line_prices (trade_line_id);
 CREATE INDEX ix_line_prices_currency ON cost.line_prices (currency);
 CREATE INDEX ix_extra_costs_project_id ON cost.extra_costs (project_id);
@@ -1209,28 +1195,28 @@ CREATE INDEX ix_review_requests_status_request_type ON admin.review_requests (st
 CREATE INDEX ix_notifications_recipient_user_id_read_at ON admin.notifications (recipient_user_id, read_at);
 
 -- ---------------------------------------------------------------- 트리거·부분 유니크
--- 로그인 ID로 사용자 1명을 찾는다(삭제된 계정 제외)
-CREATE UNIQUE INDEX ux_users_login_id ON auth.users (login_id) WHERE deleted_at IS NULL;
+-- 로그인 ID로 사용자 1명을 찾는다(삭제된 계정과도 겹치지 않음, V7)
+CREATE UNIQUE INDEX ux_users_login_id ON auth.users (login_id);
 -- 역할 코드는 대문자·숫자·밑줄(V5, #106)
 ALTER TABLE auth.roles ADD CONSTRAINT ck_roles_code CHECK (code ~ '^[A-Z][A-Z0-9_]*$');
--- 역할 코드는 삭제된 것을 빼고 하나(V5, #106)
-CREATE UNIQUE INDEX ux_roles_code ON auth.roles (code) WHERE deleted_at IS NULL;
--- 역할 이름은 삭제된 것을 빼고 하나(V5, #106)
-CREATE UNIQUE INDEX ux_roles_name ON auth.roles (name) WHERE deleted_at IS NULL;
+-- 역할 코드는 삭제된 것까지 하나(V5·V7, #106)
+CREATE UNIQUE INDEX ux_roles_code ON auth.roles (code);
+-- 역할 이름은 삭제된 것까지 하나(V5·V7, #106)
+CREATE UNIQUE INDEX ux_roles_name ON auth.roles (name);
 -- 세션 ID로 세션 1개를 찾는다(V3, Spring Session JDBC)
 CREATE UNIQUE INDEX ux_spring_session_session_id ON auth.spring_session (session_id);
 -- ux_product_categories_code
-CREATE UNIQUE INDEX ux_product_categories_code ON product.product_categories (code) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX ux_product_categories_code ON product.product_categories (code);
 -- ux_products_item_code
-CREATE UNIQUE INDEX ux_products_item_code ON product.products (item_code) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX ux_products_item_code ON product.products (item_code);
 -- ux_bundles_bundle_code
-CREATE UNIQUE INDEX ux_bundles_bundle_code ON product.bundles (bundle_code) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX ux_bundles_bundle_code ON product.bundles (bundle_code);
 -- ux_warehouses_warehouse_code
-CREATE UNIQUE INDEX ux_warehouses_warehouse_code ON warehouse.warehouses (warehouse_code) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX ux_warehouses_warehouse_code ON warehouse.warehouses (warehouse_code);
 -- ux_locations_location_code
-CREATE UNIQUE INDEX ux_locations_location_code ON warehouse.locations (location_code) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX ux_locations_location_code ON warehouse.locations (location_code);
 -- ux_partners_business_reg_no
-CREATE UNIQUE INDEX ux_partners_business_reg_no ON partner.partners (business_reg_no) WHERE business_reg_no IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX ux_partners_business_reg_no ON partner.partners (business_reg_no) WHERE business_reg_no IS NOT NULL;
 -- 원장 수정·삭제 차단 함수(INV-01)
 CREATE OR REPLACE FUNCTION inventory.fn_ledger_entries_append_only()
 RETURNS trigger LANGUAGE plpgsql AS $$
@@ -1249,7 +1235,7 @@ ALTER TABLE inventory.monthly_stock_snapshots ADD CONSTRAINT ux_monthly_stock_sn
 -- ux_equipment_product_serial
 CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment (product_id, serial_no) WHERE serial_no IS NOT NULL;
 -- ux_trade_documents_partner_docno
-CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents (partner_id, document_no) WHERE deleted_at IS NULL AND document_no IS NOT NULL;
+CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents (partner_id, document_no) WHERE document_no IS NOT NULL;
 -- ux_review_requests_pending
 CREATE UNIQUE INDEX ux_review_requests_pending ON admin.review_requests (request_type, target_type, target_id) WHERE status = 'PENDING';
 -- ux_integrity_check_results_open
@@ -1833,14 +1819,6 @@ COMMENT ON COLUMN loan.loan_document_changes.new_value IS '새 값';
 COMMENT ON COLUMN loan.loan_document_changes.reason IS '사유';
 COMMENT ON COLUMN loan.loan_document_changes.changed_by IS '변경자';
 COMMENT ON COLUMN loan.loan_document_changes.changed_at IS '변경 시각';
-COMMENT ON TABLE trash.trash_events IS '삭제·복구 이력';
-COMMENT ON COLUMN trash.trash_events.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
-COMMENT ON COLUMN trash.trash_events.entity_type IS '대상 유형';
-COMMENT ON COLUMN trash.trash_events.entity_id IS '대상 ID';
-COMMENT ON COLUMN trash.trash_events.action IS '동작(삭제/복구)';
-COMMENT ON COLUMN trash.trash_events.reason IS '사유';
-COMMENT ON COLUMN trash.trash_events.acted_by IS '처리자';
-COMMENT ON COLUMN trash.trash_events.acted_at IS '처리 시각';
 COMMENT ON TABLE cost.currencies IS '통화';
 COMMENT ON COLUMN cost.currencies.code IS '통화 코드(ISO 4217)';
 COMMENT ON COLUMN cost.currencies.name IS '통화명';

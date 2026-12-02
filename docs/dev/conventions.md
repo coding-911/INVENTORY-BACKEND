@@ -75,7 +75,7 @@ interface ProductResponseMapper {
 - id는 UUID v7(Hibernate 내장 생성기). 수정·삭제 대상은 `@Version`을 둔다.
 - **다른 모듈의 엔티티를 연관으로 잡지 않는다.** 다른 모듈은 id(UUID)로만 가리킨다(예: 원장은 `productId`만 가진다). 모듈 경계는 ModularityTest가 검사한다.
 - 같은 모듈 안의 연관은 `@ManyToOne(fetch = LAZY)`만. EAGER, 연관을 따라 삭제(cascade REMOVE)는 쓰지 않는다(삭제는 소프트 삭제).
-- 소프트 삭제는 `deleted_at`·`deleted_by`. 조회 기본 조건으로 `deleted_at IS NULL`을 건다(Hibernate `@SQLRestriction`). 삭제 목록 조회만 예외.
+- 소프트 삭제는 `deleted_at`·`deleted_by`. 조회 기본 조건으로 `deleted_at IS NULL`을 건다(Hibernate `@SQLRestriction`). 복구할 문서를 고르는 삭제된 문서 목록(`deleted=true`)과 거래 문서·대차 문서 하나 조회만 예외.
 - 원장(`ledger_entries`)은 저장만 하고 수정·삭제 메서드를 두지 않는다(INV-01).
 - 코드값은 Java enum으로 두고 DB에는 문자열로 저장한다(`@Enumerated(STRING)`). enum 이름 = DB CHECK 목록의 값.
 
@@ -86,7 +86,7 @@ interface ProductResponseMapper {
 - 화면 조회는 application의 `…Queries` 인터페이스를 `infrastructure/persistence`의 JdbcClient 구현이 채운다(디렉토리 구조 4절). 검색 조건 조합, 집계·마진·재고 현황·정합성 점검도 같다. 조회 방식은 이것 하나다. JPA Specification은 쓰지 않는다(ADR-19 3.4).
 - 조회 SQL은 `infrastructure/persistence`의 Queries 구현 안에만 쓴다. Repository에는 조회 메서드를 두지 않는다(디렉토리 구조 4절).
 - 목록 검색은 common의 조건 조립 도구로 만든다. 들어온 조건만 WHERE에 붙이고 값은 항상 바인딩한다. 정렬 열은 허용 목록에서만 고른다. 같은 조건으로 개수 쿼리를 만든다. SQL 문자열에 값을 이어 붙이지 않는다. 도구는 첫 목록 API를 만들 때 넣는다.
-- 소프트 삭제 테이블을 읽는 SQL은 `deleted_at IS NULL`을 직접 쓴다(JPA의 `@SQLRestriction`이 적용되지 않는다). 그 Queries 구현에는 "삭제된 행은 목록·상세에 나오지 않는다" 테스트를 반드시 둔다.
+- 소프트 삭제 테이블을 읽는 SQL은 `deleted_at IS NULL`을 직접 쓴다(JPA의 `@SQLRestriction`이 적용되지 않는다). 그 Queries 구현에는 "삭제된 행은 목록·상세에 나오지 않는다" 테스트를 반드시 둔다(복구할 문서를 보는 `deleted=true` 목록과 거래 문서·대차 문서 하나 조회는 반대로 삭제된 행이 나오는지 테스트한다).
 - Queries 구현은 모두 Testcontainers PostgreSQL에서 실제로 실행하는 테스트를 둔다. 열 이름 오타는 컴파일이 아니라 이 테스트가 잡는다.
 - JPA는 쓰기(애그리거트 불러오기·저장·`@Version`)에만 쓴다.
 
