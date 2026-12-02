@@ -450,6 +450,41 @@
       }
     },
     "/api/v1/user/{id}" : {
+      "delete" : {
+        "operationId" : "userDelete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UserDeleteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "user-controller" ]
+      },
       "get" : {
         "operationId" : "userGet",
         "parameters" : [ {
@@ -1031,6 +1066,16 @@
           }
         },
         "required" : [ "loginId", "name", "password", "roleId" ]
+      },
+      "UserDeleteRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "version" ]
       },
       "UserResponse" : {
         "type" : "object",

@@ -13,4 +13,8 @@ interface JpaUserAccountRepository extends JpaRepository<UserAccount, UUID>, Use
     @Override
     @Query(value = "SELECT EXISTS (SELECT 1 FROM auth.users WHERE login_id = :loginId)", nativeQuery = true)
     boolean existsByLoginId(String loginId);
+
+    @Override
+    @Query(value = "SELECT last_login_at IS NULL FROM auth.users WHERE id = :id FOR UPDATE", nativeQuery = true)
+    boolean lockNeverLoggedIn(UUID id);
 }

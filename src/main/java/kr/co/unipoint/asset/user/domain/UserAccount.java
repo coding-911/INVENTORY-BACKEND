@@ -120,6 +120,18 @@ public class UserAccount {
         this.updatedBy = actorId;
     }
 
+    /** 한 번도 로그인하지 않았으면 true. 로그인한 계정은 처리 기록이 남았을 수 있어 지우지 않고 사용 중지한다. */
+    public boolean neverLoggedIn() {
+        return lastLoginAt == null;
+    }
+
+    /** 소프트 삭제(API 명세서 1.9). 되돌리지 않는다. 지울 수 있는지는 서비스가 본다. */
+    public void delete(int expectedVersion, UUID actorId) {
+        checkVersion(expectedVersion);
+        this.deletedAt = Instant.now();
+        this.deletedBy = actorId;
+    }
+
     public UUID id() {
         return id;
     }
