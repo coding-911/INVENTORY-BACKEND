@@ -3,6 +3,7 @@ package kr.co.unipoint.asset.product.infrastructure.persistence;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import kr.co.unipoint.asset.product.application.CategoryQueries;
 import kr.co.unipoint.asset.product.application.CategoryView;
@@ -33,6 +34,22 @@ class JdbcCategoryQueries implements CategoryQueries {
                 .param("active", active)
                 .query(JdbcCategoryQueries::category)
                 .list();
+    }
+
+    @Override
+    public Optional<CategoryView> findById(UUID id) {
+        return jdbc.sql(COLUMNS + "AND id = :id")
+                .param("id", id)
+                .query(JdbcCategoryQueries::category)
+                .optional();
+    }
+
+    @Override
+    public int nextSortOrder() {
+        return jdbc.sql(
+                        "SELECT COALESCE(MAX(sort_order), 0) + 1 FROM product.product_categories WHERE deleted_at IS NULL")
+                .query(Integer.class)
+                .single();
     }
 
     private static CategoryView category(ResultSet rs, int rowNum) throws SQLException {

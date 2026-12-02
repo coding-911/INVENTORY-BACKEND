@@ -1205,7 +1205,7 @@ CREATE UNIQUE INDEX ux_roles_code ON auth.roles (code);
 CREATE UNIQUE INDEX ux_roles_name ON auth.roles (name);
 -- 세션 ID로 세션 1개를 찾는다(V3, Spring Session JDBC)
 CREATE UNIQUE INDEX ux_spring_session_session_id ON auth.spring_session (session_id);
--- ux_product_categories_code
+-- 품목군 코드는 삭제된 것까지 하나(V9, ADR-13)
 CREATE UNIQUE INDEX ux_product_categories_code ON product.product_categories (code);
 -- ux_products_item_code
 CREATE UNIQUE INDEX ux_products_item_code ON product.products (item_code);
