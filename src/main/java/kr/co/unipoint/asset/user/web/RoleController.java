@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 역할 목록·하나·만들기·수정·삭제, 권한 목록 (API 목록 "역할 …", "권한 목록"). 계정 화면의 역할 고르기와 역할 관리 화면(S-97)이 쓴다. 조회는 로그인한
+ * 역할 목록·상세·만들기·수정·삭제, 권한 목록 (API 목록 "역할 …", "권한 목록"). 계정 화면의 역할 고르기와 역할 관리 화면(S-97)이 쓴다. 조회는 로그인한
  * 누구나, 바꾸기는 {@code USER_MANAGE}(권한 매트릭스 1.5).
  */
 @RestController

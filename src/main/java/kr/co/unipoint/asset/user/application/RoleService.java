@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 역할 목록·하나·만들기·수정·삭제, 권한 목록 (API 목록 "역할 …", "권한 목록", 권한 매트릭스 1.2·1.5·1.6, INV-88). 조회는 로그인한 누구나, 바꾸기는
+ * 역할 목록·상세·만들기·수정·삭제, 권한 목록 (API 목록 "역할 …", "권한 목록", 권한 매트릭스 1.2·1.5·1.6, INV-88). 조회는 로그인한 누구나, 바꾸기는
  * {@code USER_MANAGE}(컨트롤러가 본다).
  *
  * <p>역할의 권한을 바꿔도 세션은 끊지 않는다. 권한은 요청마다 DB에서 읽으므로 그 역할인 사람들의 다음 요청부터 적용된다(R5).

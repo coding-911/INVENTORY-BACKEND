@@ -24,7 +24,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
-/** 역할 목록·하나, 권한 목록 (API 목록 "역할 목록", "역할 하나", "권한 목록", 권한 매트릭스 1.2·1.5). */
+/** 역할 목록·상세, 권한 목록 (API 목록 "역할 목록", "역할 상세", "권한 목록", 권한 매트릭스 1.2·1.5). */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)

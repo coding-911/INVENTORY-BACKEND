@@ -20,7 +20,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
- * 사용자 목록·하나 (API 목록 "사용자 목록", "사용자 하나", API 명세서 1.7·3절). 다른 테스트의 계정과 섞이지 않게 테스트마다 로그인 ID에 붙인 표시로
+ * 사용자 목록·상세 (API 목록 "사용자 목록", "사용자 상세", API 명세서 1.7·3절). 다른 테스트의 계정과 섞이지 않게 테스트마다 로그인 ID에 붙인 표시로
  * 검색한다.
  */
 @SpringBootTest

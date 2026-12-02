@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 사용자 목록·하나, 계정 만들기·수정·삭제, 비밀번호 초기화 (API 목록 "사용자 목록", "사용자 하나", "계정 만들기", "계정 수정", "계정 삭제", "비밀번호 초기화"). 계정 관리 화면이 쓴다. {@code USER_MANAGE}만(권한 매트릭스 1.5). */
+/** 사용자 목록·상세, 계정 만들기·수정·삭제, 비밀번호 초기화 (API 목록 "사용자 목록", "사용자 상세", "계정 만들기", "계정 수정", "계정 삭제", "비밀번호 초기화"). 계정 관리 화면이 쓴다. {@code USER_MANAGE}만(권한 매트릭스 1.5). */
 @RestController
 @RequestMapping("/api/v1/user")
 @PreAuthorize("hasAuthority('USER_MANAGE')")
