@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.support.TestLogins;
 import kr.co.unipoint.asset.support.TestcontainersConfiguration;
+import kr.co.unipoint.asset.user.domain.Permission;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

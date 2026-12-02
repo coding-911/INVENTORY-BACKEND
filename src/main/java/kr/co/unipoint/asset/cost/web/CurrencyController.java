@@ -3,10 +3,11 @@ package kr.co.unipoint.asset.cost.web;
 import jakarta.validation.Valid;
 import java.util.List;
 import kr.co.unipoint.asset.common.api.ApiResponse;
-import kr.co.unipoint.asset.cost.internal.CurrencyService;
+import kr.co.unipoint.asset.cost.application.CurrencyService;
 import kr.co.unipoint.asset.cost.web.request.CurrencyCreateRequest;
 import kr.co.unipoint.asset.cost.web.request.CurrencyUpdateRequest;
 import kr.co.unipoint.asset.cost.web.response.CurrencyResponse;
+import kr.co.unipoint.asset.cost.web.response.CurrencyResponseMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,23 +29,23 @@ import org.springframework.web.bind.annotation.RestController;
 class CurrencyController {
 
     private final CurrencyService currencyService;
+    private final CurrencyResponseMapper mapper;
 
-    CurrencyController(CurrencyService currencyService) {
+    CurrencyController(CurrencyService currencyService, CurrencyResponseMapper mapper) {
         this.currencyService = currencyService;
+        this.mapper = mapper;
     }
 
     @GetMapping
     ApiResponse<List<CurrencyResponse>> list(@RequestParam(required = false) Boolean isActive) {
-        return ApiResponse.ok(currencyService.list(isActive).stream()
-                .map(CurrencyResponse::from)
-                .toList());
+        return ApiResponse.ok(mapper.toResponses(currencyService.list(isActive)));
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('MASTER_MANAGE')")
     ApiResponse<CurrencyResponse> add(@Valid @RequestBody CurrencyCreateRequest request) {
-        return ApiResponse.created(CurrencyResponse.from(currencyService.add(
+        return ApiResponse.created(mapper.toResponse(currencyService.add(
                 request.code(),
                 request.name(),
                 request.minorUnit().shortValue(),
@@ -54,6 +55,6 @@ class CurrencyController {
     @PatchMapping("/{code}")
     @PreAuthorize("hasAuthority('MASTER_MANAGE')")
     ApiResponse<CurrencyResponse> update(@PathVariable String code, @Valid @RequestBody CurrencyUpdateRequest request) {
-        return ApiResponse.ok(CurrencyResponse.from(currencyService.update(code, request.name(), request.isActive())));
+        return ApiResponse.ok(mapper.toResponse(currencyService.update(code, request.name(), request.isActive())));
     }
 }

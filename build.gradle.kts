@@ -34,6 +34,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-session-jdbc")
     implementation("org.springframework.modulith:spring-modulith-starter-core")
     implementation(libs.springdoc.webmvc.ui)
+    implementation(libs.mapstruct)
+    annotationProcessor(libs.mapstruct.processor)
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
     developmentOnly("org.springframework.boot:spring-boot-docker-compose")

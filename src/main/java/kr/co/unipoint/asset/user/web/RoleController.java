@@ -4,13 +4,14 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.ApiResponse;
-import kr.co.unipoint.asset.user.internal.LoginUser;
-import kr.co.unipoint.asset.user.internal.RoleService;
+import kr.co.unipoint.asset.user.api.LoginUser;
+import kr.co.unipoint.asset.user.application.RoleService;
 import kr.co.unipoint.asset.user.web.request.RoleCreateRequest;
 import kr.co.unipoint.asset.user.web.request.RoleDeleteRequest;
 import kr.co.unipoint.asset.user.web.request.RoleUpdateRequest;
 import kr.co.unipoint.asset.user.web.response.PermissionResponse;
 import kr.co.unipoint.asset.user.web.response.RoleResponse;
+import kr.co.unipoint.asset.user.web.response.RoleResponseMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -33,20 +34,21 @@ import org.springframework.web.bind.annotation.RestController;
 class RoleController {
 
     private final RoleService roleService;
+    private final RoleResponseMapper mapper;
 
-    RoleController(RoleService roleService) {
+    RoleController(RoleService roleService, RoleResponseMapper mapper) {
         this.roleService = roleService;
+        this.mapper = mapper;
     }
 
     @GetMapping("/role")
     ApiResponse<List<RoleResponse>> list() {
-        return ApiResponse.ok(
-                roleService.list().stream().map(RoleResponse::from).toList());
+        return ApiResponse.ok(mapper.toResponses(roleService.list()));
     }
 
     @GetMapping("/role/{id}")
     ApiResponse<RoleResponse> get(@PathVariable UUID id) {
-        return ApiResponse.ok(RoleResponse.from(roleService.get(id)));
+        return ApiResponse.ok(mapper.toResponse(roleService.get(id)));
     }
 
     @PostMapping("/role")
@@ -54,7 +56,7 @@ class RoleController {
     @PreAuthorize("hasAuthority('USER_MANAGE')")
     ApiResponse<RoleResponse> create(
             @AuthenticationPrincipal LoginUser user, @Valid @RequestBody RoleCreateRequest request) {
-        return ApiResponse.created(RoleResponse.from(roleService.create(
+        return ApiResponse.created(mapper.toResponse(roleService.create(
                 request.code(), request.name(), request.description(), request.permissions(), user.id())));
     }
 
@@ -64,7 +66,7 @@ class RoleController {
             @AuthenticationPrincipal LoginUser user,
             @PathVariable UUID id,
             @Valid @RequestBody RoleUpdateRequest request) {
-        return ApiResponse.ok(RoleResponse.from(roleService.update(
+        return ApiResponse.ok(mapper.toResponse(roleService.update(
                 id, request.version(), request.name(), request.description(), request.permissions(), user.id())));
     }
 
@@ -80,7 +82,6 @@ class RoleController {
 
     @GetMapping("/permission")
     ApiResponse<List<PermissionResponse>> permissions() {
-        return ApiResponse.ok(
-                roleService.permissions().stream().map(PermissionResponse::from).toList());
+        return ApiResponse.ok(mapper.toPermissionResponses(roleService.permissions()));
     }
 }

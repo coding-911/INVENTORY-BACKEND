@@ -5,13 +5,14 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import kr.co.unipoint.asset.common.api.ApiResponse;
-import kr.co.unipoint.asset.user.internal.LoginService;
-import kr.co.unipoint.asset.user.internal.LoginService.LoginResult;
-import kr.co.unipoint.asset.user.internal.LoginSessionStarter;
-import kr.co.unipoint.asset.user.internal.LoginUser;
+import kr.co.unipoint.asset.user.api.LoginUser;
+import kr.co.unipoint.asset.user.application.LoginService;
+import kr.co.unipoint.asset.user.application.LoginService.LoginResult;
 import kr.co.unipoint.asset.user.web.request.ChangePasswordRequest;
 import kr.co.unipoint.asset.user.web.request.LoginRequest;
 import kr.co.unipoint.asset.user.web.response.MeResponse;
+import kr.co.unipoint.asset.user.web.response.MeResponseMapper;
+import kr.co.unipoint.asset.user.web.security.LoginSessionStarter;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,10 +30,12 @@ class AuthController {
 
     private final LoginService loginService;
     private final LoginSessionStarter sessions;
+    private final MeResponseMapper mapper;
 
-    AuthController(LoginService loginService, LoginSessionStarter sessions) {
+    AuthController(LoginService loginService, LoginSessionStarter sessions, MeResponseMapper mapper) {
         this.loginService = loginService;
         this.sessions = sessions;
+        this.mapper = mapper;
     }
 
     /** 성공하면 세션 쿠키를 주고 내 정보를 돌려준다. 실패는 401 {@code LOGIN_FAILED}. */
@@ -43,7 +46,7 @@ class AuthController {
             HttpServletResponse httpResponse) {
         LoginResult result = loginService.login(request.loginId(), request.password());
         sessions.start(result.user(), httpRequest, httpResponse);
-        return ApiResponse.ok(MeResponse.from(result.profile()));
+        return ApiResponse.ok(mapper.toResponse(result.profile()));
     }
 
     /**
@@ -58,7 +61,7 @@ class AuthController {
 
     @GetMapping("/me")
     ApiResponse<MeResponse> me(@AuthenticationPrincipal LoginUser user) {
-        return ApiResponse.ok(MeResponse.from(loginService.me(user.id())));
+        return ApiResponse.ok(mapper.toResponse(loginService.me(user.id())));
     }
 
     /**

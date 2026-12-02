@@ -11,7 +11,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import kr.co.unipoint.asset.common.internal.IdempotencyKeyStore;
+import kr.co.unipoint.asset.common.application.IdempotencyKeyStore;
 import kr.co.unipoint.asset.support.TestcontainersConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

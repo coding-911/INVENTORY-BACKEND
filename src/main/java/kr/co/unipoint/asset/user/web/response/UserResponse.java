@@ -2,7 +2,6 @@ package kr.co.unipoint.asset.user.web.response;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
-import kr.co.unipoint.asset.user.internal.UserService.UserView;
 
 /**
  * 응답 객체 {@code User} (API 명세서 3절).
@@ -23,20 +22,4 @@ public record UserResponse(
         OffsetDateTime lastLoginAt,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,
-        int version) {
-
-    public static UserResponse from(UserView user) {
-        return new UserResponse(
-                user.id(),
-                user.loginId(),
-                user.name(),
-                user.email(),
-                user.active(),
-                MeResponse.Role.from(user.role()),
-                user.mustChangePassword(),
-                user.lastLoginAt(),
-                user.createdAt(),
-                user.updatedAt(),
-                user.version());
-    }
-}
+        int version) {}
