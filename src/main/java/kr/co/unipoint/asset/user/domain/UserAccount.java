@@ -120,6 +120,21 @@ public class UserAccount {
         this.updatedBy = actorId;
     }
 
+    /**
+     * 관리자가 정한 새 비밀번호로 바꾼다. 그 사람의 기존 로그인은 모두 끊기고, 다음 로그인 뒤 본인 비밀번호 변경을 마칠 때까지 다른 API는 쓸 수 없다(API
+     * 명세서 1.14, #100).
+     *
+     * @param passwordHash 해시한 새 비밀번호
+     */
+    public void resetPassword(String passwordHash, UUID actorId) {
+        Instant now = Instant.now();
+        this.passwordHash = passwordHash;
+        this.mustChangePassword = true;
+        this.tokensValidAfter = now;
+        this.updatedAt = now;
+        this.updatedBy = actorId;
+    }
+
     /** 소프트 삭제(API 명세서 1.9). 되돌리지 않는다. 그 사람의 세션은 다음 요청에서 끊긴다. 지울 수 있는지는 서비스가 본다. */
     public void delete(UUID actorId) {
         this.deletedAt = Instant.now();
