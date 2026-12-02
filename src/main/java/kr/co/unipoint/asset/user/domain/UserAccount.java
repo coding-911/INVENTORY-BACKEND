@@ -120,6 +120,16 @@ public class UserAccount {
         this.updatedBy = actorId;
     }
 
+    /** 소프트 삭제(API 명세서 1.9). 되돌리지 않는다. 그 사람의 세션은 다음 요청에서 끊긴다. 지울 수 있는지는 서비스가 본다. */
+    public void delete(UUID actorId) {
+        this.deletedAt = Instant.now();
+        this.deletedBy = actorId;
+    }
+
+    public String passwordHash() {
+        return passwordHash;
+    }
+
     public UUID id() {
         return id;
     }

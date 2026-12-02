@@ -8,13 +8,16 @@ import kr.co.unipoint.asset.common.api.ApiResponse;
 import kr.co.unipoint.asset.user.api.LoginUser;
 import kr.co.unipoint.asset.user.application.LoginService;
 import kr.co.unipoint.asset.user.application.LoginService.LoginResult;
+import kr.co.unipoint.asset.user.application.UserService;
 import kr.co.unipoint.asset.user.web.request.ChangePasswordRequest;
 import kr.co.unipoint.asset.user.web.request.LoginRequest;
+import kr.co.unipoint.asset.user.web.request.WithdrawRequest;
 import kr.co.unipoint.asset.user.web.response.MeResponse;
 import kr.co.unipoint.asset.user.web.response.MeResponseMapper;
 import kr.co.unipoint.asset.user.web.security.LoginSessionStarter;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -22,18 +25,21 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 로그인·로그아웃, 내 정보, 본인 비밀번호 변경 (API 목록 "로그인·로그아웃", "내 정보", "본인 비밀번호 변경"). 로그아웃은 스프링 시큐리티가 처리한다({@link #logout()}).
+ * 로그인·로그아웃, 내 정보, 본인 비밀번호 변경, 회원 탈퇴 (API 목록 "로그인·로그아웃", "내 정보", "본인 비밀번호 변경", "회원 탈퇴"). 로그아웃은 스프링 시큐리티가 처리한다({@link #logout()}).
  */
 @RestController
 @RequestMapping("/api/v1/user")
 class AuthController {
 
     private final LoginService loginService;
+    private final UserService userService;
     private final LoginSessionStarter sessions;
     private final MeResponseMapper mapper;
 
-    AuthController(LoginService loginService, LoginSessionStarter sessions, MeResponseMapper mapper) {
+    AuthController(
+            LoginService loginService, UserService userService, LoginSessionStarter sessions, MeResponseMapper mapper) {
         this.loginService = loginService;
+        this.userService = userService;
         this.sessions = sessions;
         this.mapper = mapper;
     }
@@ -74,11 +80,26 @@ class AuthController {
             @Valid @RequestBody ChangePasswordRequest request,
             HttpServletRequest httpRequest) {
         loginService.changePassword(user.id(), request.currentPassword(), request.newPassword());
+        endSession(httpRequest);
+        return ApiResponse.ok(null);
+    }
+
+    /** 회원 탈퇴. 권한 없이 본인만. 이 세션도 여기서 끝낸다. 비밀번호가 틀리면 400 {@code PASSWORD_MISMATCH}이고 세션은 그대로다. */
+    @DeleteMapping("/me")
+    ApiResponse<Void> withdraw(
+            @AuthenticationPrincipal LoginUser user,
+            @Valid @RequestBody WithdrawRequest request,
+            HttpServletRequest httpRequest) {
+        userService.withdraw(user.id(), request.password());
+        endSession(httpRequest);
+        return ApiResponse.ok(null);
+    }
+
+    private static void endSession(HttpServletRequest httpRequest) {
         HttpSession session = httpRequest.getSession(false);
         if (session != null) {
             session.invalidate();
         }
         SecurityContextHolder.clearContext();
-        return ApiResponse.ok(null);
     }
 }

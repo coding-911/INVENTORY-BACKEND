@@ -12,4 +12,6 @@ public interface UserAccountRepository {
     boolean existsByLoginId(String loginId);
 
     UserAccount saveAndFlush(UserAccount account);
+
+    void flush();
 }

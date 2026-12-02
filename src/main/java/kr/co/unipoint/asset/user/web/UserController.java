@@ -9,6 +9,7 @@ import kr.co.unipoint.asset.user.api.LoginUser;
 import kr.co.unipoint.asset.user.application.UserFilter;
 import kr.co.unipoint.asset.user.application.UserService;
 import kr.co.unipoint.asset.user.web.request.UserCreateRequest;
+import kr.co.unipoint.asset.user.web.request.UserDeleteRequest;
 import kr.co.unipoint.asset.user.web.request.UserUpdateRequest;
 import kr.co.unipoint.asset.user.web.response.UserResponse;
 import kr.co.unipoint.asset.user.web.response.UserResponseMapper;
@@ -18,6 +19,7 @@ import org.springframework.data.web.SortDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,7 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 사용자 목록·하나, 계정 만들기·수정 (API 목록 "사용자 목록", "사용자 하나", "계정 만들기", "계정 수정"). 계정 관리 화면이 쓴다. {@code USER_MANAGE}만(권한 매트릭스 1.5). */
+/** 사용자 목록·하나, 계정 만들기·수정·삭제 (API 목록 "사용자 목록", "사용자 하나", "계정 만들기", "계정 수정", "계정 삭제"). 계정 관리 화면이 쓴다. {@code USER_MANAGE}만(권한 매트릭스 1.5). */
 @RestController
 @RequestMapping("/api/v1/user")
 @PreAuthorize("hasAuthority('USER_MANAGE')")
@@ -85,5 +87,14 @@ class UserController {
                 request.roleId(),
                 request.isActive(),
                 user.id())));
+    }
+
+    @DeleteMapping("/{id}")
+    ApiResponse<Void> delete(
+            @AuthenticationPrincipal LoginUser user,
+            @PathVariable UUID id,
+            @Valid @RequestBody UserDeleteRequest request) {
+        userService.delete(id, request.version(), user.id());
+        return ApiResponse.ok(null);
     }
 }
