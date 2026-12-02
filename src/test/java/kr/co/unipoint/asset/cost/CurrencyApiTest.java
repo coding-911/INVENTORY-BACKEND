@@ -17,7 +17,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import kr.co.unipoint.asset.support.TestLogins;
 import kr.co.unipoint.asset.support.TestcontainersConfiguration;
-import kr.co.unipoint.asset.user.Permission;
+import kr.co.unipoint.asset.user.domain.Permission;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

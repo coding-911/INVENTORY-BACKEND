@@ -13,7 +13,7 @@ import kr.co.unipoint.asset.common.api.ApiResponse;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.common.api.PageResponse;
-import kr.co.unipoint.asset.common.internal.IdempotencyKeyStore;
+import kr.co.unipoint.asset.common.application.IdempotencyKeyStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;

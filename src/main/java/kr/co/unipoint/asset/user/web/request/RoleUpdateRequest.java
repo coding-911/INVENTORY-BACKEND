@@ -4,7 +4,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
-import kr.co.unipoint.asset.user.Permission;
+import kr.co.unipoint.asset.user.domain.Permission;
 
 /**
  * 역할 수정 요청 (API 목록 "역할 수정"). 바꿀 항목만 보낸다. 코드는 바꿀 수 없다.

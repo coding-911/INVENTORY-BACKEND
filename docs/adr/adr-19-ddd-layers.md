@@ -12,7 +12,7 @@
 
 | 항목 | 결정 |
 |---|---|
-| 모듈 안 패키지 | `api/`(다른 모듈 공개, `@NamedInterface("api")`), `web/`(컨트롤러·요청·응답), `application/`(유스케이스 서비스·트랜잭션, 조회 인터페이스·View), `domain/`(애그리거트·값 객체·도메인 서비스·저장소 인터페이스), `infrastructure/`(`persistence/` 등 기술 구현). `internal/` 단계는 두지 않는다 |
+| 모듈 안 패키지 | `api/`(다른 모듈 공개, `@NamedInterface("api")`), `web/`(컨트롤러·요청·응답, 로그인 세션·보안 필터), `application/`(유스케이스 서비스·트랜잭션, 조회 인터페이스·View), `domain/`(애그리거트·값 객체·도메인 서비스·저장소 인터페이스), `infrastructure/`(`persistence/` 등 기술 구현). `internal/` 단계는 두지 않는다 |
 | 의존 방향 | web → application → domain ← infrastructure. web은 domain의 enum·값 객체만 쓰고 엔티티는 쓰지 않는다. application은 infrastructure를 모른다 |
 | 저장소 | domain에 순수 Java 인터페이스(`XRepository`: 쓰는 메서드만). Spring Data 인터페이스 `JpaXRepository extends JpaRepository<X, UUID>, XRepository`는 `infrastructure/persistence`에 package-private으로. domain은 `org.springframework.data`·`org.springframework.jdbc`를 가져오지 않는다 |
 | JPA 매핑 | 엔티티(domain)에 애너테이션을 직접 붙인다. 별도 저장용 모델은 두지 않는다 |
@@ -42,6 +42,7 @@
 
 - 비용: 애그리거트마다 인터페이스가 두 개다. Spring Data 인터페이스가 domain 인터페이스를 함께 상속하므로 구현 코드는 따로 쓰지 않는다.
 - 잠금 SQL처럼 저장소가 아닌 DB 접근도 domain에 인터페이스(예: `AdminRoster`, `CurrentStockLocks`)를 두고 infrastructure에서 구현한다.
+- 보안 필터·로그인 세션 시작은 HTTP 요청을 받는 입구라 `web/security`에 둔다. infrastructure는 DB·파일처럼 밖으로 나가는 기술만 둔다. 컨트롤러가 로그인 세션을 시작해야 하는데 web은 infrastructure를 쓸 수 없기 때문이기도 하다.
 
 ### 3.3 JPA 매핑 위치
 
@@ -102,5 +103,4 @@
 
 ## 5. 남은 일
 
-- user·cost·common을 새 구조로 옮기는 PR과 `LayerRulesTest`
-- 다른 모듈이 쓰는 로그인 사용자(`LoginUser`)를 `user/api`로 옮기기
+없음

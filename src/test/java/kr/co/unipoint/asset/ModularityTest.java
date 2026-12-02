@@ -11,7 +11,7 @@ class ModularityTest {
 
     @Test
     void verifiesModularStructure() {
-        modules.verify(); // internal 참조, 순환 의존, 허용되지 않은 의존 시 실패
+        modules.verify(); // 다른 모듈의 공개되지 않은 패키지 참조, 순환 의존, 허용되지 않은 의존 시 실패
     }
 
     @Test

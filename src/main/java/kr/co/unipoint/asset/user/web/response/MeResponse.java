@@ -2,8 +2,6 @@ package kr.co.unipoint.asset.user.web.response;
 
 import java.util.List;
 import java.util.UUID;
-import kr.co.unipoint.asset.user.internal.LoginService.RoleRef;
-import kr.co.unipoint.asset.user.internal.LoginService.UserProfile;
 
 /**
  * 응답 객체 {@code Me} (docs/api/api-spec.md 3절, 1.14). 프론트는 permissions로 메뉴를 그린다.
@@ -15,20 +13,5 @@ import kr.co.unipoint.asset.user.internal.LoginService.UserProfile;
 public record MeResponse(
         UUID id, String loginId, String name, Role role, List<String> permissions, boolean mustChangePassword) {
 
-    public static MeResponse from(UserProfile profile) {
-        return new MeResponse(
-                profile.id(),
-                profile.loginId(),
-                profile.name(),
-                Role.from(profile.role()),
-                profile.permissions(),
-                profile.mustChangePassword());
-    }
-
-    public record Role(UUID id, String code, String name) {
-
-        static Role from(RoleRef role) {
-            return new Role(role.id(), role.code(), role.name());
-        }
-    }
+    public record Role(UUID id, String code, String name) {}
 }

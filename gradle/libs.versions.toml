@@ -8,9 +8,13 @@ spring-modulith = "2.1.3"
 springdoc = "3.2.0"
 spotless = "8.12.0"
 palantir-java-format = "2.103.0"
+# Boot BOM 밖. View → 응답 변환에만 쓴다 (docs/dev/conventions.md 3절)
+mapstruct = "1.6.3"
 
 [libraries]
 springdoc-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
+mapstruct = { module = "org.mapstruct:mapstruct", version.ref = "mapstruct" }
+mapstruct-processor = { module = "org.mapstruct:mapstruct-processor", version.ref = "mapstruct" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }

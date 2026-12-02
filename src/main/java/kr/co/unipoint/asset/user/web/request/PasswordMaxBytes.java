@@ -8,7 +8,7 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
-import kr.co.unipoint.asset.user.internal.LoginService;
+import kr.co.unipoint.asset.user.application.LoginService;
 
 /**
  * 비밀번호가 해시할 수 있는 길이({@link LoginService#PASSWORD_MAX_BYTES}, UTF-8 72바이트) 안인지 본다. 비밀번호 규칙이 아니라 기술 한도다(#100은

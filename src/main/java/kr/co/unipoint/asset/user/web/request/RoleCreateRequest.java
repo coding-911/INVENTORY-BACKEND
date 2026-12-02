@@ -5,7 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
-import kr.co.unipoint.asset.user.Permission;
+import kr.co.unipoint.asset.user.domain.Permission;
 
 /**
  * 역할 만들기 요청 (API 목록 "역할 만들기").

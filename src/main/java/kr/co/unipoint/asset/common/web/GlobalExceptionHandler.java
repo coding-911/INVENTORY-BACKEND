@@ -8,7 +8,7 @@ import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.common.api.ErrorDetail;
 import kr.co.unipoint.asset.common.api.ErrorDetail.FieldViolation;
-import kr.co.unipoint.asset.common.internal.IdempotencyKeyStore;
+import kr.co.unipoint.asset.common.application.IdempotencyKeyStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;

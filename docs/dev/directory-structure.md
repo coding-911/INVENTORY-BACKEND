@@ -134,13 +134,14 @@ inventory/
 | 영역 | 역할 | 의존할 수 있는 곳 | 모듈 밖 접근 |
 | --- | --- | --- | --- |
 | `api/` | 다른 모듈이 부르는 인터페이스, DTO, 발행 이벤트, 위 모듈이 구현하는 확인 인터페이스(5절 규칙 7) | 자기 모듈의 `api` | 허용 |
-| `web/` | HTTP 엔드포인트, 요청·응답 객체. 입력 형식 검사 뒤 application을 부른다 | `application`, `api`, `domain`의 enum·값 객체(엔티티는 안 됨) | 프론트엔드만 |
+| `web/` | HTTP 엔드포인트, 요청·응답 객체. 입력 형식 검사 뒤 application을 부른다. 로그인 세션·보안 필터 같은 HTTP 입구 설정은 `web/security/` | `application`, `api`, `domain`의 enum·값 객체(엔티티는 안 됨) | 프론트엔드만 |
 | `application/` | 유스케이스 서비스(트랜잭션 경계, 권한·순서 조합), 화면 조회 인터페이스와 View record, `api` 인터페이스 구현 | `domain`, `api` | 금지 |
 | `domain/` | 애그리거트(엔티티), 값 객체, 도메인 서비스, 저장소·잠금 인터페이스 | 자기 모듈의 `domain`, `common` | 금지 |
-| `infrastructure/` | `domain`·`application` 인터페이스의 기술 구현. `persistence/`(JPA·JdbcClient), 그 밖에 `security/` 등 기술별 하위 패키지 | `domain`, `application` | 금지 |
+| `infrastructure/` | `domain`·`application` 인터페이스의 기술 구현. `persistence/`(JPA·JdbcClient), 그 밖에 파일 저장 등 밖으로 나가는 기술별 하위 패키지 | `domain`, `application` | 금지 |
 
 - 하위 패키지는 `api`만 `@NamedInterface`로 공개한다. 나머지는 Spring Modulith가 모듈 밖 참조를 막는다(ModularityTest). 모듈 안 계층 간 규칙은 `LayerRulesTest`(ArchUnit)가 막는다(7절).
 - **domain은 기술을 모른다.** 저장소는 domain에 순수 Java 인터페이스(`StockTransactionRepository`: `save`, `findById` 등 쓰는 메서드만)로 두고, Spring Data 인터페이스(`JpaStockTransactionRepository extends JpaRepository<…>, StockTransactionRepository`)는 `infrastructure/persistence`에 package-private으로 둔다. domain은 `org.springframework.data`·`org.springframework.jdbc`를 가져오지 않는다. JPA 매핑 애너테이션(`@Entity`, `@Version` 등)은 엔티티에 그대로 둔다. 별도 저장용 모델을 두지 않는다.
+- **id를 앱이 정하는 엔티티**(통화 코드처럼)는 Spring Data의 `save`가 기존 행을 찾아 고치는 방식(merge)으로 동작해, 그사이 같은 id가 들어왔으면 덮어쓴다. 그래서 domain 저장소에 `insert`를 두고 `infrastructure/persistence`의 조각 구현(`…InsertsImpl`, `EntityManager.persist`)이 맡는다. 엔티티가 Spring Data의 `Persistable`을 구현하지 않기 위해서다. UUID v7을 생성하는 엔티티는 해당 없다.
 - **도메인 서비스**는 여러 애그리거트에 걸친 규칙이나 저장소·잠금이 필요한 규칙(예: 마지막 관리자 보호)을 둔다. 필요한 DB 접근은 domain의 인터페이스로 받는다. 애그리거트 하나로 끝나는 규칙은 애그리거트 메서드에 둔다.
 - **조회는 domain을 거치지 않는다.** application에 조회 인터페이스(`…Queries`)와 결과 record(`…View`)를 두고, `infrastructure/persistence`의 JdbcClient 구현이 필요한 열만 골라 View로 돌려준다. 컨트롤러는 `web/response`의 MapStruct 매퍼로 View를 응답으로 바꾼다(개발 컨벤션 3절). 등록·수정 API도 저장 뒤 같은 조회로 응답을 만든다.
 - **SQL을 쓰는 곳은 세 군데뿐이다.** 모두 `infrastructure/persistence`에 있다.
@@ -149,7 +150,7 @@ inventory/
   | --- | --- | --- |
   | 화면 조회 | `application/…Queries` | `Jdbc…Queries` (JdbcClient) |
   | 엔티티 불러오기·저장 | `domain/…Repository` | `Jpa…Repository` (Spring Data가 만든다. SQL을 직접 쓰지 않는다) |
-  | 잠금·업무 규칙에 필요한 확인 | `domain`의 해당 인터페이스 (`CurrentStockLocks`, `AdminRoster`) | `Jdbc…` (JdbcClient) |
+  | 잠금·확인처럼 저장소가 아닌 DB 접근 | `domain`의 해당 인터페이스 (`CurrentStockLocks`, `AdminRoster`) | `Jdbc…` (JdbcClient) |
 
   Repository에는 화면 조회 메서드를 두지 않는다. View를 돌려주려면 domain이 화면용 타입을 알아야 하고, 화면이 늘수록 Repository가 모든 SQL이 모이는 곳이 되기 때문이다.
 - domain 파일이 많아지면 애그리거트별 하위 패키지(`domain/transaction`, `domain/stock`)로 나눈다. 계층 규칙은 같다.

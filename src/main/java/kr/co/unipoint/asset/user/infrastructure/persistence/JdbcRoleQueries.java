@@ -1,0 +1,76 @@
+package kr.co.unipoint.asset.user.infrastructure.persistence;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import kr.co.unipoint.asset.user.application.PermissionView;
+import kr.co.unipoint.asset.user.application.RoleQueries;
+import kr.co.unipoint.asset.user.application.RoleView;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+/** {@code auth.roles}·{@code auth.role_permissions}·{@code auth.permissions} 읽기 (테이블 정의서 3.2). 삭제된 역할은 없는 것으로 본다. */
+@Component
+class JdbcRoleQueries implements RoleQueries {
+
+    /** 기록 시각은 서울 시간으로 보낸다 (API 명세서 1절 형식 표: {@code 2026-11-23T11:45:00+09:00}). */
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
+    private static final String ROLE_COLUMNS = """
+            SELECT r.id, r.code, r.name, r.description, r.created_at, r.updated_at, r.version,
+                   ARRAY(SELECT p.code FROM auth.role_permissions rp JOIN auth.permissions p ON p.code = rp.permission_code
+                         WHERE rp.role_id = r.id ORDER BY p.sort_order) AS permissions
+            FROM auth.roles r
+            WHERE r.deleted_at IS NULL
+            """;
+
+    private final JdbcClient jdbc;
+
+    JdbcRoleQueries(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** 코드 순. 코드는 대문자·숫자·밑줄이라 DB 언어 설정과 상관없이 문자 코드 순({@code COLLATE "C"})으로 고정한다. */
+    @Override
+    public List<RoleView> findAll() {
+        return jdbc.sql(ROLE_COLUMNS + "ORDER BY r.code COLLATE \"C\"")
+                .query(JdbcRoleQueries::role)
+                .list();
+    }
+
+    @Override
+    public Optional<RoleView> findById(UUID id) {
+        return jdbc.sql(ROLE_COLUMNS + "AND r.id = :id")
+                .param("id", id)
+                .query(JdbcRoleQueries::role)
+                .optional();
+    }
+
+    @Override
+    public List<PermissionView> findAllPermissions() {
+        return jdbc.sql("SELECT code, name, description FROM auth.permissions ORDER BY sort_order")
+                .query((rs, rowNum) ->
+                        new PermissionView(rs.getString("code"), rs.getString("name"), rs.getString("description")))
+                .list();
+    }
+
+    private static RoleView role(ResultSet rs, int rowNum) throws SQLException {
+        return new RoleView(
+                rs.getObject("id", UUID.class),
+                rs.getString("code"),
+                rs.getString("name"),
+                rs.getString("description"),
+                List.of((String[]) rs.getArray("permissions").getArray()),
+                seoul(rs.getObject("created_at", OffsetDateTime.class)),
+                seoul(rs.getObject("updated_at", OffsetDateTime.class)),
+                rs.getInt("version"));
+    }
+
+    private static OffsetDateTime seoul(OffsetDateTime value) {
+        return value == null ? null : value.atZoneSameInstant(SEOUL).toOffsetDateTime();
+    }
+}

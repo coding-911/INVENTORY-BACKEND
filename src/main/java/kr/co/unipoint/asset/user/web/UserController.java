@@ -5,12 +5,13 @@ import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.ApiResponse;
 import kr.co.unipoint.asset.common.api.PageResponse;
-import kr.co.unipoint.asset.user.internal.LoginUser;
-import kr.co.unipoint.asset.user.internal.UserService;
-import kr.co.unipoint.asset.user.internal.UserService.UserFilter;
+import kr.co.unipoint.asset.user.api.LoginUser;
+import kr.co.unipoint.asset.user.application.UserFilter;
+import kr.co.unipoint.asset.user.application.UserService;
 import kr.co.unipoint.asset.user.web.request.UserCreateRequest;
 import kr.co.unipoint.asset.user.web.request.UserUpdateRequest;
 import kr.co.unipoint.asset.user.web.response.UserResponse;
+import kr.co.unipoint.asset.user.web.response.UserResponseMapper;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.SortDefault;
@@ -34,9 +35,11 @@ import org.springframework.web.bind.annotation.RestController;
 class UserController {
 
     private final UserService userService;
+    private final UserResponseMapper mapper;
 
-    UserController(UserService userService) {
+    UserController(UserService userService, UserResponseMapper mapper) {
         this.userService = userService;
+        this.mapper = mapper;
     }
 
     /**
@@ -53,20 +56,20 @@ class UserController {
             @ParameterObject @SortDefault("loginId") Pageable pageable) {
         return ApiResponse.ok(PageResponse.from(userService
                 .list(new UserFilter(keyword, role, isActive), pageable)
-                .map(UserResponse::from)));
+                .map(mapper::toResponse)));
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     ApiResponse<UserResponse> create(
             @AuthenticationPrincipal LoginUser user, @Valid @RequestBody UserCreateRequest request) {
-        return ApiResponse.created(UserResponse.from(userService.create(
+        return ApiResponse.created(mapper.toResponse(userService.create(
                 request.loginId(), request.name(), request.email(), request.password(), request.roleId(), user.id())));
     }
 
     @GetMapping("/{id}")
     ApiResponse<UserResponse> get(@PathVariable UUID id) {
-        return ApiResponse.ok(UserResponse.from(userService.get(id)));
+        return ApiResponse.ok(mapper.toResponse(userService.get(id)));
     }
 
     @PatchMapping("/{id}")
@@ -74,7 +77,7 @@ class UserController {
             @AuthenticationPrincipal LoginUser user,
             @PathVariable UUID id,
             @Valid @RequestBody UserUpdateRequest request) {
-        return ApiResponse.ok(UserResponse.from(userService.update(
+        return ApiResponse.ok(mapper.toResponse(userService.update(
                 id,
                 request.version(),
                 request.name(),
