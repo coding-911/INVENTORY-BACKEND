@@ -13,7 +13,6 @@ import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.BusinessException;
@@ -50,7 +49,7 @@ public class TradeDocument {
 
     private String note;
 
-    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToMany(cascade = CascadeType.ALL)
     @JoinColumn(name = "document_id", nullable = false, updatable = false)
     @OrderBy("lineNo")
     private List<TradeLine> lines = new ArrayList<>();
@@ -114,10 +113,9 @@ public class TradeDocument {
         touch(actorId);
     }
 
-    /** 다음 줄 번호(지금 줄의 최대 + 1)로 품목을 더한다. 뺀 줄의 번호는 다시 쓰지 않는다. */
-    public TradeLine addLine(TradeLineFields fields, UUID actorId) {
-        int next = lines.stream().mapToInt(TradeLine::lineNo).max().orElse(0) + 1;
-        TradeLine line = TradeLine.create(next, fields, actorId);
+    /** 품목을 더한다. 줄 번호는 뺀 줄까지 포함한 최대 + 1을 서비스가 준다({@code TradeDocumentRepository.maxLineNo}). */
+    public TradeLine addLine(int lineNo, TradeLineFields fields, UUID actorId) {
+        TradeLine line = TradeLine.create(lineNo, fields, actorId);
         lines.add(line);
         touch(actorId);
         return line;
@@ -133,8 +131,9 @@ public class TradeDocument {
         touch(actorId);
     }
 
+    /** 줄을 지우지 않고 뺀 것으로 표시한다(변경 이력이 줄을 가리킨다). */
     public void removeLine(TradeLine line, UUID actorId) {
-        lines.remove(line);
+        line.delete(actorId);
         touch(actorId);
     }
 
@@ -152,7 +151,7 @@ public class TradeDocument {
 
     /** 처리된 수량(기준일 이전 처리 포함)이 있는 품목이 있는지. */
     public boolean hasProcessing() {
-        return lines.stream().anyMatch(line -> line.processedQuantity() > 0);
+        return lines().stream().anyMatch(line -> line.processedQuantity() > 0);
     }
 
     public UUID id() {
@@ -183,8 +182,9 @@ public class TradeDocument {
         return status;
     }
 
+    /** 빼지 않은 줄. */
     public List<TradeLine> lines() {
-        return Collections.unmodifiableList(lines);
+        return lines.stream().filter(line -> !line.deleted()).toList();
     }
 
     private void touch(UUID actorId) {

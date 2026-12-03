@@ -20,6 +20,12 @@ interface JpaTradeDocumentRepository extends JpaRepository<TradeDocument, UUID>,
     Optional<TradeDocument> findForUpdate(UUID id);
 
     @Override
+    @Query(
+            value = "SELECT coalesce(max(line_no), 0) FROM project.trade_lines WHERE document_id = :documentId",
+            nativeQuery = true)
+    int maxLineNo(UUID documentId);
+
+    @Override
     default Optional<DuplicateDocument> findDuplicate(UUID partnerId, String documentNo, UUID exceptId) {
         return findDuplicateRow(partnerId, documentNo, exceptId)
                 .map(row -> new DuplicateDocument(row.getId(), row.getDocumentNo(), row.getStatus(), row.getDeleted()));

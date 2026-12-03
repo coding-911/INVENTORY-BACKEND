@@ -50,6 +50,7 @@ import org.springframework.web.bind.annotation.RestController;
 class TradeDocumentController {
 
     private static final String STOCK_ADJUST = "STOCK_ADJUST";
+    private static final String RECORD_CORRECT = "RECORD_CORRECT";
 
     private final TradeDocumentService documentService;
     private final IdempotencyExecutor idempotency;
@@ -124,8 +125,10 @@ class TradeDocumentController {
     }
 
     /**
-     * 상태에 맞지 않는 수정은 400 {@code TRADE_DOCUMENT_STATE_INVALID}. 기준일 이전 처리 수량을 바꾸려면 {@code STOCK_ADJUST}가 있어야 하고(없으면
-     * 403), 마감된 달이 있으면 400 {@code PERIOD_CLOSED}(INV-55).
+     * 재고 원장 처리 규칙 11절. 완료 문서는 메모만, 취소 문서는 못 고친다(400 {@code TRADE_DOCUMENT_STATE_INVALID}). 처리된 수량보다 적게 줄이면 400
+     * {@code TRADE_LINE_REDUCE_BLOCKED}. 확정 문서의 거래처·프로젝트는 {@code RECORD_CORRECT}가 있어야 하고(없으면 403) 처리가 있으면 400 {@code
+     * TRADE_DOCUMENT_HAS_PROCESSING}. 기준일 이전 처리 수량은 {@code STOCK_ADJUST}가 있어야 하고(없으면 403), 마감된 달이 있으면 400 {@code
+     * PERIOD_CLOSED}(INV-55).
      */
     @PatchMapping("/{id}")
     @PreAuthorize("hasAuthority('DOCUMENT_MANAGE')")
@@ -145,7 +148,9 @@ class TradeDocumentController {
                         .toList();
         TradeDocumentUpdate update = new TradeDocumentUpdate(request.version(), header, lines);
         boolean canAdjustStock = user.permissions().contains(STOCK_ADJUST);
-        return ApiResponse.ok(mapper.toResponse(documentService.update(id, update, canAdjustStock, user.id())));
+        boolean canCorrectRecord = user.permissions().contains(RECORD_CORRECT);
+        return ApiResponse.ok(
+                mapper.toResponse(documentService.update(id, update, canAdjustStock, canCorrectRecord, user.id())));
     }
 
     /** 작성 중·확정이고 처리가 없는 문서만 지운다. 아니면 400 {@code TRADE_DOCUMENT_STATE_INVALID}. */

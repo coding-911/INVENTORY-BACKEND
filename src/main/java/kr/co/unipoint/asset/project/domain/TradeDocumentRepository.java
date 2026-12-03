@@ -12,6 +12,9 @@ public interface TradeDocumentRepository {
 
     TradeDocument saveAndFlush(TradeDocument document);
 
+    /** 문서의 가장 큰 줄 번호(뺀 줄 포함). 줄이 없으면 0. */
+    int maxLineNo(UUID documentId);
+
     /** 같은 거래처의 같은 문서번호를 가진 문서(삭제된 것 포함, INV-31). 자기 자신은 {@code exceptId}로 뺀다. */
     Optional<DuplicateDocument> findDuplicate(UUID partnerId, String documentNo, UUID exceptId);
 

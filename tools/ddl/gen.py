@@ -564,7 +564,7 @@ T("project", "trade_lines", "거래 품목", [
     C("closed_at", "timestamptz", comment="잔량 마감 시각"),
     C("route", "varchar(20)", True, "'WAREHOUSE'", "경로(창고 경유/직납)"),
     C("note", "text", comment="비고"),
-    *AUD()],
+    *AUD(), *DEL()],
   uniques=[["document_id", "line_no"]],
   checks=["quantity > 0", "fulfilled_quantity >= 0", "closed_quantity >= 0",
           "opening_fulfilled_quantity + fulfilled_quantity + closed_quantity <= quantity",

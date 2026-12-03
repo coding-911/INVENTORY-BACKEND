@@ -67,6 +67,8 @@ public enum ErrorCode {
     PROJECT_STATUS_BLOCKED(HttpStatus.BAD_REQUEST, "문서 상태 때문에 프로젝트 상태를 바꿀 수 없습니다"),
     PROJECT_HAS_DOCUMENTS(HttpStatus.BAD_REQUEST, "거래 문서가 있는 프로젝트는 삭제할 수 없습니다"),
     TRADE_DOCUMENT_STATE_INVALID(HttpStatus.BAD_REQUEST, "문서 상태에 맞지 않아 처리할 수 없습니다"),
+    TRADE_LINE_REDUCE_BLOCKED(HttpStatus.BAD_REQUEST, "처리·배정된 수량보다 적게 줄일 수 없습니다"),
+    TRADE_DOCUMENT_HAS_PROCESSING(HttpStatus.BAD_REQUEST, "처리된 것이 있는 문서는 취소하거나 거래처·프로젝트를 바꿀 수 없습니다"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다");
 
     private final HttpStatus status;

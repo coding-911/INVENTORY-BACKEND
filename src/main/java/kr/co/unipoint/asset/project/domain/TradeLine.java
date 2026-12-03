@@ -9,14 +9,17 @@ import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
+import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.UuidGenerator;
 
 /**
  * 거래 품목 ({@code project.trade_lines}, 테이블 정의서 5.5). 문서({@link TradeDocument})를 거쳐서만 만들고 바꾼다. 처리된 수량(입고·납품)과 잔량
- * 마감은 뒤 묶음에서 바꾼다. 잔량 = 수량 − 기준일 이전 처리 − 처리 − 마감 (재고 원장 처리 규칙 9.4).
+ * 마감은 뒤 묶음에서 바꾼다. 잔량 = 수량 − 기준일 이전 처리 − 처리 − 마감 (재고 원장 처리 규칙 9.4). 뺀 줄은 지우지 않고 표시한다(변경 이력이
+ * 가리키므로). 뺀 줄의 번호는 다시 쓰지 않는다.
  */
 @Entity
 @Table(schema = "project", name = "trade_lines")
+@SQLRestriction("deleted_at IS NULL")
 public class TradeLine {
 
     @Id
@@ -51,6 +54,10 @@ public class TradeLine {
     @Version
     private int version;
 
+    private Instant deletedAt;
+
+    private UUID deletedBy;
+
     protected TradeLine() {}
 
     static TradeLine create(int lineNo, TradeLineFields fields, UUID actorId) {
@@ -77,7 +84,7 @@ public class TradeLine {
         touch(actorId);
     }
 
-    /** 제품·수량·경로·메모가 받은 값과 같은지. 확정 문서는 3단계 전까지 이것들을 바꿀 수 없다. */
+    /** 제품·수량·경로·메모가 받은 값과 같은지. */
     public boolean sameAs(TradeLineFields fields) {
         TradeRoute newRoute = fields.route() == null ? TradeRoute.WAREHOUSE : fields.route();
         return productId.equals(fields.productId())
@@ -92,7 +99,25 @@ public class TradeLine {
         touch(actorId);
     }
 
-    /** 기준일 이전 처리 + 처리 + 마감. 이보다 수량을 줄일 수 없다(INV-26). */
+    /** 문서에서 뺀다. 뺄 수 있는지(처리된 수량 0)는 서비스가 본다. */
+    void delete(UUID actorId) {
+        this.deletedAt = Instant.now();
+        this.deletedBy = actorId;
+    }
+
+    public boolean deleted() {
+        return deletedAt != null;
+    }
+
+    public TradeRoute route() {
+        return route;
+    }
+
+    public String note() {
+        return note;
+    }
+
+    /** 기준일 이전 처리 + 처리 + 마감. 이보다 수량을 줄일 수 없다(재고 원장 처리 규칙 11.2). */
     public int processedQuantity() {
         return openingFulfilledQuantity + fulfilledQuantity + closedQuantity;
     }

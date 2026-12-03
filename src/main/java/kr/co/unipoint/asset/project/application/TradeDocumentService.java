@@ -29,6 +29,7 @@ import kr.co.unipoint.asset.project.domain.TradeDocumentRepository;
 import kr.co.unipoint.asset.project.domain.TradeDocumentStatus;
 import kr.co.unipoint.asset.project.domain.TradeLine;
 import kr.co.unipoint.asset.project.domain.TradeLineFields;
+import kr.co.unipoint.asset.project.domain.TradeRoute;
 import kr.co.unipoint.asset.project.domain.TradeType;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -38,10 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 거래 문서 목록·상세·등록·수정·삭제·확정 (API 목록 "거래 문서 …"). 권한은 컨트롤러가 보고, 기준일 이전 처리 수량을 바꿀 권한({@code STOCK_ADJUST})은
- * 컨트롤러가 넘긴다. 재고는 바뀌지 않는다(PO-04).
- *
- * <p>상태별로 고칠 수 있는 것(재고 원장 처리 규칙 11절): 작성 중은 모두, 확정은 메모와 기준일 이전 처리 수량만(다른 항목은 3단계 B8에서 연다), 완료는 메모만,
- * 취소는 아무것도 못 고친다.
+ * 컨트롤러가 넘긴다. 확정 문서의 거래처·프로젝트를 바꿀 권한({@code RECORD_CORRECT})도 컨트롤러가 넘긴다. 재고는 바뀌지 않는다(PO-04).
  */
 @Service
 public class TradeDocumentService {
@@ -100,19 +98,25 @@ public class TradeDocumentService {
         }
         checkDocumentNo(header.partnerId(), header.documentNo(), null);
         TradeDocument document = TradeDocument.create(tradeType, header, actorId);
-        lines.forEach(line -> document.addLine(line, actorId));
+        for (int i = 0; i < lines.size(); i++) {
+            document.addLine(i + 1, lines.get(i), actorId);
+        }
         save(document);
         return read(document.id());
     }
 
     /**
-     * 보낸 것만 바꾼다. 검사 순서: 없음 404 → version → 상태 → 머리 항목(프로젝트·거래처·문서번호) → 품목(줄·제품·뺄 수 있는지) → 기준일 이전 처리 수량(권한
-     * 403 → 마감된 달 {@code PERIOD_CLOSED} INV-55 → 수량 한도). 확정 뒤 수정과 기준일 이전 처리 수량 변경은 변경 이력에 남긴다.
+     * 보낸 것만 바꾼다. 상태별로 고칠 수 있는 것은 재고 원장 처리 규칙 11절이다: 작성 중은 모두, 확정은 11.2 조건 안에서, 완료는 메모만, 취소는 아무것도 못
+     * 고친다. 검사 순서: 없음 404 → version → 상태 → 거래처·프로젝트 바꾸기(확정 문서는 {@code RECORD_CORRECT} 403, 처리가 있으면 {@code
+     * TRADE_DOCUMENT_HAS_PROCESSING}) → 머리 항목 → 품목 → 기준일 이전 처리 수량(권한 403 → 마감된 달 {@code PERIOD_CLOSED} INV-55 → 수량 한도).
+     * 작성 중이 아닌 문서의 수정과 기준일 이전 처리 수량 변경은 모두 변경 이력에 남긴다.
      */
     @Transactional
-    public TradeDocumentView update(UUID id, TradeDocumentUpdate update, boolean canAdjustStock, UUID actorId) {
+    public TradeDocumentView update(
+            UUID id, TradeDocumentUpdate update, boolean canAdjustStock, boolean canCorrectRecord, UUID actorId) {
         TradeDocument document = find(id);
         document.checkVersion(update.version());
+        TradeDocumentStatus status = document.status();
         TradeDocumentFields header = update.header();
 
         boolean projectChanged =
@@ -124,12 +128,20 @@ public class TradeDocumentService {
         boolean dateChanged =
                 header.documentDate() != null && !header.documentDate().equals(document.documentDate());
         boolean noteChanged = header.note() != null && !Objects.equals(blankToNull(header.note()), document.note());
+        boolean headerChanged = projectChanged || partnerChanged || documentNoChanged || dateChanged;
 
         LinePlan plan = planLines(document, update.lines());
-        boolean contentChanged =
-                projectChanged || partnerChanged || documentNoChanged || dateChanged || plan.contentChanged();
-        checkEditable(document.status(), contentChanged, !plan.openings().isEmpty());
-
+        checkEditable(
+                status, headerChanged || plan.contentChanged(), !plan.openings().isEmpty());
+        if (projectChanged || partnerChanged) {
+            if (status == TradeDocumentStatus.CONFIRMED && !canCorrectRecord) {
+                throw new BusinessException(
+                        ErrorCode.FORBIDDEN, "확정 문서의 거래처·프로젝트는 기록 정정 권한이 있어야 바꿀 수 있습니다", null, null);
+            }
+            if (document.hasProcessing()) {
+                throw new BusinessException(ErrorCode.TRADE_DOCUMENT_HAS_PROCESSING);
+            }
+        }
         if (projectChanged) {
             checkProject(header.projectId());
         }
@@ -146,8 +158,25 @@ public class TradeDocumentService {
             checkOpenings(plan, canAdjustStock);
         }
 
-        String oldNote = document.note();
-        if (contentChanged || noteChanged) {
+        // native 조회는 먼저 flush하므로 바꾸기 전에 읽어야 version이 한 번만 오른다.
+        int nextLineNo = plan.requests().stream().anyMatch(r -> r.id() == null) ? documents.maxLineNo(id) + 1 : 0;
+        ChangeLog log = new ChangeLog(id, actorId, status != TradeDocumentStatus.DRAFT);
+        if (headerChanged || noteChanged) {
+            if (projectChanged) {
+                log.add(null, "projectId", document.projectId(), header.projectId());
+            }
+            if (partnerChanged) {
+                log.add(null, "partnerId", document.partnerId(), header.partnerId());
+            }
+            if (documentNoChanged) {
+                log.add(null, "documentNo", document.documentNo(), blankToNull(header.documentNo()));
+            }
+            if (dateChanged) {
+                log.add(null, "documentDate", document.documentDate(), header.documentDate());
+            }
+            if (noteChanged) {
+                log.add(null, "note", document.note(), blankToNull(header.note()));
+            }
             document.change(
                     new TradeDocumentFields(
                             projectChanged ? header.projectId() : null,
@@ -161,28 +190,29 @@ public class TradeDocumentService {
         for (int i = 0; i < plan.requests().size(); i++) {
             LineUpdate request = plan.requests().get(i);
             if (request.id() == null) {
-                added.put(i, document.addLine(request.fields(), actorId));
+                added.put(i, document.addLine(nextLineNo++, request.fields(), actorId));
             } else {
                 TradeLine line = plan.existing().get(request.id());
                 if (!line.sameAs(request.fields())) {
+                    log.lineChanges(line, request.fields());
                     document.changeLine(line, request.fields(), actorId);
                 }
             }
         }
-        plan.removed().forEach(line -> document.removeLine(line, actorId));
+        for (TradeLine line : plan.removed()) {
+            log.add(line.id(), "lineRemoved", line.quantity(), null);
+            document.removeLine(line, actorId);
+        }
         List<OpeningChange> openings = plan.openings().stream()
                 .map(o -> o.line() != null ? o : o.withLine(added.get(o.index())))
                 .toList();
         openings.forEach(o -> document.changeOpeningFulfilled(o.line(), o.newValue(), actorId));
         save(document);
 
-        List<TradeDocumentChange> log = new ArrayList<>();
-        openings.forEach(o -> log.add(TradeDocumentChange.of(
-                id, o.line().id(), "openingFulfilledQuantity", o.oldValue(), o.newValue(), actorId)));
-        if (noteChanged && document.status() != TradeDocumentStatus.DRAFT) {
-            log.add(TradeDocumentChange.of(id, null, "note", oldNote, document.note(), actorId));
-        }
-        changes.saveAll(log);
+        // 새 줄의 id는 저장한 뒤에 생긴다.
+        added.values().forEach(line -> log.add(line.id(), "lineAdded", null, line.quantity()));
+        openings.forEach(o -> log.always(o.line().id(), "openingFulfilledQuantity", o.oldValue(), o.newValue()));
+        changes.saveAll(log.entries());
         return read(id);
     }
 
@@ -221,11 +251,10 @@ public class TradeDocumentService {
         return read(id);
     }
 
-    /** 확정은 메모·기준일 이전 처리 수량만, 완료는 메모만, 취소는 아무것도 못 고친다. */
+    /** 완료는 메모만, 취소는 아무것도 못 고친다. 작성 중·확정에서 무엇을 고칠 수 있는지는 각 검사가 본다(11.2). */
     private static void checkEditable(TradeDocumentStatus status, boolean contentChanged, boolean openingChanged) {
         String message = switch (status) {
-            case DRAFT -> null;
-            case CONFIRMED -> contentChanged ? "확정 문서는 메모와 기준일 이전 처리 수량만 고칠 수 있습니다" : null;
+            case DRAFT, CONFIRMED -> null;
             case COMPLETED -> contentChanged || openingChanged ? "완료된 문서는 메모만 고칠 수 있습니다" : null;
             case CANCELLED -> "취소된 문서는 고칠 수 없습니다";
         };
@@ -234,7 +263,7 @@ public class TradeDocumentService {
         }
     }
 
-    /** 보낸 품목을 지금 품목과 맞춰 본다. 다른 문서의 줄 id면 400. */
+    /** 보낸 품목을 지금 품목(뺀 줄 제외)과 맞춰 본다. 다른 문서의 줄이나 뺀 줄 id면 400. */
     private static LinePlan planLines(TradeDocument document, List<LineUpdate> requests) {
         Map<UUID, TradeLine> existing =
                 document.lines().stream().collect(Collectors.toMap(TradeLine::id, Function.identity()));
@@ -273,8 +302,8 @@ public class TradeDocumentService {
     }
 
     /**
-     * 새로 고른 제품은 있고 사용 중이어야 한다(INV-70). 처리된 수량이 있는 줄은 제품을 바꿀 수 없고 수량을 처리 수량보다 줄일 수 없다. 기준일 이전 처리 수량이나
-     * 변경 이력이 있는 줄은 뺄 수 없다.
+     * 재고 원장 처리 규칙 11.2. 새로 고른 제품은 있고 사용 중이어야 한다(INV-70). 처리된 수량(기준일 이전 처리 포함)이 있는 줄은 제품을 바꾸거나 뺄 수 없고,
+     * 수량은 처리된 수량보다 줄일 수 없다({@code TRADE_LINE_REDUCE_BLOCKED}). 배정 수량 검사는 배정 모듈(3단계)에서 더한다.
      */
     private void checkLines(LinePlan plan) {
         Set<UUID> newProducts = new LinkedHashSet<>();
@@ -288,31 +317,32 @@ public class TradeDocumentService {
         for (int i = 0; i < plan.requests().size(); i++) {
             LineUpdate request = plan.requests().get(i);
             TradeLine line = request.id() == null ? null : plan.existing().get(request.id());
-            if (line == null || !line.productId().equals(request.fields().productId())) {
+            if (line == null) {
+                checkProduct(found, request.fields().productId(), i);
+                continue;
+            }
+            if (!line.productId().equals(request.fields().productId())) {
+                if (line.processedQuantity() > 0) {
+                    throw BusinessException.invalidField(
+                            "lines[" + i + "].productId",
+                            "HAS_PROCESSING",
+                            "처리된 수량이 있는 품목은 제품을 바꿀 수 없습니다. 새 품목을 더하고 이 품목의 수량을 줄여 주세요");
+                }
                 checkProduct(found, request.fields().productId(), i);
             }
-            if (line != null && line.processedQuantity() > 0) {
-                if (!line.productId().equals(request.fields().productId())) {
-                    throw BusinessException.invalidField(
-                            "lines[" + i + "].productId", "HAS_PROCESSING", "처리된 수량이 있는 품목은 제품을 바꿀 수 없습니다");
-                }
-                int opening = request.openingFulfilledQuantity() == null
-                        ? line.openingFulfilledQuantity()
-                        : request.openingFulfilledQuantity();
-                if (request.fields().quantity() < opening + line.fulfilledQuantity() + line.closedQuantity()) {
-                    throw BusinessException.invalidField(
-                            "lines[" + i + "].quantity", "BELOW_PROCESSED", "처리된 수량보다 적게 줄일 수 없습니다");
-                }
+            // 기준일 이전 처리 수량을 함께 바꾸면 그 한도는 checkOpenings가 본다.
+            int processed = line.processedQuantity();
+            if (request.fields().quantity() < processed) {
+                throw new BusinessException(
+                        ErrorCode.TRADE_LINE_REDUCE_BLOCKED,
+                        null,
+                        null,
+                        Map.of("lineNo", line.lineNo(), "processedQuantity", processed));
             }
         }
-        if (!plan.removed().isEmpty()) {
-            Set<UUID> withHistory = changes.linesWithHistory(
-                    plan.removed().stream().map(TradeLine::id).toList());
-            boolean blocked = plan.removed().stream()
-                    .anyMatch(line -> line.processedQuantity() > 0 || withHistory.contains(line.id()));
-            if (blocked) {
-                throw BusinessException.invalidField("lines", "LINE_HAS_HISTORY", "처리나 변경 이력이 있는 품목은 뺄 수 없습니다");
-            }
+        if (plan.removed().stream().anyMatch(line -> line.processedQuantity() > 0)) {
+            throw BusinessException.invalidField(
+                    "lines", "HAS_PROCESSING", "처리된 수량이 있는 품목은 뺄 수 없습니다. 수량을 줄이거나 잔량을 마감해 주세요");
         }
     }
 
@@ -396,6 +426,52 @@ public class TradeDocumentService {
 
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value;
+    }
+
+    /** 작성 중이 아닌 문서의 변경을 모은다(테이블 정의서 5.6). 기준일 이전 처리 수량은 상태와 관계없이 남긴다. */
+    private static final class ChangeLog {
+
+        private final UUID documentId;
+        private final UUID actorId;
+        private final boolean enabled;
+        private final List<TradeDocumentChange> entries = new ArrayList<>();
+
+        ChangeLog(UUID documentId, UUID actorId, boolean enabled) {
+            this.documentId = documentId;
+            this.actorId = actorId;
+            this.enabled = enabled;
+        }
+
+        void add(UUID lineId, String field, Object oldValue, Object newValue) {
+            if (enabled) {
+                always(lineId, field, oldValue, newValue);
+            }
+        }
+
+        void always(UUID lineId, String field, Object oldValue, Object newValue) {
+            entries.add(TradeDocumentChange.of(documentId, lineId, field, oldValue, newValue, actorId));
+        }
+
+        /** 바뀌는 항목만. 경로를 보내지 않으면 창고 경유, 메모는 빈 문자열이면 비운다. */
+        void lineChanges(TradeLine line, TradeLineFields fields) {
+            if (!line.productId().equals(fields.productId())) {
+                add(line.id(), "productId", line.productId(), fields.productId());
+            }
+            if (line.quantity() != fields.quantity()) {
+                add(line.id(), "quantity", line.quantity(), fields.quantity());
+            }
+            TradeRoute route = fields.route() == null ? TradeRoute.WAREHOUSE : fields.route();
+            if (line.route() != route) {
+                add(line.id(), "route", line.route(), route);
+            }
+            if (!Objects.equals(line.note(), blankToNull(fields.note()))) {
+                add(line.id(), "note", line.note(), blankToNull(fields.note()));
+            }
+        }
+
+        List<TradeDocumentChange> entries() {
+            return entries;
+        }
     }
 
     private record LinePlan(

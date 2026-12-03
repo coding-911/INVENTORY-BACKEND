@@ -105,12 +105,13 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
         }
         if (filter.productId() != null) {
             conditions.add(
-                    "EXISTS (SELECT 1 FROM project.trade_lines l WHERE l.document_id = d.id AND l.product_id = :productId)");
+                    "EXISTS (SELECT 1 FROM project.trade_lines l WHERE l.document_id = d.id AND l.deleted_at IS NULL AND l.product_id = :productId)");
             params.put("productId", filter.productId());
         }
         if (filter.hasRemaining() != null) {
             conditions.add((filter.hasRemaining() ? "" : "NOT ")
-                    + "EXISTS (SELECT 1 FROM project.trade_lines l WHERE l.document_id = d.id AND " + REMAINING
+                    + "EXISTS (SELECT 1 FROM project.trade_lines l WHERE l.document_id = d.id AND l.deleted_at IS NULL AND "
+                    + REMAINING
                     + " > 0)");
         }
         String where = conditions.stream().map(c -> "AND " + c + "\n").reduce("", String::concat);
@@ -148,7 +149,7 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
                                %s AS remaining_quantity, l.route, l.note, l.version
                         FROM project.trade_lines l
                         JOIN product.products pr ON pr.id = l.product_id
-                        WHERE l.document_id = :documentId
+                        WHERE l.document_id = :documentId AND l.deleted_at IS NULL
                         ORDER BY l.line_no
                         """.formatted(REMAINING))
                 .param("documentId", documentId)

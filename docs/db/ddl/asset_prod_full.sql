@@ -573,6 +573,8 @@ CREATE TABLE project.trade_lines (
     updated_at timestamptz,
     updated_by uuid,
     version integer NOT NULL DEFAULT 0,
+    deleted_at timestamptz,
+    deleted_by uuid,
     CONSTRAINT pk_trade_lines PRIMARY KEY (id),
     CONSTRAINT uq_trade_lines_document_id_line_no UNIQUE (document_id, line_no),
     CONSTRAINT ck_trade_lines_1 CHECK (quantity > 0),
@@ -1703,6 +1705,8 @@ COMMENT ON COLUMN project.trade_lines.created_by IS '생성자';
 COMMENT ON COLUMN project.trade_lines.updated_at IS '수정 시각';
 COMMENT ON COLUMN project.trade_lines.updated_by IS '수정자';
 COMMENT ON COLUMN project.trade_lines.version IS '버전(낙관적 잠금)';
+COMMENT ON COLUMN project.trade_lines.deleted_at IS '삭제 시각';
+COMMENT ON COLUMN project.trade_lines.deleted_by IS '삭제자';
 COMMENT ON TABLE project.trade_document_changes IS '거래 문서 변경 이력';
 COMMENT ON COLUMN project.trade_document_changes.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN project.trade_document_changes.document_id IS '거래 문서';

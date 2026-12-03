@@ -10,7 +10,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * 삭제되지 않은 거래 문서의 품목이 가리키는 제품은 이력이 있다(INV-79). 사용 중지를 막는 남은 양 중 작성 중·확정 문서의 품목 수를 맡는다(INV-71).
+ * 삭제되지 않은 거래 문서의 빼지 않은 품목이 가리키는 제품은 이력이 있다(INV-79). 사용 중지를 막는 남은 양 중 작성 중·확정 문서의 품목 수를 맡는다(INV-71).
  * {@code ix_trade_lines_product_id}로 찾는다.
  */
 @Component
@@ -32,7 +32,7 @@ class JdbcProjectProductUsage implements ProductUsage {
                         SELECT DISTINCT l.product_id
                         FROM project.trade_lines l
                         JOIN project.trade_documents d ON d.id = l.document_id
-                        WHERE l.product_id IN (:ids) AND d.deleted_at IS NULL
+                        WHERE l.product_id IN (:ids) AND l.deleted_at IS NULL AND d.deleted_at IS NULL
                         """).param("ids", productIds).query(UUID.class).list());
     }
 
@@ -42,7 +42,8 @@ class JdbcProjectProductUsage implements ProductUsage {
                         SELECT count(*)
                         FROM project.trade_lines l
                         JOIN project.trade_documents d ON d.id = l.document_id
-                        WHERE l.product_id = :id AND d.deleted_at IS NULL AND d.status IN ('DRAFT', 'CONFIRMED')
+                        WHERE l.product_id = :id AND l.deleted_at IS NULL AND d.deleted_at IS NULL
+                          AND d.status IN ('DRAFT', 'CONFIRMED')
                         """).param("id", productId).query(Long.class).single();
         return new ProductOpenUsage(0, lines, 0, 0);
     }

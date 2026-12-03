@@ -197,25 +197,87 @@ class TradeDocumentApiTest {
     }
 
     @Test
-    void 확정_문서는_메모만_고치고_이력에_남는다_다른_항목은_400() {
+    void 확정_문서는_수량_늘리기_품목_추가_날짜를_고치고_모두_이력에_남는다() {
         UUID id = fixtures.document(project, partner, "CONFIRMED", null);
-        UUID line = fixtures.line(id, 1, product, 3);
+        UUID line = fixtures.line(id, 1, product, 10);
+        UUID battery = fixtures.product(true);
 
-        MvcTestResult note = fixtures.patch(manager, BASE + "/{id}", "{\"version\":0,\"note\":\"확정 뒤 메모\"}", id);
-        MvcTestResult quantity = fixtures.patch(manager, BASE + "/{id}", """
-                {"version":1,"lines":[{"id":"%s","productId":"%s","quantity":9}]}
-                """.formatted(line, product), id);
-        MvcTestResult date =
-                fixtures.patch(manager, BASE + "/{id}", "{\"version\":1,\"documentDate\":\"2026-01-01\"}", id);
-        MvcTestResult same = fixtures.patch(manager, BASE + "/{id}", """
-                {"version":1,"documentDate":"2026-11-01","lines":[{"id":"%s","productId":"%s","quantity":3}]}
-                """.formatted(line, product), id);
+        MvcTestResult result = fixtures.patch(manager, BASE + "/{id}", """
+                {"version":0,"documentDate":"2026-11-05","note":"고객 추가 요청",
+                 "lines":[{"id":"%s","productId":"%s","quantity":12},{"productId":"%s","quantity":5}]}
+                """.formatted(line, product, battery), id);
 
-        assertThat(note).hasStatus(HttpStatus.OK);
-        assertThat(changeCount(id)).isEqualTo(1);
-        assertThat(quantity).bodyJson().extractingPath("$.code").isEqualTo("TRADE_DOCUMENT_STATE_INVALID");
-        assertThat(date).bodyJson().extractingPath("$.code").isEqualTo("TRADE_DOCUMENT_STATE_INVALID");
-        assertThat(same).hasStatus(HttpStatus.OK);
+        assertThat(result).hasStatus(HttpStatus.OK);
+        assertThat(result).bodyJson().extractingPath("$.data.status").isEqualTo("CONFIRMED");
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.data.lines[*].quantity")
+                .asArray()
+                .containsExactly(12, 5);
+        assertThat(changeFields(id)).containsExactlyInAnyOrder("documentDate", "note", "quantity", "lineAdded");
+        assertThat(jdbc.sql("""
+                        SELECT old_value || '>' || new_value FROM project.trade_document_changes
+                        WHERE document_id = :id AND field_name = 'quantity'
+                        """).param("id", id).query(String.class).single()).isEqualTo("10>12");
+    }
+
+    @Test
+    void 처리된_수량보다_적게_줄이거나_처리된_품목의_제품을_바꾸면_400() {
+        UUID id = fixtures.document(project, partner, "CONFIRMED", null);
+        UUID line = fixtures.line(id, 1, product, 10);
+        fixtures.set("trade_lines", line, "fulfilled_quantity = 4");
+        String body = """
+                {"version":0,"lines":[{"id":"%s","productId":"%s","quantity":%d}]}
+                """;
+
+        MvcTestResult reduce = fixtures.patch(manager, BASE + "/{id}", body.formatted(line, product, 3), id);
+        MvcTestResult product20 =
+                fixtures.patch(manager, BASE + "/{id}", body.formatted(line, fixtures.product(true), 10), id);
+        MvcTestResult ok = fixtures.patch(manager, BASE + "/{id}", body.formatted(line, product, 4), id);
+
+        assertThat(reduce).bodyJson().extractingPath("$.code").isEqualTo("TRADE_LINE_REDUCE_BLOCKED");
+        assertThat(reduce)
+                .bodyJson()
+                .extractingPath("$.data.details.processedQuantity")
+                .isEqualTo(4);
+        assertThat(product20).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("HAS_PROCESSING");
+        assertThat(ok).hasStatus(HttpStatus.OK);
+        assertThat(ok)
+                .bodyJson()
+                .extractingPath("$.data.lines[0].remainingQuantity")
+                .isEqualTo(0);
+    }
+
+    @Test
+    void 확정_문서의_거래처_프로젝트는_RECORD_CORRECT가_있고_처리가_없을_때만_바꾼다() {
+        Cookie corrector = logins.loginWithPermissions("DOCUMENT_MANAGE", "RECORD_CORRECT");
+        UUID id = fixtures.document(project, partner, "CONFIRMED", null);
+        fixtures.line(id, 1, product, 3);
+        UUID processed = fixtures.document(project, partner, "CONFIRMED", null);
+        fixtures.set("trade_lines", fixtures.line(processed, 1, product, 3), "fulfilled_quantity = 1");
+        UUID other = fixtures.partner(true);
+        String body = "{\"version\":0,\"partnerId\":\"" + other + "\"}";
+
+        MvcTestResult forbidden = fixtures.patch(manager, BASE + "/{id}", body, id);
+        MvcTestResult blocked = fixtures.patch(corrector, BASE + "/{id}", body, processed);
+        MvcTestResult changed = fixtures.patch(corrector, BASE + "/{id}", body, id);
+
+        assertThat(forbidden).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(blocked).bodyJson().extractingPath("$.code").isEqualTo("TRADE_DOCUMENT_HAS_PROCESSING");
+        assertThat(changed).bodyJson().extractingPath("$.data.partner.id").isEqualTo(other.toString());
+        assertThat(changeFields(id)).containsExactly("partnerId");
+    }
+
+    @Test
+    void 작성_중_문서의_거래처는_RECORD_CORRECT_없이_바꾼다() {
+        UUID id = fixtures.document(project, partner, "DRAFT", null);
+        UUID other = fixtures.partner(true);
+
+        MvcTestResult result =
+                fixtures.patch(manager, BASE + "/{id}", "{\"version\":0,\"partnerId\":\"" + other + "\"}", id);
+
+        assertThat(result).bodyJson().extractingPath("$.data.partner.id").isEqualTo(other.toString());
+        assertThat(changeCount(id)).isZero();
     }
 
     @Test
@@ -294,7 +356,41 @@ class TradeDocumentApiTest {
     }
 
     @Test
-    void 기준일_이전_처리나_변경_이력이_있는_줄은_뺄_수_없다() {
+    void 확정_뒤_고친_줄도_처리가_없으면_뺀다_뺀_줄은_표시만_하고_번호는_다시_쓰지_않는다() {
+        UUID id = fixtures.document(project, partner, "CONFIRMED", null);
+        UUID ups = fixtures.line(id, 1, product, 10);
+        UUID battery = fixtures.line(id, 2, fixtures.product(true), 5);
+        String keepBoth = """
+                {"version":0,"lines":[{"id":"%s","productId":"%s","quantity":10},{"id":"%s","productId":"%s","quantity":3}]}
+                """;
+        UUID batteryProduct = jdbc.sql("SELECT product_id FROM project.trade_lines WHERE id = :id")
+                .param("id", battery)
+                .query(UUID.class)
+                .single();
+
+        assertThat(fixtures.patch(
+                        manager, BASE + "/{id}", keepBoth.formatted(ups, product, battery, batteryProduct), id))
+                .hasStatus(HttpStatus.OK);
+        MvcTestResult removed = fixtures.patch(manager, BASE + "/{id}", """
+                {"version":1,"lines":[{"id":"%s","productId":"%s","quantity":10},{"productId":"%s","quantity":1}]}
+                """.formatted(ups, product, product), id);
+
+        assertThat(removed).hasStatus(HttpStatus.OK);
+        assertThat(removed)
+                .bodyJson()
+                .extractingPath("$.data.lines[*].lineNo")
+                .asArray()
+                .containsExactly(1, 3);
+        assertThat(jdbc.sql("SELECT deleted_at IS NOT NULL FROM project.trade_lines WHERE id = :id")
+                        .param("id", battery)
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
+        assertThat(changeFields(id)).contains("quantity", "lineRemoved", "lineAdded");
+    }
+
+    @Test
+    void 처리된_수량이_있는_줄은_뺄_수_없다() {
         UUID id = fixtures.document(project, partner, "DRAFT", null);
         UUID processed = fixtures.line(id, 1, product, 5);
         UUID kept = fixtures.line(id, 2, product, 5);
@@ -304,7 +400,7 @@ class TradeDocumentApiTest {
                 {"version":0,"lines":[{"id":"%s","productId":"%s","quantity":5}]}
                 """.formatted(kept, product), id);
 
-        assertThat(result).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("LINE_HAS_HISTORY");
+        assertThat(result).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("HAS_PROCESSING");
     }
 
     @Test
@@ -413,6 +509,13 @@ class TradeDocumentApiTest {
 
     private MvcTestResult confirm(Cookie session, UUID id, int version, UUID key) {
         return fixtures.postWithKey(session, BASE + "/{id}/confirm", key, "{\"version\":" + version + "}", id);
+    }
+
+    private List<String> changeFields(UUID documentId) {
+        return jdbc.sql("SELECT field_name FROM project.trade_document_changes WHERE document_id = :id")
+                .param("id", documentId)
+                .query(String.class)
+                .list();
     }
 
     private long changeCount(UUID documentId) {
