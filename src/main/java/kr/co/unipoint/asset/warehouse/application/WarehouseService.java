@@ -64,7 +64,7 @@ public class WarehouseService {
     }
 
     /**
-     * 위치가 하나도 없는 창고만(삭제된 위치 포함) 소프트 삭제한다. 검사 순서: 없음 404 → version → 위치({@code WAREHOUSE_IN_USE}). 행을 잠가 위치
+     * 위치가 하나도 없는 창고만(삭제된 위치는 세지 않는다) 소프트 삭제한다. 검사 순서: 없음 404 → version → 위치({@code WAREHOUSE_IN_USE}). 행을 잠가 위치
      * 등록(창고 공유 잠금)과 겹치지 않게 한다. 창고 코드는 다시 쓸 수 없다.
      */
     @Transactional

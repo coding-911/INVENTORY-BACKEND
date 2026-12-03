@@ -30,6 +30,8 @@ interface JpaWarehouseRepository extends JpaRepository<Warehouse, UUID>, Warehou
     boolean existsByCode(String warehouseCode);
 
     @Override
-    @Query(value = "SELECT EXISTS (SELECT 1 FROM warehouse.locations WHERE warehouse_id = :id)", nativeQuery = true)
+    @Query(
+            value = "SELECT EXISTS (SELECT 1 FROM warehouse.locations WHERE warehouse_id = :id AND deleted_at IS NULL)",
+            nativeQuery = true)
     boolean hasLocation(UUID id);
 }

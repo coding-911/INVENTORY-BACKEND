@@ -92,7 +92,7 @@ class WarehouseController {
         return ApiResponse.ok(mapper.toResponse(warehouseService.update(id, request.version(), fields, user.id())));
     }
 
-    /** 위치가 하나라도 있으면(삭제된 위치 포함) 400 {@code WAREHOUSE_IN_USE}. */
+    /** 삭제되지 않은 위치가 하나라도 있으면 400 {@code WAREHOUSE_IN_USE}. */
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('MASTER_MANAGE')")
     ApiResponse<Void> delete(

@@ -21,7 +21,7 @@ public interface WarehouseRepository {
     /** 삭제된 창고까지 본다. */
     boolean existsByCode(String warehouseCode);
 
-    /** 이 창고에 위치가 있는지. 삭제된 위치도 센다(API 목록 "창고 삭제"). */
+    /** 이 창고에 위치가 있는지. 삭제된 위치는 세지 않는다. */
     boolean hasLocation(UUID id);
 
     Warehouse saveAndFlush(Warehouse warehouse);

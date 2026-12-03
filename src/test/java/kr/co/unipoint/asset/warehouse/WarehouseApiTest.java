@@ -166,19 +166,20 @@ class WarehouseApiTest {
     }
 
     @Test
-    void 위치가_있으면_삭제된_위치라도_400_WAREHOUSE_IN_USE_없으면_지운다() {
+    void 위치가_있으면_400_WAREHOUSE_IN_USE_삭제된_위치만_있으면_지운다() {
         UUID used = fixtures.warehouse(WarehouseFixtures.newCode("W"), "위치 있음");
-        UUID location = fixtures.internalLocation(used, WarehouseFixtures.newCode("L"), "지운 위치");
+        fixtures.internalLocation(used, WarehouseFixtures.newCode("L"), "있는 위치");
+        UUID emptied = fixtures.warehouse(WarehouseFixtures.newCode("W"), "위치를 지운 창고");
+        UUID location = fixtures.internalLocation(emptied, WarehouseFixtures.newCode("L"), "지운 위치");
         fixtures.set("warehouse.locations", location, "deleted_at = now()");
-        UUID empty = fixtures.warehouse(WarehouseFixtures.newCode("W"), "빈 창고");
 
         assertThat(fixtures.delete(manager, WAREHOUSE, used, 0))
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("WAREHOUSE_IN_USE");
-        assertThat(fixtures.delete(manager, WAREHOUSE, empty, 1)).hasStatus(HttpStatus.CONFLICT);
-        assertThat(fixtures.delete(manager, WAREHOUSE, empty, 0)).hasStatus(HttpStatus.OK);
-        assertThat(fixtures.get(viewer, WAREHOUSE, empty)).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(fixtures.delete(manager, WAREHOUSE, emptied, 1)).hasStatus(HttpStatus.CONFLICT);
+        assertThat(fixtures.delete(manager, WAREHOUSE, emptied, 0)).hasStatus(HttpStatus.OK);
+        assertThat(fixtures.get(viewer, WAREHOUSE, emptied)).hasStatus(HttpStatus.NOT_FOUND);
     }
 
     @Test
