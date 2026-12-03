@@ -2,7 +2,7 @@
 -- 재고관리 시스템 PostgreSQL DDL — ② 추후 수정용 (v2, 제약 추가)
 -- 생성: 2026-11-26 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
--- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V10가 적용된 DB)
+-- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V11이 적용된 DB)
 -- 내용: v1에서 뺀 CHECK·UNIQUE·부분 유니크 + 보강 제안 P1~P5
 -- 주의: ADD CONSTRAINT는 기존 데이터를 검사한다. 위반 데이터가 있으면 실패하고
 --       전체가 롤백되므로, 실패 메시지의 제약 이름으로 데이터를 정리한 뒤 다시 실행한다.
@@ -25,9 +25,6 @@ CREATE UNIQUE INDEX ux_warehouses_warehouse_code ON warehouse.warehouses (wareho
 ALTER TABLE warehouse.locations ADD CONSTRAINT ck_locations_1 CHECK (location_type IN ('INTERNAL', 'REPAIR', 'LOAN_OUT', 'CUSTOMER_SITE'));
 ALTER TABLE warehouse.locations ADD CONSTRAINT ck_locations_2 CHECK ((location_type = 'INTERNAL' AND warehouse_id IS NOT NULL AND partner_id IS NULL) OR (location_type <> 'INTERNAL' AND partner_id IS NOT NULL));
 CREATE UNIQUE INDEX ux_locations_location_code ON warehouse.locations (location_code);
-
--- partner.partners — 거래처
-CREATE UNIQUE INDEX ux_partners_business_reg_no ON partner.partners (business_reg_no) WHERE business_reg_no IS NOT NULL;
 
 -- partner.partner_roles — 거래처 역할
 ALTER TABLE partner.partner_roles ADD CONSTRAINT ck_partner_roles_1 CHECK (role IN ('CUSTOMER', 'SUPPLIER'));

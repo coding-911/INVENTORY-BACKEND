@@ -30,6 +30,8 @@ public enum ErrorCode {
     PRODUCT_HAS_HISTORY(HttpStatus.BAD_REQUEST, "이력이 있는 제품은 삭제할 수 없습니다. 사용 중지해 주세요"),
     PRODUCT_SERIAL_LOCKED(HttpStatus.BAD_REQUEST, "이력이 있는 제품은 시리얼 관리 여부를 바꿀 수 없습니다"),
     PRODUCT_CATEGORY_INACTIVE(HttpStatus.BAD_REQUEST, "사용 중지된 품목군입니다"),
+    PARTNER_BIZ_NO_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 등록된 사업자등록번호입니다"),
+    PARTNER_HAS_HISTORY(HttpStatus.BAD_REQUEST, "이력이 있는 거래처는 삭제할 수 없습니다. 사용 중지해 주세요"),
     CURRENCY_KRW_REQUIRED(HttpStatus.BAD_REQUEST, "원화는 끌 수 없습니다"),
     USER_LOGIN_ID_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 있는 로그인 ID입니다"),
     USER_LAST_ADMIN(HttpStatus.BAD_REQUEST, "사용 중인 관리자가 한 명은 있어야 합니다"),
