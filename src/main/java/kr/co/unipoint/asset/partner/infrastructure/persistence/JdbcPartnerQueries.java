@@ -76,9 +76,14 @@ class JdbcPartnerQueries implements PartnerQueries {
         List<String> conditions = new ArrayList<>();
         Map<String, Object> params = new HashMap<>();
         if (filter.keyword() != null) {
+            // 사업자등록번호는 숫자만 저장하므로 검색어의 하이픈을 빼고 맞춘다.
+            String digits = filter.keyword().replace("-", "");
             conditions.add(
-                    "(p.partner_name ILIKE :pattern ESCAPE '\\' OR p.business_reg_no ILIKE :pattern ESCAPE '\\')");
+                    digits.isEmpty()
+                            ? "p.partner_name ILIKE :pattern ESCAPE '\\'"
+                            : "(p.partner_name ILIKE :pattern ESCAPE '\\' OR p.business_reg_no LIKE :digits ESCAPE '\\')");
             params.put("pattern", "%" + escapeLike(filter.keyword()) + "%");
+            params.put("digits", "%" + escapeLike(digits) + "%");
         }
         if (!filter.roles().isEmpty()) {
             conditions.add(

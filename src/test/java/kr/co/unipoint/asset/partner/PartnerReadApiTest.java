@@ -89,11 +89,15 @@ class PartnerReadApiTest {
     }
 
     @Test
-    void 사업자등록번호로도_찾는다_정렬할_수_없는_항목이면_400() {
-        String no = PartnerFixtures.newTag("9");
+    void 사업자등록번호로도_찾는다_하이픈을_넣어_찾아도_된다_정렬할_수_없는_항목이면_400() {
+        String no = PartnerFixtures.newBizNo();
         fixtures.partner("번호 찾기", no);
 
         assertThat(list("keyword=" + no.substring(3)))
+                .bodyJson()
+                .extractingPath("$.data.totalCount")
+                .isEqualTo(1);
+        assertThat(list("keyword=" + PartnerFixtures.hyphenated(no)))
                 .bodyJson()
                 .extractingPath("$.data.totalCount")
                 .isEqualTo(1);

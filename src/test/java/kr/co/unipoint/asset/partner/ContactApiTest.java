@@ -111,6 +111,34 @@ class ContactApiTest {
     }
 
     @Test
+    void 이메일은_아이디_골뱅이_도메인_점_끝_형식만_받는다_비우는_것은_된다() {
+        for (String email : List.of("kim@vertiv.com", "kim.lee@vertiv.co.kr", "", " ")) {
+            assertThat(add(partner, "{\"name\":\"a\",\"email\":\"" + email + "\"}"))
+                    .as(email)
+                    .hasStatus(HttpStatus.CREATED);
+        }
+        for (String email : List.of(
+                "kim",
+                "kim@vertiv",
+                "@vertiv.com",
+                "kim@.com",
+                "kim@vertiv.",
+                "kim@@vertiv.com",
+                "kim@vertiv..com",
+                "kim lee@vertiv.com")) {
+            MvcTestResult result = add(partner, "{\"name\":\"a\",\"email\":\"" + email + "\"}");
+
+            assertThat(result).as(email).hasStatus(HttpStatus.BAD_REQUEST);
+            assertThat(result)
+                    .bodyJson()
+                    .extractingPath("$.data.errors[0].field")
+                    .isEqualTo("email");
+        }
+        UUID id = fixtures.contact(partner, "고침", false);
+        assertThat(patch(id, "{\"version\":0,\"email\":\"kim@vertiv\"}")).hasStatus(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
     void 주_담당자로_동시에_추가해도_주_담당자는_한_명() throws Exception {
         int threads = 4;
         CountDownLatch start = new CountDownLatch(1);

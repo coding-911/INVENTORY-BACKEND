@@ -208,9 +208,9 @@
 
 | 테이블 | 컬럼 | 설명 |
 |---|---|---|
-| partners | id, partner_name varchar(200) N, business_reg_no varchar(20) Y (값이 있으면 UNIQUE, 삭제된 것 포함), address, phone, is_active, note, [AUD], [DEL](2026-11-23) | 고객사·공급사·차입처·대여처 공통 (PARTY-01~02) |
+| partners | id, partner_name varchar(200) N, business_reg_no varchar(20) Y (숫자 10자리, 하이픈 없이 저장. 값이 있으면 UNIQUE, 삭제된 것 포함), address, phone, is_active, note, [AUD], [DEL](2026-11-23) | 고객사·공급사·차입처·대여처 공통 (PARTY-01~02) |
 | partner_roles | partner_id, role CHECK IN ('CUSTOMER','SUPPLIER') (PK 복합) | 한 거래처가 여러 역할 가능. 매입·매출·선발주 구분은 거래 문서에 둔다 |
-| contacts | id, partner_id FK, name, department, position, phone, email, is_primary(주 담당자는 거래처당 한 명, 트랜잭션 검증), [AUD], [DEL](2026-11-23) | 담당자 (소속·직위·번호·이메일) |
+| contacts | id, partner_id FK, name, department, position, phone, email(아이디@도메인.끝 형식), is_primary(주 담당자는 거래처당 한 명, 트랜잭션 검증), [AUD], [DEL](2026-11-23) | 담당자 (소속·직위·번호·이메일) |
 
 ## 4. 재고 원장 (inventory)
 

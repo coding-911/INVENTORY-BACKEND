@@ -1908,7 +1908,8 @@
           "email" : {
             "type" : "string",
             "maxLength" : 200,
-            "minLength" : 0
+            "minLength" : 0,
+            "pattern" : "\\s*|[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+"
           },
           "isPrimary" : {
             "type" : "boolean"
@@ -1973,7 +1974,8 @@
           "email" : {
             "type" : "string",
             "maxLength" : 200,
-            "minLength" : 0
+            "minLength" : 0,
+            "pattern" : "\\s*|[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+"
           },
           "isPrimary" : {
             "type" : "boolean"
@@ -2200,8 +2202,7 @@
           },
           "businessRegNo" : {
             "type" : "string",
-            "maxLength" : 20,
-            "minLength" : 0
+            "pattern" : "\\s*|\\s*\\d{3}-?\\d{2}-?\\d{5}\\s*"
           },
           "contacts" : {
             "type" : "array",
@@ -2298,8 +2299,7 @@
           },
           "businessRegNo" : {
             "type" : "string",
-            "maxLength" : 20,
-            "minLength" : 0
+            "pattern" : "\\s*|\\s*\\d{3}-?\\d{2}-?\\d{5}\\s*"
           },
           "isActive" : {
             "type" : "boolean"

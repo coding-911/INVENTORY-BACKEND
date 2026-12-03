@@ -59,7 +59,7 @@ class PartnerWriteApiTest {
 
     @Test
     void 구분과_담당자를_함께_등록한다_빈_선택_항목은_값_없음() {
-        String no = PartnerFixtures.newTag("1");
+        String no = PartnerFixtures.newBizNo();
 
         MvcTestResult result = post(manager, "/api/v1/partner", """
                 {"partnerName":"버티브코리아","businessRegNo":"%s","address":" ","roles":["SUPPLIER","CUSTOMER"],
@@ -84,6 +84,18 @@ class PartnerWriteApiTest {
     }
 
     @Test
+    void 하이픈을_넣어_보내도_숫자만_저장하고_다른_형식의_같은_번호도_겹침이다() {
+        String no = PartnerFixtures.newBizNo();
+
+        MvcTestResult created = post(manager, "/api/v1/partner", body("하이픈", PartnerFixtures.hyphenated(no)));
+        MvcTestResult again = post(manager, "/api/v1/partner", body("숫자만", no));
+
+        assertThat(created).hasStatus(HttpStatus.CREATED);
+        assertThat(created).bodyJson().extractingPath("$.data.businessRegNo").isEqualTo(no);
+        assertThat(again).bodyJson().extractingPath("$.code").isEqualTo("PARTNER_BIZ_NO_DUPLICATE");
+    }
+
+    @Test
     void 구분_담당자_없이도_등록한다() {
         MvcTestResult result = post(manager, "/api/v1/partner", "{\"partnerName\":\"수리처\"}");
 
@@ -99,8 +111,8 @@ class PartnerWriteApiTest {
 
     @Test
     void 삭제된_거래처의_사업자등록번호와도_겹치면_400_PARTNER_BIZ_NO_DUPLICATE_details에_기존_거래처() {
-        String live = PartnerFixtures.newTag("L");
-        String deleted = PartnerFixtures.newTag("D");
+        String live = PartnerFixtures.newBizNo();
+        String deleted = PartnerFixtures.newBizNo();
         UUID liveId = fixtures.partner("있는 곳", live);
         fixtures.set("partners", fixtures.partner("지운 곳", deleted), "deleted_at = now(), deleted_by = uuidv7()");
 
@@ -119,7 +131,7 @@ class PartnerWriteApiTest {
 
     @Test
     void 같은_번호로_동시에_등록하면_하나만_201() throws Exception {
-        String no = PartnerFixtures.newTag("C");
+        String no = PartnerFixtures.newBizNo();
         int threads = 4;
         CountDownLatch start = new CountDownLatch(1);
         Callable<Integer> task = () -> {
@@ -145,11 +157,14 @@ class PartnerWriteApiTest {
     }
 
     @Test
-    void 필수_항목이_비었거나_길거나_주_담당자가_둘이거나_없는_구분이면_400_VALIDATION_FAILED() {
+    void 필수_항목이_비었거나_길거나_번호가_10자리가_아니거나_주_담당자가_둘이거나_없는_구분이면_400_VALIDATION_FAILED() {
         List<String> bodies = List.of(
                 "{\"partnerName\":\" \"}",
                 "{\"partnerName\":\"" + "가".repeat(201) + "\"}",
-                "{\"partnerName\":\"p\",\"businessRegNo\":\"" + "1".repeat(21) + "\"}",
+                "{\"partnerName\":\"p\",\"businessRegNo\":\"123456789\"}",
+                "{\"partnerName\":\"p\",\"businessRegNo\":\"12345678901\"}",
+                "{\"partnerName\":\"p\",\"businessRegNo\":\"123-456-7890\"}",
+                "{\"partnerName\":\"p\",\"businessRegNo\":\"12A-45-67890\"}",
                 "{\"partnerName\":\"p\",\"contacts\":[{\"name\":\"\"}]}",
                 "{\"partnerName\":\"p\",\"contacts\":[{\"name\":\"a\",\"isPrimary\":true},{\"name\":\"b\",\"isPrimary\":true}]}",
                 "{\"partnerName\":\"p\",\"roles\":[\"REPAIR\"]}");
@@ -164,7 +179,7 @@ class PartnerWriteApiTest {
 
     @Test
     void 보낸_항목만_바꾸고_구분은_통째로_바꾸며_사용_중지할_수_있다() {
-        String no = PartnerFixtures.newTag("U");
+        String no = PartnerFixtures.newBizNo();
         UUID id = fixtures.partner("원래 이름", no, "CUSTOMER", "SUPPLIER");
         fixtures.set("partners", id, "phone = '02-000'");
 
@@ -187,8 +202,8 @@ class PartnerWriteApiTest {
 
     @Test
     void 수정에서_다른_거래처의_번호면_PARTNER_BIZ_NO_DUPLICATE_자기_번호는_그대로_통과_version이_다르면_409() {
-        String mine = PartnerFixtures.newTag("M");
-        String other = PartnerFixtures.newTag("O");
+        String mine = PartnerFixtures.newBizNo();
+        String other = PartnerFixtures.newBizNo();
         UUID id = fixtures.partner("내 곳", mine);
         fixtures.partner("남의 곳", other);
 
@@ -204,7 +219,7 @@ class PartnerWriteApiTest {
 
     @Test
     void 이력이_없으면_담당자와_함께_소프트_삭제하고_번호는_다시_쓰지_못한다() {
-        String no = PartnerFixtures.newTag("R");
+        String no = PartnerFixtures.newBizNo();
         UUID id = fixtures.partner("지울 곳", no);
         UUID contact = fixtures.contact(id, "담당", true);
 
