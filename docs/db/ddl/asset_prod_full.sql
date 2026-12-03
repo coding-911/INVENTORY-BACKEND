@@ -1207,7 +1207,7 @@ CREATE UNIQUE INDEX ux_roles_name ON auth.roles (name);
 CREATE UNIQUE INDEX ux_spring_session_session_id ON auth.spring_session (session_id);
 -- 품목군 코드는 삭제된 것까지 하나(V9, ADR-13)
 CREATE UNIQUE INDEX ux_product_categories_code ON product.product_categories (code);
--- ux_products_item_code
+-- Item Code는 삭제된 것까지 하나(V10, INV-79)
 CREATE UNIQUE INDEX ux_products_item_code ON product.products (item_code);
 -- ux_bundles_bundle_code
 CREATE UNIQUE INDEX ux_bundles_bundle_code ON product.bundles (bundle_code);
