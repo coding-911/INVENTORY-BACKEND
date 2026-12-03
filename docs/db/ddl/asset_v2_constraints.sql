@@ -2,7 +2,7 @@
 -- 재고관리 시스템 PostgreSQL DDL — ② 추후 수정용 (v2, 제약 추가)
 -- 생성: 2026-11-26 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
--- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V16이 적용된 DB)
+-- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V17이 적용된 DB)
 -- 내용: v1에서 뺀 CHECK·UNIQUE·부분 유니크 + 보강 제안 P1~P5
 -- 주의: ADD CONSTRAINT는 기존 데이터를 검사한다. 위반 데이터가 있으면 실패하고
 --       전체가 롤백되므로, 실패 메시지의 제약 이름으로 데이터를 정리한 뒤 다시 실행한다.
@@ -76,16 +76,13 @@ ALTER TABLE equipment.warranties ADD CONSTRAINT ck_warranties_2 CHECK (end_date 
 ALTER TABLE equipment.warranties ADD CONSTRAINT ck_warranties_3 CHECK (basis IS NULL OR basis IN ('DELIVERY', 'MANUFACTURER', 'PURCHASE', 'MANUAL'));
 
 -- project.projects — 프로젝트
-ALTER TABLE project.projects ADD CONSTRAINT uq_projects_project_code UNIQUE (project_code);
 ALTER TABLE project.projects ADD CONSTRAINT ck_projects_1 CHECK (status IN ('ACTIVE', 'COMPLETED', 'CANCELLED'));
 
 -- project.trade_documents — 거래 문서(발주서·매출·선발주)
 ALTER TABLE project.trade_documents ADD CONSTRAINT ck_trade_documents_1 CHECK (trade_type IN ('PURCHASE', 'SALES', 'PRE_ORDER'));
 ALTER TABLE project.trade_documents ADD CONSTRAINT ck_trade_documents_2 CHECK (status IN ('DRAFT', 'CONFIRMED', 'COMPLETED', 'CANCELLED'));
-CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents (partner_id, document_no) WHERE document_no IS NOT NULL;
 
 -- project.trade_lines — 거래 품목
-ALTER TABLE project.trade_lines ADD CONSTRAINT uq_trade_lines_document_id_line_no UNIQUE (document_id, line_no);
 ALTER TABLE project.trade_lines ADD CONSTRAINT ck_trade_lines_5 CHECK (route IN ('WAREHOUSE', 'DIRECT'));
 
 -- allocation.allocations — 배정

@@ -1,0 +1,194 @@
+package kr.co.unipoint.asset.project.domain;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+import kr.co.unipoint.asset.common.api.BusinessException;
+import kr.co.unipoint.asset.common.api.ErrorCode;
+import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.annotations.UuidGenerator;
+
+/**
+ * 거래 문서(발주서·매출·선발주) 쓰기용 ({@code project.trade_documents}, 테이블 정의서 5.4). 품목({@link TradeLine})을 함께 저장한다. 화면 조회는
+ * application의 {@code TradeDocumentQueries}. 상태별로 무엇을 고칠 수 있는지는 서비스가 본다(재고 원장 처리 규칙 11절).
+ */
+@Entity
+@Table(schema = "project", name = "trade_documents")
+@SQLRestriction("deleted_at IS NULL")
+public class TradeDocument {
+
+    @Id
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
+    private UUID id;
+
+    private UUID projectId;
+
+    @Enumerated(EnumType.STRING)
+    private TradeType tradeType;
+
+    private UUID partnerId;
+
+    private String documentNo;
+
+    private LocalDate documentDate;
+
+    @Enumerated(EnumType.STRING)
+    private TradeDocumentStatus status;
+
+    private String note;
+
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
+    @JoinColumn(name = "document_id", nullable = false, updatable = false)
+    @OrderBy("lineNo")
+    private List<TradeLine> lines = new ArrayList<>();
+
+    private Instant createdAt;
+
+    private UUID createdBy;
+
+    private Instant updatedAt;
+
+    private UUID updatedBy;
+
+    @Version
+    private int version;
+
+    private Instant deletedAt;
+
+    private UUID deletedBy;
+
+    protected TradeDocument() {}
+
+    /** 작성 중으로 만든다. 재고는 바뀌지 않는다(PO-04). */
+    public static TradeDocument create(TradeType tradeType, TradeDocumentFields fields, UUID actorId) {
+        TradeDocument document = new TradeDocument();
+        document.projectId = fields.projectId();
+        document.tradeType = tradeType;
+        document.partnerId = fields.partnerId();
+        document.documentNo = Project.blankToNull(fields.documentNo());
+        document.documentDate = fields.documentDate();
+        document.note = Project.blankToNull(fields.note());
+        document.status = TradeDocumentStatus.DRAFT;
+        document.createdAt = Instant.now();
+        document.createdBy = actorId;
+        return document;
+    }
+
+    /** 받은 version이 지금과 다르면 409 {@code VERSION_CONFLICT}(API 명세서 1.6). 서비스는 다른 검사보다 먼저 부른다. */
+    public void checkVersion(int expectedVersion) {
+        if (version != expectedVersion) {
+            throw new BusinessException(ErrorCode.VERSION_CONFLICT);
+        }
+    }
+
+    /** 보낸 머리 항목(null 아님)만 바꾼다. 상태별로 바꿀 수 있는지는 서비스가 본다. */
+    public void change(TradeDocumentFields fields, UUID actorId) {
+        if (fields.projectId() != null) {
+            this.projectId = fields.projectId();
+        }
+        if (fields.partnerId() != null) {
+            this.partnerId = fields.partnerId();
+        }
+        if (fields.documentNo() != null) {
+            this.documentNo = Project.blankToNull(fields.documentNo());
+        }
+        if (fields.documentDate() != null) {
+            this.documentDate = fields.documentDate();
+        }
+        if (fields.note() != null) {
+            this.note = Project.blankToNull(fields.note());
+        }
+        touch(actorId);
+    }
+
+    /** 다음 줄 번호(지금 줄의 최대 + 1)로 품목을 더한다. 뺀 줄의 번호는 다시 쓰지 않는다. */
+    public TradeLine addLine(TradeLineFields fields, UUID actorId) {
+        int next = lines.stream().mapToInt(TradeLine::lineNo).max().orElse(0) + 1;
+        TradeLine line = TradeLine.create(next, fields, actorId);
+        lines.add(line);
+        touch(actorId);
+        return line;
+    }
+
+    public void changeLine(TradeLine line, TradeLineFields fields, UUID actorId) {
+        line.change(fields, actorId);
+        touch(actorId);
+    }
+
+    public void changeOpeningFulfilled(TradeLine line, int value, UUID actorId) {
+        line.changeOpeningFulfilled(value, actorId);
+        touch(actorId);
+    }
+
+    public void removeLine(TradeLine line, UUID actorId) {
+        lines.remove(line);
+        touch(actorId);
+    }
+
+    /** 작성 중 → 확정. 상태·품목 검사는 서비스가 한다. */
+    public void confirm(UUID actorId) {
+        this.status = TradeDocumentStatus.CONFIRMED;
+        touch(actorId);
+    }
+
+    /** 소프트 삭제. 복구할 수 있다(PRJ-05, 3단계). 지울 수 있는지는 서비스가 본다. */
+    public void delete(UUID actorId) {
+        this.deletedAt = Instant.now();
+        this.deletedBy = actorId;
+    }
+
+    /** 처리된 수량(기준일 이전 처리 포함)이 있는 품목이 있는지. */
+    public boolean hasProcessing() {
+        return lines.stream().anyMatch(line -> line.processedQuantity() > 0);
+    }
+
+    public UUID id() {
+        return id;
+    }
+
+    public UUID projectId() {
+        return projectId;
+    }
+
+    public UUID partnerId() {
+        return partnerId;
+    }
+
+    public String documentNo() {
+        return documentNo;
+    }
+
+    public LocalDate documentDate() {
+        return documentDate;
+    }
+
+    public String note() {
+        return note;
+    }
+
+    public TradeDocumentStatus status() {
+        return status;
+    }
+
+    public List<TradeLine> lines() {
+        return Collections.unmodifiableList(lines);
+    }
+
+    private void touch(UUID actorId) {
+        this.updatedAt = Instant.now();
+        this.updatedBy = actorId;
+    }
+}

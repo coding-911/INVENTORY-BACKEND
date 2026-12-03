@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V16을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V17을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -491,13 +491,14 @@ CREATE TABLE project.projects (
     status varchar(20) NOT NULL DEFAULT 'ACTIVE',
     note text,
     created_at timestamptz NOT NULL DEFAULT now(),
-    created_by uuid NOT NULL,
+    created_by uuid,
     updated_at timestamptz,
     updated_by uuid,
     version integer NOT NULL DEFAULT 0,
     deleted_at timestamptz,
     deleted_by uuid,
-    CONSTRAINT pk_projects PRIMARY KEY (id)
+    CONSTRAINT pk_projects PRIMARY KEY (id),
+    CONSTRAINT uq_projects_project_code UNIQUE (project_code)
 );
 
 CREATE TABLE project.trade_documents (
@@ -540,6 +541,7 @@ CREATE TABLE project.trade_lines (
     updated_by uuid,
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT pk_trade_lines PRIMARY KEY (id),
+    CONSTRAINT uq_trade_lines_document_id_line_no UNIQUE (document_id, line_no),
     CONSTRAINT ck_trade_lines_1 CHECK (quantity > 0),
     CONSTRAINT ck_trade_lines_2 CHECK (fulfilled_quantity >= 0),
     CONSTRAINT ck_trade_lines_3 CHECK (closed_quantity >= 0),
@@ -1155,6 +1157,8 @@ ALTER TABLE inventory.monthly_stock_snapshots ADD CONSTRAINT ux_monthly_stock_sn
 CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment (product_id, serial_no) WHERE serial_no IS NOT NULL;
 -- 시리얼 부분 검색 인덱스(V16, pg_trgm)
 CREATE INDEX ix_equipment_serial_no_trgm ON equipment.equipment USING gin (serial_no public.gin_trgm_ops);
+-- 거래처별 문서번호는 취소·삭제된 것까지 하나(V17, INV-31)
+CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents (partner_id, document_no) WHERE document_no IS NOT NULL;
 
 -- ---------------------------------------------------------------- 주석
 COMMENT ON TABLE auth.users IS '사용자';
@@ -1519,7 +1523,7 @@ COMMENT ON COLUMN project.projects.customer_partner_id IS '주 고객사';
 COMMENT ON COLUMN project.projects.status IS '상태';
 COMMENT ON COLUMN project.projects.note IS '비고';
 COMMENT ON COLUMN project.projects.created_at IS '생성 시각';
-COMMENT ON COLUMN project.projects.created_by IS '생성자';
+COMMENT ON COLUMN project.projects.created_by IS '생성자 (스탁 프로젝트는 NULL)';
 COMMENT ON COLUMN project.projects.updated_at IS '수정 시각';
 COMMENT ON COLUMN project.projects.updated_by IS '수정자';
 COMMENT ON COLUMN project.projects.version IS '버전(낙관적 잠금)';
@@ -1869,6 +1873,8 @@ INSERT INTO auth.permissions (code, name, description, sort_order) VALUES
 
 INSERT INTO inventory.cutover (id) VALUES (1);
 
+INSERT INTO project.projects (project_code, project_name) VALUES ('STOCK', '스탁');
+
 INSERT INTO auth.roles (code, name, description) VALUES
     ('ADMIN', '관리자', '모든 권한. 고치거나 지울 수 없다'),
     ('OPERATOR_BASIC', '일반 운영자', '거래처·제품·거래 문서 관리와 재고 처리'),
@@ -1929,6 +1935,9 @@ COMMIT;
 --   ck_cutover_1                               기준일은 한 행(V14, INV-58)
 --   sq_stock_transactions_no                   처리 번호 시퀀스(V15, 테이블 정의서 4.1)
 --   ix_equipment_serial_no_trgm                시리얼 부분 검색 인덱스(V16, pg_trgm)
+--   uq_projects_project_code                   프로젝트 코드는 삭제된 것까지 하나(V17, INV-65)
+--   ux_trade_documents_partner_docno           거래처별 문서번호는 취소·삭제된 것까지 하나(V17, INV-31)
+--   uq_trade_lines_document_id_line_no         문서 안 줄 번호는 하나(V17, 테이블 정의서 5.5)
 
 -- 운영 계정 권한 (원장 보호, INV-01):
 -- REVOKE UPDATE, DELETE ON inventory.ledger_entries FROM app_user;

@@ -1,0 +1,20 @@
+package kr.co.unipoint.asset.project.application;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+/** 프로젝트 화면 조회. 삭제된 프로젝트는 없는 것으로 본다. 구현은 {@code infrastructure/persistence}. */
+public interface ProjectQueries {
+
+    /** {@code documents}는 null로 채운다. 정렬할 수 없는 항목이면 400 {@code VALIDATION_FAILED}. */
+    Page<ProjectView> findPage(ProjectFilter filter, Pageable pageable);
+
+    /** {@code documents}는 null로 채운다. */
+    Optional<ProjectView> findById(UUID id);
+
+    /** 삭제되지 않은 문서. 문서일 최신 순. */
+    List<ProjectView.DocumentSummary> findDocuments(UUID projectId);
+}

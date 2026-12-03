@@ -1,0 +1,23 @@
+package kr.co.unipoint.asset.project.domain;
+
+import java.util.Collection;
+import java.util.Optional;
+import java.util.UUID;
+
+/** 거래 문서 저장소. 구현은 {@code infrastructure/persistence}. */
+public interface TradeDocumentRepository {
+
+    /** 삭제된 것은 없다고 본다. 행을 잠근다(PESSIMISTIC_WRITE). */
+    Optional<TradeDocument> findForUpdate(UUID id);
+
+    TradeDocument saveAndFlush(TradeDocument document);
+
+    /** 같은 거래처의 같은 문서번호를 가진 문서(삭제된 것 포함, INV-31). 자기 자신은 {@code exceptId}로 뺀다. */
+    Optional<DuplicateDocument> findDuplicate(UUID partnerId, String documentNo, UUID exceptId);
+
+    /** 프로젝트의 삭제되지 않은 문서 중 이 상태들인 것이 있는지. 프로젝트 완료·취소 검사에 쓴다(INV-66). */
+    boolean existsInProject(UUID projectId, Collection<String> statuses);
+
+    /** 프로젝트에 문서가 있는지(삭제된 것 포함). 프로젝트 삭제 검사에 쓴다. */
+    boolean existsAnyInProject(UUID projectId);
+}

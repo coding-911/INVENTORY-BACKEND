@@ -62,6 +62,11 @@ public enum ErrorCode {
     LOCATION_INACTIVE(HttpStatus.BAD_REQUEST, "사용 중지된 위치입니다"),
     OPENING_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "초기 재고를 넣을 수 없습니다"),
     CUTOVER_LOCKED(HttpStatus.BAD_REQUEST, "초기 재고·기준일 이전 납품 장비가 있거나 마감된 달이 있어 기준일을 바꿀 수 없습니다"),
+    DOCUMENT_NO_DUPLICATE(HttpStatus.BAD_REQUEST, "같은 문서번호가 이미 있습니다"),
+    PROJECT_STOCK_PROTECTED(HttpStatus.BAD_REQUEST, "스탁 프로젝트는 상태를 바꾸거나 지울 수 없습니다"),
+    PROJECT_STATUS_BLOCKED(HttpStatus.BAD_REQUEST, "문서 상태 때문에 프로젝트 상태를 바꿀 수 없습니다"),
+    PROJECT_HAS_DOCUMENTS(HttpStatus.BAD_REQUEST, "거래 문서가 있는 프로젝트는 삭제할 수 없습니다"),
+    TRADE_DOCUMENT_STATE_INVALID(HttpStatus.BAD_REQUEST, "문서 상태에 맞지 않아 처리할 수 없습니다"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다");
 
     private final HttpStatus status;

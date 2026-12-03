@@ -1,0 +1,34 @@
+package kr.co.unipoint.asset.project.application;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import kr.co.unipoint.asset.project.domain.TradeDocumentStatus;
+import kr.co.unipoint.asset.project.domain.TradeType;
+
+/**
+ * 거래 문서 목록 검색 조건 (API 목록 "거래 문서 목록"). 삭제된 문서는 넣지 않는다. 모두 주지 않으면 조건 없음.
+ *
+ * @param statuses 상태 중 하나. 비었으면 보지 않는다
+ * @param documentNo 문서번호에 들어 있는 글자(대소문자 무시). 비었으면 null
+ * @param documentDateFrom 문서일 시작(포함)
+ * @param documentDateTo 문서일 끝(포함)
+ * @param productId 이 제품의 품목이 있는 문서
+ * @param hasRemaining true면 잔량이 남은 품목이 있는 문서, false면 없는 문서
+ */
+public record TradeDocumentFilter(
+        UUID projectId,
+        TradeType tradeType,
+        UUID partnerId,
+        List<TradeDocumentStatus> statuses,
+        String documentNo,
+        LocalDate documentDateFrom,
+        LocalDate documentDateTo,
+        UUID productId,
+        Boolean hasRemaining) {
+
+    public TradeDocumentFilter {
+        statuses = statuses == null ? List.of() : List.copyOf(statuses);
+        documentNo = documentNo == null || documentNo.isBlank() ? null : documentNo.strip();
+    }
+}
