@@ -3609,48 +3609,6 @@
           }
         }
       },
-      "Line" : {
-        "type" : "object",
-        "properties" : {
-          "equipmentIds" : {
-            "type" : "array",
-            "items" : {
-              "type" : "string",
-              "format" : "uuid"
-            }
-          },
-          "fromLocationId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "ownerPartnerId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "ownerType" : {
-            "type" : "string",
-            "enum" : [ "OWN", "THIRD_PARTY" ]
-          },
-          "productId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "quantity" : {
-            "type" : "integer",
-            "format" : "int32",
-            "exclusiveMinimum" : 0
-          },
-          "stockCondition" : {
-            "type" : "string",
-            "enum" : [ "AVAILABLE", "INSPECTION", "DEFECTIVE", "IN_REPAIR" ]
-          },
-          "toLocationId" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        },
-        "required" : [ "fromLocationId", "productId", "quantity", "stockCondition", "toLocationId" ]
-      },
       "LocationCreateRequest" : {
         "type" : "object",
         "properties" : {
@@ -3866,6 +3824,47 @@
           }
         }
       },
+      "OpeningLine" : {
+        "type" : "object",
+        "properties" : {
+          "loanDocumentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "ownerPartnerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "ownerType" : {
+            "type" : "string",
+            "enum" : [ "OWN", "THIRD_PARTY" ]
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          },
+          "serials" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OpeningSerial"
+            }
+          },
+          "stockCondition" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "INSPECTION", "DEFECTIVE", "IN_REPAIR" ]
+          }
+        },
+        "required" : [ "locationId", "productId", "quantity", "stockCondition" ]
+      },
       "OpeningRequest" : {
         "type" : "object",
         "properties" : {
@@ -3876,7 +3875,7 @@
           "lines" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/Line"
+              "$ref" : "#/components/schemas/OpeningLine"
             },
             "minItems" : 1
           },
@@ -3885,6 +3884,19 @@
           }
         },
         "required" : [ "businessDate", "lines" ]
+      },
+      "OpeningSerial" : {
+        "type" : "object",
+        "properties" : {
+          "note" : {
+            "type" : "string"
+          },
+          "serialNo" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          }
+        }
       },
       "PageResponseEquipmentResponse" : {
         "type" : "object",
@@ -4832,6 +4844,48 @@
           }
         }
       },
+      "TransferLine" : {
+        "type" : "object",
+        "properties" : {
+          "equipmentIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "fromLocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "ownerPartnerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "ownerType" : {
+            "type" : "string",
+            "enum" : [ "OWN", "THIRD_PARTY" ]
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          },
+          "stockCondition" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "INSPECTION", "DEFECTIVE", "IN_REPAIR" ]
+          },
+          "toLocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "fromLocationId", "productId", "quantity", "stockCondition", "toLocationId" ]
+      },
       "TransferRequest" : {
         "type" : "object",
         "properties" : {
@@ -4842,7 +4896,7 @@
           "lines" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/Line"
+              "$ref" : "#/components/schemas/TransferLine"
             },
             "minItems" : 1
           },
