@@ -1,0 +1,42 @@
+package kr.co.unipoint.asset.inventory.web.request;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import kr.co.unipoint.asset.inventory.api.OwnerType;
+import kr.co.unipoint.asset.inventory.api.StockCondition;
+
+/**
+ * 초기 재고 넣기 요청 (API 목록 "초기 재고 넣기").
+ *
+ * @param businessDate 기준일과 같아야 한다
+ */
+public record OpeningRequest(
+        @NotNull LocalDate businessDate,
+        String note,
+        @NotEmpty List<@NotNull @Valid Line> lines) {
+
+    /**
+     * @param ownerType 없으면 OWN
+     * @param ownerPartnerId 타사 소유(THIRD_PARTY)면 소유 업체
+     * @param loanDocumentId 타사·대여처 재고의 대차 문서
+     * @param serials 시리얼 제품이면 수량만큼(시리얼을 모르면 serialNo를 비운다). 아니면 비운다
+     */
+    public record Line(
+            @NotNull UUID productId,
+            @NotNull UUID locationId,
+            @NotNull StockCondition stockCondition,
+            OwnerType ownerType,
+            UUID ownerPartnerId,
+            @NotNull @Positive Integer quantity,
+            UUID loanDocumentId,
+            List<@NotNull @Valid Serial> serials) {}
+
+    /** @param serialNo 비우면 미확인 장비 */
+    public record Serial(@Size(max = 100) String serialNo, String note) {}
+}

@@ -282,6 +282,9 @@ T("inventory", "stock_transactions", "처리 묶음(원장 헤더)", [
     C("posted_by", "uuid", comment="확정자")],
   uniques=[["transaction_no"], ["request_id"]],
   checks=[inlist("transaction_type", TX_TYPES), inlist("status", ["DRAFT", "POSTED"])],
+  # 처리 이력 목록의 기본 정렬(업무 날짜)과 처리 번호 ST-날짜-번호의 번호 (Flyway V15)
+  indexes=[["business_date"]],
+  pg_extra=["CREATE SEQUENCE inventory.sq_stock_transactions_no;"],
   fks=[("related_transaction_id", "stock_transactions"),
        ("counterparty_partner_id", "partners")])
 
@@ -312,7 +315,7 @@ T("inventory", "ledger_entries", "재고 원장(INSERT 전용)", [
        ("location_id", "locations"), ("owner_partner_id", "partners"),
        ("equipment_id", "equipment"), ("reversal_of_entry_id", "ledger_entries")],
   indexes=[["product_id", "location_id", "stock_condition", "owner_type", "owner_partner_id",
-            "business_date"]],
+            "business_date"], ["business_date"]],
   pg_extra=["""CREATE OR REPLACE FUNCTION inventory.fn_ledger_entries_append_only()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -338,6 +341,15 @@ T("inventory", "stock_balances", "현재 재고(잠금 대상)", [
   pg_extra=["ALTER TABLE inventory.stock_balances ADD CONSTRAINT ux_stock_balances_key "
             "UNIQUE NULLS NOT DISTINCT (product_id, location_id, stock_condition, owner_type, "
             "owner_partner_id);"])
+
+# 기준일 (확정 사항 #53, INV-58, Flyway V14). 한 행만 둔다
+T("inventory", "cutover", "기준일 (한 행)", [
+    C("id", "smallint", True, comment="항상 1"),
+    C("cutover_date", "date", comment="기준일 (아직 안 정했으면 NULL)"),
+    C("set_by", "uuid", comment="정한 사람"),
+    C("set_at", "timestamptz", comment="정한 시각"),
+    C("version", "integer", True, "0", "버전(낙관적 잠금)")],
+  checks=["id = 1"])
 
 T("inventory", "period_closings", "월 마감", [
     ID(),
@@ -448,7 +460,9 @@ T("equipment", "equipment", "개별 장비(시리얼)", [
        ("owner_partner_id", "partners"), ("project_id", "projects"),
        ("delivered_partner_id", "partners"), ("replaced_by_equipment_id", "equipment")],
   pg_extra=["CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment "
-            "(product_id, serial_no) WHERE serial_no IS NOT NULL;"])
+            "(product_id, serial_no) WHERE serial_no IS NOT NULL;",
+            "CREATE INDEX ix_equipment_serial_no_trgm ON equipment.equipment "
+            "USING gin (serial_no public.gin_trgm_ops);"])
 
 T("equipment", "equipment_events", "장비 이력", [
     ID(),
@@ -932,6 +946,8 @@ INSERT INTO auth.permissions (code, name, description, sort_order) VALUES
     ('COST_VIEW', '금액 보기', '응답의 금액 필드, 금액 이력·부대비용·마진·평가액 조회, 첨부 열기·내려받기', 12),
     ('COST_EDIT', '금액 수정', '단가·부대비용·대여료·초기 재고 단가 넣기·고치기·비우기', 13);
 
+INSERT INTO inventory.cutover (id) VALUES (1);
+
 INSERT INTO auth.roles (code, name, description) VALUES
     ('ADMIN', '관리자', '모든 권한. 고치거나 지울 수 없다'),
     ('OPERATOR_BASIC', '일반 운영자', '거래처·제품·거래 문서 관리와 재고 처리'),
@@ -981,6 +997,7 @@ def gen_pg():
             schemas.append(t["schema"])
     for s in schemas:
         out.append(f"CREATE SCHEMA IF NOT EXISTS {s};")
+    out.append("CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;")
     out.append("")
     for t in TABLES:
         lines = []

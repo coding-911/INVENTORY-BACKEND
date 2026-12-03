@@ -52,8 +52,8 @@ CORE = {
 }
 
 # ---------------------------------------------------------------- 나중 Flyway 마이그레이션이 처음부터 건 제약 (v1에 포함)
-# 개발을 시작한 뒤 DB 구조의 원본은 Flyway다. 아래는 V3·V5·V9–V12가 이미 걸었으므로 v2로 미루지 않는다.
-# 그래서 v1 파일 = Flyway V1~V12을 적용한 DB와 같은 구조다 (verify.sh가 비교).
+# 개발을 시작한 뒤 DB 구조의 원본은 Flyway다. 아래는 V3·V5·V9–V16이 이미 걸었으므로 v2로 미루지 않는다.
+# 그래서 v1 파일 = Flyway V1~V16을 적용한 DB와 같은 구조다 (verify.sh가 비교).
 APPLIED = {
     "ux_spring_session_session_id": "세션 ID로 세션 1개를 찾는다(V3, Spring Session JDBC)",
     "ck_roles_code": "역할 코드는 대문자·숫자·밑줄(V5, #106)",
@@ -64,6 +64,10 @@ APPLIED = {
     "ux_partners_business_reg_no": "사업자등록번호는 값이 있으면 삭제된 것까지 하나(V11, API 명세서 1.9)",
     "ux_warehouses_warehouse_code": "창고 코드는 삭제된 것까지 하나(V12, 테이블 정의서 3.6)",
     "ux_locations_location_code": "위치 코드는 삭제된 것까지 하나(V12, 테이블 정의서 3.7)",
+    "ux_equipment_product_serial": "같은 제품 안에서 시리얼은 하나(V13, INV-17)",
+    "ck_cutover_1": "기준일은 한 행(V14, INV-58)",
+    "sq_stock_transactions_no": "처리 번호 시퀀스(V15, 테이블 정의서 4.1)",
+    "ix_equipment_serial_no_trgm": "시리얼 부분 검색 인덱스(V16, pg_trgm)",
 }
 
 # ---------------------------------------------------------------- 보강 제안 P1~P5 (v2·운영본에만)
@@ -113,7 +117,7 @@ $$;"""),
      "CHECK (reversal_of_entry_id IS NULL OR reversal_of_entry_id <> id);"),
 ]
 
-EXTRA_NAME = re.compile(r"\b((?:ux|trg|fn|ck)_\w+)")
+EXTRA_NAME = re.compile(r"\b((?:ux|ix|trg|fn|ck|sq)_\w+)")
 
 
 def extra_name(stmt):
@@ -160,6 +164,7 @@ def create_tables(include):
             schemas.append(t["schema"])
     for s in schemas:
         out.append(f"CREATE SCHEMA IF NOT EXISTS {s};")
+    out.append("CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;")
     out.append("")
     for t in TABLES:
         lines = []
@@ -265,7 +270,7 @@ def gen_v1():
     out = header("① 처음 생성용 (v1)", [
         "포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터",
         "      + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고",
-        "구조: Flyway V1~V12을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다",
+        "구조: Flyway V1~V16을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다",
         "제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5",
         "      → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다"])
     out += ["BEGIN;", ""]
@@ -289,7 +294,7 @@ def gen_v1():
 
 def gen_v2():
     out = header("② 추후 수정용 (v2, 제약 추가)", [
-        "전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V12이 적용된 DB)",
+        "전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V16이 적용된 DB)",
         "내용: v1에서 뺀 CHECK·UNIQUE·부분 유니크 + 보강 제안 P1~P5",
         "주의: ADD CONSTRAINT는 기존 데이터를 검사한다. 위반 데이터가 있으면 실패하고",
         "      전체가 롤백되므로, 실패 메시지의 제약 이름으로 데이터를 정리한 뒤 다시 실행한다.",

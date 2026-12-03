@@ -76,7 +76,7 @@
 | INV-34 | 직납은 창고 재고를 바꾸지 않는다 | TX + 테스트 | WH-08. 직납 전후로 현재 재고가 그대로인지 확인 |
 | INV-55 | 기준일 이전 처리 수량은 0 이상이고, `STOCK_ADJUST` 권한자만 첫 월 마감 전까지 입력·변경한다 | DB + TX | `ck_trade_lines_6`, 확정 사항 #48·#49 |
 | INV-57 | 고객 반품은 납품 품목 또는 기준일 이전 납품 장비 중 하나에 연결된다. 장비로 연결하면 수량은 1이다 | DB | `ck_delivery_returns_2`, 확정 사항 #52 |
-| INV-58 | 기준일은 하나다. 초기 재고 처리는 모두 같은 업무 날짜다 | TX + 점검 | 확정 사항 #53, 점검 C6 |
+| INV-58 | 기준일은 하나이고 먼저 정해 둔다. 초기 재고 처리는 모두 기준일 날짜다. 초기 재고·기준일 이전 납품 장비가 있거나 마감된 달이 있으면 기준일을 바꿀 수 없다 | TX + 점검 | 확정 사항 #53, `inventory.cutover`, 점검 C6 |
 | INV-59 | 수리 입고는 수리 출고 건에 연결한다. 초기 재고 기록에 연결할 수 있는 것은 그 장비(또는 수량)가 기준일에 바로 그 수리처에 초기 재고로 들어간 경우뿐이다. 수량 품목은 그 초기 재고 수량을 넘어 돌아올 수 없다 | TX | 확정 사항 #55, 재고 원장 처리 규칙 9.4 |
 | INV-60 | 대여처 위치에 자사 재고가 생기는 것은 승인된 대여 출고이거나, `STOCK_ADJUST` 권한자가 대차 문서에 연결해 넣은 초기 재고뿐이다. 타사 소유 초기 재고도 그 업체의 대차 문서(차입)에 연결돼야 한다 | TX | 확정 사항 #44·#54·#56, INV-41·42 |
 | INV-65 | 스탁 상시 프로젝트는 하나만 있고(예약 코드 STOCK) 완료·취소·삭제되지 않는다 | DB (코드) + TX | `uq_projects_project_code`, 확정 사항 #65 |
@@ -254,11 +254,12 @@ WHERE a.status = 'ACTIVE' AND a.source_type = 'STOCK'
 GROUP BY a.product_id, s.qty
 HAVING SUM(a.quantity - a.consumed_quantity) > COALESCE(s.qty, 0);
 
--- C6 기준일은 하나 (INV-58)
-SELECT COUNT(DISTINCT business_date) AS opening_dates
-FROM inventory.stock_transactions
-WHERE transaction_type = 'OPENING' AND status = 'POSTED'
-HAVING COUNT(DISTINCT business_date) > 1;
+-- C6 초기 재고는 모두 기준일 날짜 (INV-58)
+SELECT t.id, t.business_date, c.cutover_date
+FROM inventory.stock_transactions t
+CROSS JOIN inventory.cutover c
+WHERE t.transaction_type = 'OPENING' AND t.status = 'POSTED'
+  AND t.business_date IS DISTINCT FROM c.cutover_date;
 
 -- C7 기준일 이전 납품 장비의 납품일은 기준일 이전 (INV-56)
 SELECT e.id, ev.business_date AS delivered_on

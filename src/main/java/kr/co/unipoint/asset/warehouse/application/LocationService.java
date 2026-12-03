@@ -117,8 +117,9 @@ public class LocationService {
         locations.saveAndFlush(location);
     }
 
+    /** 고치기 전에 부른다. 행을 잠가 재고 처리(위치 공유 잠금)와 겹치지 않게 한다. */
     private Location find(UUID id) {
-        return locations.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        return locations.findForUpdate(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 
     private LocationView read(UUID id) {

@@ -1,0 +1,25 @@
+package kr.co.unipoint.asset.equipment.application;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+/** 장비 화면 조회. 구현은 {@code infrastructure/persistence}. */
+public interface EquipmentQueries {
+
+    /** 이력({@code events})은 null. 정렬할 수 없는 항목이면 400 {@code VALIDATION_FAILED}. */
+    Page<EquipmentView> findPage(EquipmentFilter filter, Pageable pageable);
+
+    /** 이력은 null로 채운다({@link #findEvents}로 따로 읽는다). */
+    Optional<EquipmentView> find(UUID id);
+
+    /** 날짜순, 같은 날은 기록 순서. */
+    List<EquipmentEventView> findEvents(UUID equipmentId);
+
+    /** 장비 id → 시리얼(미확인이면 null). 없는 id는 결과에 없다. */
+    Map<UUID, String> findSerials(Collection<UUID> ids);
+}

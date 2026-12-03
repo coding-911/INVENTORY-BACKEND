@@ -1,0 +1,105 @@
+package kr.co.unipoint.asset.inventory.infrastructure.persistence;
+
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import kr.co.unipoint.asset.inventory.domain.InventoryRecords;
+import kr.co.unipoint.asset.inventory.domain.StockKey;
+import kr.co.unipoint.asset.inventory.domain.StockPosting.DailyDelta;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+/**
+ * {@link InventoryRecords} 구현. 지난 날짜 검사는 {@code ix_ledger_entries_product_id_location_id_stock_condition_o}(재고 키 + 업무 날짜)를
+ * 쓴다.
+ */
+@Component
+class JdbcInventoryRecords implements InventoryRecords {
+
+    private final JdbcClient jdbc;
+
+    JdbcInventoryRecords(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public boolean isClosed(YearMonth period) {
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM inventory.period_closings WHERE period = :period AND status = 'CLOSED')
+                        """)
+                .param("period", period.toString())
+                .query(Boolean.class)
+                .single();
+    }
+
+    @Override
+    public boolean anyClosed() {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM inventory.period_closings WHERE status = 'CLOSED')")
+                .query(Boolean.class)
+                .single();
+    }
+
+    @Override
+    public boolean anyOpening() {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM inventory.stock_transactions WHERE transaction_type = 'OPENING')")
+                .query(Boolean.class)
+                .single();
+    }
+
+    @Override
+    public Optional<LocalDate> lockCutoverDate() {
+        return jdbc.sql("SELECT cutover_date FROM inventory.cutover WHERE id = 1 FOR SHARE")
+                .query((rs, n) -> rs.getObject("cutover_date", LocalDate.class))
+                .optional();
+    }
+
+    @Override
+    public List<String> countingNumbers(Collection<StockKey> keys) {
+        if (keys.isEmpty()) {
+            return List.of();
+        }
+        return StockKeyParams.bind(jdbc.sql("""
+                                SELECT DISTINCT sc.count_no
+                                FROM inventory.stock_counts sc
+                                JOIN inventory.stock_count_scopes s ON s.count_id = sc.id
+                                JOIN %s AS k(p, l, c, o, op)
+                                  ON (s.location_id IS NULL OR s.location_id = k.l)
+                                 AND (s.product_id IS NULL OR s.product_id = k.p)
+                                WHERE sc.status IN ('IN_PROGRESS', 'REVIEW')
+                                ORDER BY sc.count_no
+                                """.formatted(StockKeyParams.UNNEST)), keys)
+                .query(String.class)
+                .list();
+    }
+
+    @Override
+    public Map<StockKey, List<DailyDelta>> laterDeltas(Collection<StockKey> keys, LocalDate after) {
+        Map<StockKey, List<DailyDelta>> result = new LinkedHashMap<>();
+        if (keys.isEmpty()) {
+            return result;
+        }
+        StockKeyParams.bind(jdbc.sql("""
+                                SELECT e.product_id, e.location_id, e.stock_condition, e.owner_type, e.owner_partner_id,
+                                       e.business_date, sum(e.quantity_delta) AS quantity
+                                FROM inventory.ledger_entries e
+                                JOIN %s AS k(p, l, c, o, op) ON %s
+                                WHERE e.business_date > :after
+                                GROUP BY e.product_id, e.location_id, e.stock_condition, e.owner_type, e.owner_partner_id,
+                                         e.business_date
+                                ORDER BY e.business_date
+                                """.formatted(StockKeyParams.UNNEST, StockKeyParams.matches("e"))), keys)
+                .param("after", after)
+                .query((rs, n) -> {
+                    result.computeIfAbsent(StockKeyParams.read(rs), k -> new ArrayList<>())
+                            .add(new DailyDelta(rs.getObject("business_date", LocalDate.class), rs.getInt("quantity")));
+                    return null;
+                })
+                .list();
+        return result;
+    }
+}

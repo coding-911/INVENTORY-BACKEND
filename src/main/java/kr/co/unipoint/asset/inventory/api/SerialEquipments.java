@@ -1,0 +1,80 @@
+package kr.co.unipoint.asset.inventory.api;
+
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * 시리얼 제품의 장비 쪽 일 (docs/dev/directory-structure.md 5절 규칙 7). 원장은 inventory가 쓰고 장비는 equipment가 가지므로, inventory가 이
+ * 인터페이스를 부르고 equipment가 구현한다. 한 처리 안에서 장비 → 원장 줄 → 장비 이력 순서로 저장한다(원장 줄이 장비를, 이력이 원장 줄을 가리킨다).
+ *
+ * <p>모두 호출하는 쪽 트랜잭션 안에서 부른다. 막히면 예외를 던지고 처리 전체가 저장되지 않는다(INV-07).
+ */
+public interface SerialEquipments {
+
+    /**
+     * 장비를 새로 만든다(이력은 {@link #recordLedger}에서). 시리얼이 없으면 미확인(UNKNOWN)으로 만든다. 같은 제품에 이미 있거나 요청 안에서 겹치는 시리얼이면
+     * 400 {@code SERIAL_DUPLICATE}({@code details.serialNos}).
+     *
+     * @return 만든 장비 id. 요청 순서와 같다
+     */
+    List<UUID> create(List<NewEquipment> equipment, UUID actorId);
+
+    /**
+     * 옮기거나 내보낼 장비를 잠그고 지금 그 재고 자리에 있는지 본다. 없거나 다른 제품·위치·상태·소유면 400 {@code EQUIPMENT_STATE_INVALID}({@code
+     * details.equipmentIds}, INV-21), 마지막 처리일이 처리 날짜보다 뒤면 400 {@code EQUIPMENT_DATE_ORDER}(INV-22).
+     *
+     * @return 장비 id → 시리얼(미확인이면 null)
+     */
+    Map<UUID, String> lockAt(Collection<EquipmentAt> expected, LocalDate businessDate);
+
+    /** 원장 줄을 저장한 뒤 부른다. 장비를 줄의 위치·상태로 옮기고 마지막 처리일을 바꾸고 이력을 남긴다. */
+    void recordLedger(List<LedgerEvent> events, UUID actorId);
+
+    /** 기준일 이전 납품 장비가 하나라도 있는지. 있으면 기준일을 바꿀 수 없다(INV-58). */
+    boolean hasPreCutoverDelivery();
+
+    /** 장비 id → 시리얼(미확인이면 null). 처리 상세의 줄에 보인다. 없는 id는 결과에 없다. */
+    Map<UUID, String> serialsOf(Collection<UUID> equipmentIds);
+
+    /**
+     * 새 장비.
+     *
+     * @param serialNo 시리얼. null이면 미확인
+     * @param businessDate 처리 날짜. 장비의 마지막 처리일이 된다
+     */
+    record NewEquipment(
+            UUID productId,
+            String serialNo,
+            UUID locationId,
+            StockCondition stockCondition,
+            OwnerType ownerType,
+            UUID ownerPartnerId,
+            LocalDate businessDate) {}
+
+    /** 장비가 있어야 할 재고 자리. */
+    record EquipmentAt(
+            UUID equipmentId,
+            UUID productId,
+            UUID locationId,
+            StockCondition stockCondition,
+            OwnerType ownerType,
+            UUID ownerPartnerId) {}
+
+    /**
+     * 원장 줄 하나에 따른 장비 이력.
+     *
+     * @param eventType 처리 유형(예: {@code OPENING}, {@code TRANSFER})
+     * @param ledgerEntryId 장비가 도착한 쪽 원장 줄
+     */
+    record LedgerEvent(
+            UUID equipmentId,
+            String eventType,
+            LocalDate businessDate,
+            UUID toLocationId,
+            StockCondition toCondition,
+            UUID ledgerEntryId,
+            String note) {}
+}

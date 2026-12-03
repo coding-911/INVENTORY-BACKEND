@@ -23,6 +23,7 @@ CREATE SCHEMA IF NOT EXISTS cost;
 CREATE SCHEMA IF NOT EXISTS importing;
 CREATE SCHEMA IF NOT EXISTS common;
 CREATE SCHEMA IF NOT EXISTS admin;
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
 
 CREATE TABLE auth.users (
     id uuid NOT NULL DEFAULT uuidv7(),
@@ -321,6 +322,16 @@ CREATE TABLE inventory.stock_balances (
     CONSTRAINT ck_stock_balances_2 CHECK (owner_type IN ('OWN', 'THIRD_PARTY')),
     CONSTRAINT ck_stock_balances_3 CHECK ((owner_type = 'OWN' AND owner_partner_id IS NULL) OR (owner_type = 'THIRD_PARTY' AND owner_partner_id IS NOT NULL)),
     CONSTRAINT ck_stock_balances_4 CHECK (quantity >= 0)
+);
+
+CREATE TABLE inventory.cutover (
+    id smallint NOT NULL,
+    cutover_date date,
+    set_by uuid,
+    set_at timestamptz,
+    version integer NOT NULL DEFAULT 0,
+    CONSTRAINT pk_cutover PRIMARY KEY (id),
+    CONSTRAINT ck_cutover_1 CHECK (id = 1)
 );
 
 CREATE TABLE inventory.period_closings (
@@ -1094,9 +1105,11 @@ CREATE INDEX ix_locations_warehouse_id ON warehouse.locations (warehouse_id);
 CREATE INDEX ix_locations_partner_id ON warehouse.locations (partner_id);
 CREATE INDEX ix_partner_roles_partner_id ON partner.partner_roles (partner_id);
 CREATE INDEX ix_contacts_partner_id ON partner.contacts (partner_id);
+CREATE INDEX ix_stock_transactions_business_date ON inventory.stock_transactions (business_date);
 CREATE INDEX ix_stock_transactions_related_transaction_id ON inventory.stock_transactions (related_transaction_id);
 CREATE INDEX ix_stock_transactions_counterparty_partner_id ON inventory.stock_transactions (counterparty_partner_id);
 CREATE INDEX ix_ledger_entries_product_id_location_id_stock_condition_o ON inventory.ledger_entries (product_id, location_id, stock_condition, owner_type, owner_partner_id, business_date);
+CREATE INDEX ix_ledger_entries_business_date ON inventory.ledger_entries (business_date);
 CREATE INDEX ix_ledger_entries_transaction_id ON inventory.ledger_entries (transaction_id);
 CREATE INDEX ix_ledger_entries_product_id ON inventory.ledger_entries (product_id);
 CREATE INDEX ix_ledger_entries_location_id ON inventory.ledger_entries (location_id);
@@ -1217,6 +1230,8 @@ CREATE UNIQUE INDEX ux_warehouses_warehouse_code ON warehouse.warehouses (wareho
 CREATE UNIQUE INDEX ux_locations_location_code ON warehouse.locations (location_code);
 -- 사업자등록번호는 값이 있으면 삭제된 것까지 하나(V11, API 명세서 1.9)
 CREATE UNIQUE INDEX ux_partners_business_reg_no ON partner.partners (business_reg_no) WHERE business_reg_no IS NOT NULL;
+-- 처리 번호 시퀀스(V15, 테이블 정의서 4.1)
+CREATE SEQUENCE inventory.sq_stock_transactions_no;
 -- 원장 수정·삭제 차단 함수(INV-01)
 CREATE OR REPLACE FUNCTION inventory.fn_ledger_entries_append_only()
 RETURNS trigger LANGUAGE plpgsql AS $$
@@ -1232,8 +1247,10 @@ CREATE TRIGGER trg_ledger_entries_append_only
 ALTER TABLE inventory.stock_balances ADD CONSTRAINT ux_stock_balances_key UNIQUE NULLS NOT DISTINCT (product_id, location_id, stock_condition, owner_type, owner_partner_id);
 -- 스냅샷 버전별 재고 키 1행
 ALTER TABLE inventory.monthly_stock_snapshots ADD CONSTRAINT ux_monthly_stock_snapshots_key UNIQUE NULLS NOT DISTINCT (period, snapshot_version, product_id, location_id, stock_condition, owner_type, owner_partner_id);
--- ux_equipment_product_serial
+-- 같은 제품 안에서 시리얼은 하나(V13, INV-17)
 CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment (product_id, serial_no) WHERE serial_no IS NOT NULL;
+-- 시리얼 부분 검색 인덱스(V16, pg_trgm)
+CREATE INDEX ix_equipment_serial_no_trgm ON equipment.equipment USING gin (serial_no public.gin_trgm_ops);
 -- ux_trade_documents_partner_docno
 CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents (partner_id, document_no) WHERE document_no IS NOT NULL;
 -- ux_review_requests_pending
@@ -1505,6 +1522,12 @@ COMMENT ON COLUMN inventory.stock_balances.owner_type IS '소유 구분(자사/�
 COMMENT ON COLUMN inventory.stock_balances.owner_partner_id IS '타사 소유 업체';
 COMMENT ON COLUMN inventory.stock_balances.quantity IS '수량';
 COMMENT ON COLUMN inventory.stock_balances.updated_at IS '갱신 시각';
+COMMENT ON TABLE inventory.cutover IS '기준일 (한 행)';
+COMMENT ON COLUMN inventory.cutover.id IS '항상 1';
+COMMENT ON COLUMN inventory.cutover.cutover_date IS '기준일 (아직 안 정했으면 NULL)';
+COMMENT ON COLUMN inventory.cutover.set_by IS '정한 사람';
+COMMENT ON COLUMN inventory.cutover.set_at IS '정한 시각';
+COMMENT ON COLUMN inventory.cutover.version IS '버전(낙관적 잠금)';
 COMMENT ON TABLE inventory.period_closings IS '월 마감';
 COMMENT ON COLUMN inventory.period_closings.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN inventory.period_closings.period IS '기간(YYYY-MM)';
@@ -1985,6 +2008,8 @@ INSERT INTO auth.permissions (code, name, description, sort_order) VALUES
     ('USER_MANAGE', '계정·역할 관리', '계정 목록·상세·만들기·수정·삭제, 비밀번호 초기화, 역할 만들기·수정·삭제', 11),
     ('COST_VIEW', '금액 보기', '응답의 금액 필드, 금액 이력·부대비용·마진·평가액 조회, 첨부 열기·내려받기', 12),
     ('COST_EDIT', '금액 수정', '단가·부대비용·대여료·초기 재고 단가 넣기·고치기·비우기', 13);
+
+INSERT INTO inventory.cutover (id) VALUES (1);
 
 INSERT INTO auth.roles (code, name, description) VALUES
     ('ADMIN', '관리자', '모든 권한. 고치거나 지울 수 없다'),

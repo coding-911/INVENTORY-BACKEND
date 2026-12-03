@@ -192,8 +192,9 @@ public class ProductService {
                 row.changedAt()));
     }
 
+    /** 고치기 전에 부른다. 행을 잠가 재고 처리(제품 공유 잠금)와 겹치지 않게 한다. */
     private Product find(UUID id) {
-        return products.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        return products.findForUpdate(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 
     private ProductView read(UUID id) {
