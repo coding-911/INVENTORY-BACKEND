@@ -81,7 +81,7 @@ public class ProductService {
     }
 
     /**
-     * 보낸 항목만 바꾼다 (API 목록 "제품 수정", 확정 전). 검사 순서: 없음 404 → version → 이력 있는 제품의 시리얼 관리 변경({@code
+     * 보낸 항목만 바꾼다 (API 목록 "제품 수정"). 검사 순서: 없음 404 → version → 이력 있는 제품의 시리얼 관리 변경({@code
      * PRODUCT_SERIAL_LOCKED}) → 이력 있는 제품의 Item Code 변경({@code RECORD_CORRECT} 없으면 403, 사유 없으면 400 {@code VALIDATION_FAILED})
      * → Item Code 겹침 → 새 품목군. 지금과 같은 값은 바꾸지 않은 것으로 본다. Item Code를 바꾸면 이력 여부와 상관없이 제품 변경 이력에 남긴다(#78).
      *

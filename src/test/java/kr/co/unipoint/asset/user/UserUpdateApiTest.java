@@ -173,6 +173,10 @@ class UserUpdateApiTest {
                 .bodyJson()
                 .extractingPath("$.data.errors[0].field")
                 .isEqualTo("name");
+        assertThat(update(id, "{\"version\":0,\"email\":\"kim.vertiv.com\"}"))
+                .bodyJson()
+                .extractingPath("$.data.errors[0].field")
+                .isEqualTo("email");
     }
 
     @Test

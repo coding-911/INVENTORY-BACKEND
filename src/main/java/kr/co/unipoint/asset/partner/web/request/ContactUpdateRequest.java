@@ -3,6 +3,7 @@ package kr.co.unipoint.asset.partner.web.request;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import kr.co.unipoint.asset.common.api.EmailFormat;
 
 /**
  * 담당자 수정 요청 (API 목록 "담당자 수정"). 바꿀 항목만 보낸다. 선택 항목은 빈 문자열이면 비운다(API 명세서 1.9).
@@ -20,8 +21,7 @@ public record ContactUpdateRequest(
         @Size(max = 100) String position,
         @Size(max = 50) String phone,
 
-        @Size(max = 200)
-        @Pattern(regexp = "\\s*|[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+", message = "이메일 형식(아이디@도메인.끝)이 아닙니다")
+        @Size(max = 200) @Pattern(regexp = EmailFormat.REGEX, message = EmailFormat.MESSAGE)
         String email,
 
         Boolean isPrimary) {}
