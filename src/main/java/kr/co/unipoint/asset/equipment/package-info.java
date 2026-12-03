@@ -7,7 +7,7 @@
             "partner",
             "project",
             "admin",
-            "user",
+            "user :: api",
             "common :: api"
         })
 package kr.co.unipoint.asset.equipment;
