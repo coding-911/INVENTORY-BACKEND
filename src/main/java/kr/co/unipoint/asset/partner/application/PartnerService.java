@@ -89,7 +89,8 @@ public class PartnerService {
      */
     @Transactional
     public void delete(UUID id, int version, UUID actorId) {
-        Partner partner = find(id);
+        // 행을 잠근다. 이 거래처를 새로 가리키는 쪽(외부 위치 등록 등)은 공유 잠금을 잡으므로, 이력 확인과 삭제 사이에 새 기록이 생기지 않는다.
+        Partner partner = partners.findForUpdate(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         partner.checkVersion(version);
         if (usages.hasHistory(id)) {
             throw new BusinessException(ErrorCode.PARTNER_HAS_HISTORY);

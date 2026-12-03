@@ -1,6 +1,8 @@
 package kr.co.unipoint.asset.partner.application;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -22,6 +24,9 @@ public interface PartnerQueries {
 
     /** 이 사업자등록번호를 가진 거래처. 삭제된 거래처도 본다. */
     Optional<ExistingPartner> findByBusinessRegNo(String businessRegNo);
+
+    /** 거래처 id → 이름. 삭제된 거래처도 준다. */
+    Map<UUID, String> namesOf(Collection<UUID> ids);
 
     /** 사업자등록번호가 겹친 기존 거래처 ({@code PARTNER_BIZ_NO_DUPLICATE}의 {@code details}). */
     record ExistingPartner(UUID id, String partnerName) {}

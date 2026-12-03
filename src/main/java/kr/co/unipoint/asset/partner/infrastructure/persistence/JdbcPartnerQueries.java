@@ -6,6 +6,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,7 @@ import kr.co.unipoint.asset.partner.domain.PartnerRole;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -144,6 +146,16 @@ class JdbcPartnerQueries implements PartnerQueries {
                 .query((rs, rowNum) ->
                         new ExistingPartner(rs.getObject("id", UUID.class), rs.getString("partner_name")))
                 .optional();
+    }
+
+    @Override
+    public Map<UUID, String> namesOf(Collection<UUID> ids) {
+        Map<UUID, String> names = new HashMap<>();
+        jdbc.sql("SELECT id, partner_name FROM partner.partners WHERE id IN (:ids)")
+                .param("ids", ids)
+                .query((RowCallbackHandler)
+                        rs -> names.put(rs.getObject("id", UUID.class), rs.getString("partner_name")));
+        return names;
     }
 
     /** {@code ILIKE}에서 {@code %}·{@code _}·{@code \}를 글자 그대로 찾게 한다. */

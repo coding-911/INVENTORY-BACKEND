@@ -2,7 +2,7 @@
 -- 재고관리 시스템 PostgreSQL DDL — ② 추후 수정용 (v2, 제약 추가)
 -- 생성: 2026-11-26 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
--- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V11이 적용된 DB)
+-- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V12이 적용된 DB)
 -- 내용: v1에서 뺀 CHECK·UNIQUE·부분 유니크 + 보강 제안 P1~P5
 -- 주의: ADD CONSTRAINT는 기존 데이터를 검사한다. 위반 데이터가 있으면 실패하고
 --       전체가 롤백되므로, 실패 메시지의 제약 이름으로 데이터를 정리한 뒤 다시 실행한다.
@@ -18,13 +18,9 @@ CREATE UNIQUE INDEX ux_bundles_bundle_code ON product.bundles (bundle_code);
 -- product.bundle_components — 구성 묶음 구성품
 ALTER TABLE product.bundle_components ADD CONSTRAINT uq_bundle_components_bundle_id_product_id UNIQUE (bundle_id, product_id);
 
--- warehouse.warehouses — 창고
-CREATE UNIQUE INDEX ux_warehouses_warehouse_code ON warehouse.warehouses (warehouse_code);
-
 -- warehouse.locations — 위치(자사 창고 내 위치 + 외부 위치)
 ALTER TABLE warehouse.locations ADD CONSTRAINT ck_locations_1 CHECK (location_type IN ('INTERNAL', 'REPAIR', 'LOAN_OUT', 'CUSTOMER_SITE'));
 ALTER TABLE warehouse.locations ADD CONSTRAINT ck_locations_2 CHECK ((location_type = 'INTERNAL' AND warehouse_id IS NOT NULL AND partner_id IS NULL) OR (location_type <> 'INTERNAL' AND partner_id IS NOT NULL));
-CREATE UNIQUE INDEX ux_locations_location_code ON warehouse.locations (location_code);
 
 -- partner.partner_roles — 거래처 역할
 ALTER TABLE partner.partner_roles ADD CONSTRAINT ck_partner_roles_1 CHECK (role IN ('CUSTOMER', 'SUPPLIER'));
