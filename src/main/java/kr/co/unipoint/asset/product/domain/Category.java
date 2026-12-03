@@ -52,4 +52,30 @@ public class Category {
     public UUID id() {
         return id;
     }
+
+    public String code() {
+        return code;
+    }
+
+    /** 보낸 항목만 바꾼다. 코드 겹침은 서비스가 먼저 본다. */
+    public void change(String code, String name, Integer sortOrder, Boolean active) {
+        if (code != null) {
+            this.code = code;
+        }
+        if (name != null) {
+            this.name = name;
+        }
+        if (sortOrder != null) {
+            this.sortOrder = sortOrder;
+        }
+        if (active != null) {
+            this.active = active;
+        }
+    }
+
+    /** 소프트 삭제. 이 품목군을 가리키는 제품이 없는지는 서비스가 행을 잠근 뒤 본다. */
+    public void delete(UUID actorId) {
+        this.deletedAt = Instant.now();
+        this.deletedBy = actorId;
+    }
 }

@@ -9,7 +9,7 @@
             "equipment",
             "allocation",
             "admin",
-            "user",
+            "user :: api",
             "common :: api"
         })
 package kr.co.unipoint.asset.cost;
