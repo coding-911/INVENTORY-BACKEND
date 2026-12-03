@@ -63,6 +63,14 @@ class UserCreateApiTest {
     }
 
     @Test
+    void 이메일_형식이_아니면_400() throws Exception {
+        MvcTestResult result = create(manager, body(newLoginId(), "새 사람", "kim@vertiv", "first-pw", basicRole));
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(result).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("email");
+    }
+
+    @Test
     void 만들면_201이고_비밀번호를_바꿔야_하는_상태로_시작한다() throws Exception {
         String loginId = newLoginId();
 

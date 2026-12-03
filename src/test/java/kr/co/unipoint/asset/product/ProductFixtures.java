@@ -49,6 +49,11 @@ final class ProductFixtures {
 
     /** 구성 묶음에 넣어 처리 이력이 있는 제품으로 만든다. */
     void giveHistory(UUID productId) {
+        bundle(productId);
+    }
+
+    /** 제품을 넣은 구성 묶음을 만들고 그 id를 준다. */
+    UUID bundle(UUID productId) {
         UUID bundleId =
                 jdbc.sql("""
                         INSERT INTO product.bundles (bundle_code, bundle_name, created_by)
@@ -58,6 +63,7 @@ final class ProductFixtures {
                         INSERT INTO product.bundle_components (bundle_id, product_id, quantity_per_set)
                         VALUES (:bundleId, :productId, 1)
                         """).param("bundleId", bundleId).param("productId", productId).update();
+        return bundleId;
     }
 
     int version(UUID productId) {

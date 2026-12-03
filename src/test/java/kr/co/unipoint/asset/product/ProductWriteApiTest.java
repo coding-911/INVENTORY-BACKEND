@@ -208,6 +208,17 @@ class ProductWriteApiTest {
         assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("PRODUCT_HAS_HISTORY");
     }
 
+    @Test
+    void 삭제된_구성_묶음만_가리키면_이력이_아니라_지운다() {
+        UUID id = fixtures.product(ProductFixtures.newCode("Y"), "지운 묶음", null, category);
+        UUID bundleId = fixtures.bundle(id);
+        jdbc.sql("UPDATE product.bundles SET deleted_at = now() WHERE id = :id")
+                .param("id", bundleId)
+                .update();
+
+        assertThat(delete(manager, id, 0)).hasStatus(HttpStatus.OK);
+    }
+
     private String body(String itemCode, UUID categoryId) {
         return "{\"itemCode\":\"" + itemCode + "\",\"productName\":\"시험\",\"categoryId\":\"" + categoryId + "\"}";
     }
