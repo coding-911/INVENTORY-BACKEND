@@ -339,6 +339,15 @@ T("inventory", "stock_balances", "현재 재고(잠금 대상)", [
             "UNIQUE NULLS NOT DISTINCT (product_id, location_id, stock_condition, owner_type, "
             "owner_partner_id);"])
 
+# 기준일 (확정 사항 #53, INV-58, Flyway V14). 한 행만 둔다
+T("inventory", "cutover", "기준일 (한 행)", [
+    C("id", "smallint", True, comment="항상 1"),
+    C("cutover_date", "date", comment="기준일 (아직 안 정했으면 NULL)"),
+    C("set_by", "uuid", comment="정한 사람"),
+    C("set_at", "timestamptz", comment="정한 시각"),
+    C("version", "integer", True, "0", "버전(낙관적 잠금)")],
+  checks=["id = 1"])
+
 T("inventory", "period_closings", "월 마감", [
     ID(),
     C("period", "char(7)", True, comment="기간(YYYY-MM)"),
@@ -931,6 +940,8 @@ INSERT INTO auth.permissions (code, name, description, sort_order) VALUES
     ('USER_MANAGE', '계정·역할 관리', '계정 목록·상세·만들기·수정·삭제, 비밀번호 초기화, 역할 만들기·수정·삭제', 11),
     ('COST_VIEW', '금액 보기', '응답의 금액 필드, 금액 이력·부대비용·마진·평가액 조회, 첨부 열기·내려받기', 12),
     ('COST_EDIT', '금액 수정', '단가·부대비용·대여료·초기 재고 단가 넣기·고치기·비우기', 13);
+
+INSERT INTO inventory.cutover (id) VALUES (1);
 
 INSERT INTO auth.roles (code, name, description) VALUES
     ('ADMIN', '관리자', '모든 권한. 고치거나 지울 수 없다'),

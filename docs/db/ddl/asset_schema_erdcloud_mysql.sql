@@ -329,6 +329,16 @@ CREATE TABLE `stock_balances` (
     CONSTRAINT `ck_stock_balances_4` CHECK (quantity >= 0)
 ) COMMENT = '[inventory] 현재 재고(잠금 대상)';
 
+CREATE TABLE `cutover` (
+    `id` SMALLINT NOT NULL COMMENT '항상 1',
+    `cutover_date` DATE NULL COMMENT '기준일 (아직 안 정했으면 NULL)',
+    `set_by` CHAR(36) NULL COMMENT '정한 사람',
+    `set_at` DATETIME(6) NULL COMMENT '정한 시각',
+    `version` INT NOT NULL DEFAULT 0 COMMENT '버전(낙관적 잠금)',
+    PRIMARY KEY (`id`),
+    CONSTRAINT `ck_cutover_1` CHECK (id = 1)
+) COMMENT = '[inventory] 기준일 (한 행)';
+
 CREATE TABLE `period_closings` (
     `id` CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)',
     `period` CHAR(7) NOT NULL COMMENT '기간(YYYY-MM)',

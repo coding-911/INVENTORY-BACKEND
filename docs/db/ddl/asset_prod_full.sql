@@ -323,6 +323,16 @@ CREATE TABLE inventory.stock_balances (
     CONSTRAINT ck_stock_balances_4 CHECK (quantity >= 0)
 );
 
+CREATE TABLE inventory.cutover (
+    id smallint NOT NULL,
+    cutover_date date,
+    set_by uuid,
+    set_at timestamptz,
+    version integer NOT NULL DEFAULT 0,
+    CONSTRAINT pk_cutover PRIMARY KEY (id),
+    CONSTRAINT ck_cutover_1 CHECK (id = 1)
+);
+
 CREATE TABLE inventory.period_closings (
     id uuid NOT NULL DEFAULT uuidv7(),
     period char(7) NOT NULL,
@@ -1232,7 +1242,7 @@ CREATE TRIGGER trg_ledger_entries_append_only
 ALTER TABLE inventory.stock_balances ADD CONSTRAINT ux_stock_balances_key UNIQUE NULLS NOT DISTINCT (product_id, location_id, stock_condition, owner_type, owner_partner_id);
 -- 스냅샷 버전별 재고 키 1행
 ALTER TABLE inventory.monthly_stock_snapshots ADD CONSTRAINT ux_monthly_stock_snapshots_key UNIQUE NULLS NOT DISTINCT (period, snapshot_version, product_id, location_id, stock_condition, owner_type, owner_partner_id);
--- ux_equipment_product_serial
+-- 같은 제품 안에서 시리얼은 하나(V13, INV-17)
 CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment (product_id, serial_no) WHERE serial_no IS NOT NULL;
 -- ux_trade_documents_partner_docno
 CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents (partner_id, document_no) WHERE document_no IS NOT NULL;
@@ -1505,6 +1515,12 @@ COMMENT ON COLUMN inventory.stock_balances.owner_type IS '소유 구분(자사/�
 COMMENT ON COLUMN inventory.stock_balances.owner_partner_id IS '타사 소유 업체';
 COMMENT ON COLUMN inventory.stock_balances.quantity IS '수량';
 COMMENT ON COLUMN inventory.stock_balances.updated_at IS '갱신 시각';
+COMMENT ON TABLE inventory.cutover IS '기준일 (한 행)';
+COMMENT ON COLUMN inventory.cutover.id IS '항상 1';
+COMMENT ON COLUMN inventory.cutover.cutover_date IS '기준일 (아직 안 정했으면 NULL)';
+COMMENT ON COLUMN inventory.cutover.set_by IS '정한 사람';
+COMMENT ON COLUMN inventory.cutover.set_at IS '정한 시각';
+COMMENT ON COLUMN inventory.cutover.version IS '버전(낙관적 잠금)';
 COMMENT ON TABLE inventory.period_closings IS '월 마감';
 COMMENT ON COLUMN inventory.period_closings.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN inventory.period_closings.period IS '기간(YYYY-MM)';
@@ -1985,6 +2001,8 @@ INSERT INTO auth.permissions (code, name, description, sort_order) VALUES
     ('USER_MANAGE', '계정·역할 관리', '계정 목록·상세·만들기·수정·삭제, 비밀번호 초기화, 역할 만들기·수정·삭제', 11),
     ('COST_VIEW', '금액 보기', '응답의 금액 필드, 금액 이력·부대비용·마진·평가액 조회, 첨부 열기·내려받기', 12),
     ('COST_EDIT', '금액 수정', '단가·부대비용·대여료·초기 재고 단가 넣기·고치기·비우기', 13);
+
+INSERT INTO inventory.cutover (id) VALUES (1);
 
 INSERT INTO auth.roles (code, name, description) VALUES
     ('ADMIN', '관리자', '모든 권한. 고치거나 지울 수 없다'),
