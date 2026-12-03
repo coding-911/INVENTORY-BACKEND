@@ -19,7 +19,7 @@ import kr.co.unipoint.asset.inventory.api.StockCondition;
 public record OpeningRequest(
         @NotNull LocalDate businessDate,
         String note,
-        @NotEmpty List<@NotNull @Valid Line> lines) {
+        @NotEmpty List<@NotNull @Valid OpeningLine> lines) {
 
     /**
      * @param ownerType 없으면 OWN
@@ -27,7 +27,7 @@ public record OpeningRequest(
      * @param loanDocumentId 타사·대여처 재고의 대차 문서
      * @param serials 시리얼 제품이면 수량만큼(시리얼을 모르면 serialNo를 비운다). 아니면 비운다
      */
-    public record Line(
+    public record OpeningLine(
             @NotNull UUID productId,
             @NotNull UUID locationId,
             @NotNull StockCondition stockCondition,
@@ -35,8 +35,8 @@ public record OpeningRequest(
             UUID ownerPartnerId,
             @NotNull @Positive Integer quantity,
             UUID loanDocumentId,
-            List<@NotNull @Valid Serial> serials) {}
+            List<@NotNull @Valid OpeningSerial> serials) {}
 
     /** @param serialNo 비우면 미확인 장비 */
-    public record Serial(@Size(max = 100) String serialNo, String note) {}
+    public record OpeningSerial(@Size(max = 100) String serialNo, String note) {}
 }

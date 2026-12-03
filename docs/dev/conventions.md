@@ -21,6 +21,7 @@
 | 쓰지 않는다 | `@Setter`, `@Data`, `@ToString`, `@EqualsAndHashCode`, `@AllArgsConstructor`, `@Value`, `@SneakyThrows` | 엔티티 값이 아무 데서나 바뀌는 것, 연관 엔티티를 따라가며 무한 반복·지연 로딩이 터지는 것, 필드 순서에 기대는 생성자를 막는다. 값 객체는 Lombok 대신 `record` |
 
 - 요청·응답 DTO는 `record`라 Lombok이 필요 없다.
+- OpenAPI 스키마 이름은 record의 짧은 이름이다. 요청·응답에 쓰는 record끼리 짧은 이름이 같으면 필드도 같아야 한다(springdoc이 하나를 말없이 덮어쓴다). 요청 안의 줄 record는 `OpeningLine`·`TransferLine`처럼 요청 이름을 붙인다. `OpenApiSpecTest`가 검사한다.
 - 엔티티의 equals·hashCode는 쓰지 않거나, 필요하면 id만으로 직접 쓴다.
 
 ## 3. DTO와 MapStruct

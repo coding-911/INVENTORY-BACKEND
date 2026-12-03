@@ -14,7 +14,7 @@ import kr.co.unipoint.asset.inventory.api.StockCondition;
 public record TransferRequest(
         @NotNull LocalDate businessDate,
         String note,
-        @NotEmpty List<@NotNull @Valid Line> lines) {
+        @NotEmpty List<@NotNull @Valid TransferLine> lines) {
 
     /**
      * @param fromLocationId 자사 창고 위치
@@ -22,7 +22,7 @@ public record TransferRequest(
      * @param ownerType 없으면 OWN
      * @param equipmentIds 시리얼 제품이면 옮길 장비(수량만큼). 아니면 비운다
      */
-    public record Line(
+    public record TransferLine(
             @NotNull UUID productId,
             @NotNull UUID fromLocationId,
             @NotNull UUID toLocationId,
