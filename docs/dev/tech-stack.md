@@ -30,7 +30,7 @@
 | DB 접근 (쓰기) | Spring Data JPA, Hibernate 7 ★ | Boot 관리 | 엔티티 저장·수정, 낙관적 잠금(`@Version`), 재고 행 잠금(PESSIMISTIC_WRITE). UUID v7은 Hibernate 내장 생성기로 만든다 |
 | DB 접근 (조회·집계) | JdbcClient ★ | Boot 관리 | 화면 조회·검색 조건 조합·집계·마진·정합성 점검은 SQL로 필요한 열만 골라 record로 받는다. 값은 항상 바인딩한다 (개발 컨벤션 5절) |
 | 커넥션 풀 | HikariCP ★ | Boot 관리 | 기본 설정에서 시작하고 동시 사용 규모(ISS-10)를 보고 조정 |
-| DB | PostgreSQL | 18 (18.x 최신 패치) | 모듈별 스키마. 공식 지원 2030-11까지. `uuidv7()` 내장. DDL은 18.7에서 검증(2026-11-24) |
+| DB | PostgreSQL | 18 (18.x 최신 패치) | 모듈별 스키마. 공식 지원 2030-11까지. `uuidv7()` 내장. 확장은 `pg_trgm`(시리얼 부분 검색 인덱스, 이미지에 포함된 기본 확장)만 쓴다. DDL은 18.7에서 검증(2026-11-24) |
 | DB 마이그레이션 | Flyway (core + database-postgresql) ★ | Boot 관리 | 스키마 변경 이력. 운영에서는 Hibernate가 테이블을 만들지 않는다(`ddl-auto=validate`) |
 | JSON | Jackson 3 ★ | Boot 관리 | 금액은 문자열, 기록 시각은 시간대 포함 (API 명세서 1.8) |
 | API 문서 | springdoc-openapi (webmvc-ui) | 3.x | Boot 4 전용 버전. 코드에서 OpenAPI를 만들고, 프론트의 TypeScript 타입도 여기서 만든다. API를 바꾸는 PR에는 빌드가 만든 `docs/api/openapi.json`을 함께 커밋하고, CI가 최신인지 비교한다(프론트 저장소가 이 파일에서 타입을 만든다, ADR-18). 운영에서는 끈다. 개발 PC(`local` 프로필)와 비교 테스트(`OpenApiSpecTest`)에서만 켠다. 파일을 다시 만드는 명령은 `./gradlew test --tests '*OpenApiSpecTest' -Popenapi.update=true`. operationId는 컨트롤러 이름 + 메서드 이름(`currencyList`)으로 자동으로 만들고 겹치면 테스트가 실패한다. 보안 필터가 처리하는 로그아웃도 컨트롤러에 문서용 메서드를 두어 다른 API처럼 문서에 나오게 한다 |

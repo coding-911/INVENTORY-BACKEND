@@ -34,6 +34,20 @@ public class StockQueryService {
         return queries.findTransactions(filter, pageable);
     }
 
+    /** 줄마다 한 행. 페이지의 장비 시리얼은 장비 모듈에 한 번에 묻는다. */
+    @Transactional(readOnly = true)
+    public Page<StockTransactionLineView> lines(TransactionFilter filter, Pageable pageable) {
+        Page<StockTransactionLineView> page = queries.findTransactionLines(filter, pageable);
+        List<UUID> equipmentIds = page.stream()
+                .map(row -> row.line().equipment())
+                .filter(Objects::nonNull)
+                .map(Refs.EquipmentRef::id)
+                .distinct()
+                .toList();
+        Map<UUID, String> serials = equipmentIds.isEmpty() ? Map.of() : equipments.serialsOf(equipmentIds);
+        return page.map(row -> row.withSerial(serials));
+    }
+
     /** 줄 번호 순서로 줄을 붙인다. 장비 시리얼은 장비 모듈에 한 번에 묻는다. 없으면 404. */
     @Transactional(readOnly = true)
     public StockTransactionView transaction(UUID id) {

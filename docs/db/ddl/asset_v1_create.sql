@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V15를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V16을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -25,6 +25,7 @@ CREATE SCHEMA IF NOT EXISTS cost;
 CREATE SCHEMA IF NOT EXISTS importing;
 CREATE SCHEMA IF NOT EXISTS common;
 CREATE SCHEMA IF NOT EXISTS admin;
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
 
 CREATE TABLE auth.users (
     id uuid NOT NULL DEFAULT uuidv7(),
@@ -1014,6 +1015,7 @@ CREATE INDEX ix_stock_transactions_business_date ON inventory.stock_transactions
 CREATE INDEX ix_stock_transactions_related_transaction_id ON inventory.stock_transactions (related_transaction_id);
 CREATE INDEX ix_stock_transactions_counterparty_partner_id ON inventory.stock_transactions (counterparty_partner_id);
 CREATE INDEX ix_ledger_entries_product_id_location_id_stock_condition_o ON inventory.ledger_entries (product_id, location_id, stock_condition, owner_type, owner_partner_id, business_date);
+CREATE INDEX ix_ledger_entries_business_date ON inventory.ledger_entries (business_date);
 CREATE INDEX ix_ledger_entries_transaction_id ON inventory.ledger_entries (transaction_id);
 CREATE INDEX ix_ledger_entries_product_id ON inventory.ledger_entries (product_id);
 CREATE INDEX ix_ledger_entries_location_id ON inventory.ledger_entries (location_id);
@@ -1151,6 +1153,8 @@ ALTER TABLE inventory.stock_balances ADD CONSTRAINT ux_stock_balances_key UNIQUE
 ALTER TABLE inventory.monthly_stock_snapshots ADD CONSTRAINT ux_monthly_stock_snapshots_key UNIQUE NULLS NOT DISTINCT (period, snapshot_version, product_id, location_id, stock_condition, owner_type, owner_partner_id);
 -- 같은 제품 안에서 시리얼은 하나(V13, INV-17)
 CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment (product_id, serial_no) WHERE serial_no IS NOT NULL;
+-- 시리얼 부분 검색 인덱스(V16, pg_trgm)
+CREATE INDEX ix_equipment_serial_no_trgm ON equipment.equipment USING gin (serial_no public.gin_trgm_ops);
 
 -- ---------------------------------------------------------------- 주석
 COMMENT ON TABLE auth.users IS '사용자';
@@ -1924,6 +1928,7 @@ COMMIT;
 --   ux_equipment_product_serial                같은 제품 안에서 시리얼은 하나(V13, INV-17)
 --   ck_cutover_1                               기준일은 한 행(V14, INV-58)
 --   sq_stock_transactions_no                   처리 번호 시퀀스(V15, 테이블 정의서 4.1)
+--   ix_equipment_serial_no_trgm                시리얼 부분 검색 인덱스(V16, pg_trgm)
 
 -- 운영 계정 권한 (원장 보호, INV-01):
 -- REVOKE UPDATE, DELETE ON inventory.ledger_entries FROM app_user;

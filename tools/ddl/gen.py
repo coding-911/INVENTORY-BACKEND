@@ -315,7 +315,7 @@ T("inventory", "ledger_entries", "재고 원장(INSERT 전용)", [
        ("location_id", "locations"), ("owner_partner_id", "partners"),
        ("equipment_id", "equipment"), ("reversal_of_entry_id", "ledger_entries")],
   indexes=[["product_id", "location_id", "stock_condition", "owner_type", "owner_partner_id",
-            "business_date"]],
+            "business_date"], ["business_date"]],
   pg_extra=["""CREATE OR REPLACE FUNCTION inventory.fn_ledger_entries_append_only()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -460,7 +460,9 @@ T("equipment", "equipment", "개별 장비(시리얼)", [
        ("owner_partner_id", "partners"), ("project_id", "projects"),
        ("delivered_partner_id", "partners"), ("replaced_by_equipment_id", "equipment")],
   pg_extra=["CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment "
-            "(product_id, serial_no) WHERE serial_no IS NOT NULL;"])
+            "(product_id, serial_no) WHERE serial_no IS NOT NULL;",
+            "CREATE INDEX ix_equipment_serial_no_trgm ON equipment.equipment "
+            "USING gin (serial_no public.gin_trgm_ops);"])
 
 T("equipment", "equipment_events", "장비 이력", [
     ID(),
@@ -995,6 +997,7 @@ def gen_pg():
             schemas.append(t["schema"])
     for s in schemas:
         out.append(f"CREATE SCHEMA IF NOT EXISTS {s};")
+    out.append("CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;")
     out.append("")
     for t in TABLES:
         lines = []

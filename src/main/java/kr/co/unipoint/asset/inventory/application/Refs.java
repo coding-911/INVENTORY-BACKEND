@@ -1,6 +1,8 @@
 package kr.co.unipoint.asset.inventory.application;
 
+import java.time.LocalDate;
 import java.util.UUID;
+import kr.co.unipoint.asset.inventory.domain.TransactionType;
 
 /**
  * 응답 객체가 다른 기록을 가리키는 모양 (API 명세서 3절). 응답에서도 그대로 쓴다. OpenAPI 스키마 이름이 클래스 이름이라, 다른 모듈의 같은 이름 참조({@code
@@ -24,6 +26,10 @@ public final class Refs {
 
     /** @param serialNo 미확인 장비면 null */
     public record EquipmentRef(UUID id, String serialNo) {}
+
+    /** 줄이 속한 처리 묶음. */
+    public record TransactionRef(
+            UUID id, String transactionNo, TransactionType transactionType, LocalDate businessDate, String status) {}
 
     /** 처리를 만든 업무 기록(예: 거래 문서). */
     public record SourceRef(String type, UUID id) {}

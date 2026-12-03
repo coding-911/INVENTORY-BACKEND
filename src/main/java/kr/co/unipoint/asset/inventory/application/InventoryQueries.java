@@ -21,6 +21,9 @@ public interface InventoryQueries {
     /** 줄은 빈 목록으로 채운다({@link #findLines}로 따로 읽는다). */
     Optional<StockTransactionView> findTransaction(UUID id);
 
+    /** 줄마다 한 행. 장비 시리얼은 null로 채운다. 정렬할 수 없는 항목이면 400. */
+    Page<StockTransactionLineView> findTransactionLines(TransactionFilter filter, Pageable pageable);
+
     /** 줄 번호 순서. 장비 시리얼은 null로 채운다(서비스가 장비 모듈에 물어 채운다). */
     List<LedgerLineView> findLines(UUID transactionId);
 }

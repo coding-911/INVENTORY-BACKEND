@@ -24,11 +24,13 @@ import kr.co.unipoint.asset.inventory.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.inventory.application.Refs.ProductRef;
 import kr.co.unipoint.asset.inventory.application.Refs.ReversedBy;
 import kr.co.unipoint.asset.inventory.application.Refs.SourceRef;
+import kr.co.unipoint.asset.inventory.application.Refs.TransactionRef;
 import kr.co.unipoint.asset.inventory.application.Refs.UserRef;
 import kr.co.unipoint.asset.inventory.application.Refs.WarehouseRef;
 import kr.co.unipoint.asset.inventory.application.StockBalanceView;
 import kr.co.unipoint.asset.inventory.application.StockFilter;
 import kr.co.unipoint.asset.inventory.application.StockGrouping;
+import kr.co.unipoint.asset.inventory.application.StockTransactionLineView;
 import kr.co.unipoint.asset.inventory.application.StockTransactionView;
 import kr.co.unipoint.asset.inventory.application.TransactionFilter;
 import kr.co.unipoint.asset.inventory.domain.TransactionType;
@@ -109,6 +111,29 @@ class JdbcInventoryQueries implements InventoryQueries {
                     "transactionNo", "t.transaction_no",
                     "createdAt", "t.created_at"),
             "t.id");
+
+    private static final String LINE_COLUMNS = """
+            SELECT e.id, e.transaction_id, e.line_no, e.product_id, p.item_code, p.product_name, e.location_id,
+                   l.location_code, l.location_name, l.location_type, e.stock_condition, e.owner_type,
+                   e.owner_partner_id, op.partner_name AS op_name, e.quantity_delta, e.equipment_id, e.pair_id,
+                   e.trade_line_id, e.reversal_of_entry_id, e.item_code_snapshot, e.product_name_snapshot, e.note
+            """;
+
+    private static final String LINE_FROM = """
+            FROM inventory.ledger_entries e
+            JOIN product.products p ON p.id = e.product_id
+            JOIN warehouse.locations l ON l.id = e.location_id
+            LEFT JOIN partner.partners op ON op.id = e.owner_partner_id
+            """;
+
+    /** 처리 줄 목록에서 정렬할 수 있는 항목. 같은 값이면 처리 묶음, 줄 번호 순서. */
+    static final SortColumns LINE_SORT = new SortColumns(
+            Map.of(
+                    "businessDate", "e.business_date",
+                    "transactionNo", "t.transaction_no",
+                    "itemCode", "p.item_code",
+                    "createdAt", "t.created_at"),
+            "e.transaction_id, e.line_no");
 
     private final JdbcClient jdbc;
 
@@ -364,40 +389,103 @@ class JdbcInventoryQueries implements InventoryQueries {
     }
 
     @Override
-    public List<LedgerLineView> findLines(UUID transactionId) {
-        return jdbc.sql("""
-                        SELECT e.id, e.line_no, e.product_id, p.item_code, p.product_name, e.location_id, l.location_code,
-                               l.location_name, l.location_type, e.stock_condition, e.owner_type, e.owner_partner_id,
-                               op.partner_name AS op_name, e.quantity_delta, e.equipment_id, e.pair_id, e.trade_line_id,
-                               e.reversal_of_entry_id, e.item_code_snapshot, e.product_name_snapshot, e.note
-                        FROM inventory.ledger_entries e
-                        JOIN product.products p ON p.id = e.product_id
-                        JOIN warehouse.locations l ON l.id = e.location_id
-                        LEFT JOIN partner.partners op ON op.id = e.owner_partner_id
-                        WHERE e.transaction_id = :id
-                        ORDER BY e.line_no
-                        """)
-                .param("id", transactionId)
-                .query((rs, n) -> {
-                    UUID equipmentId = rs.getObject("equipment_id", UUID.class);
-                    return new LedgerLineView(
-                            rs.getObject("id", UUID.class),
-                            rs.getInt("line_no"),
-                            product(rs),
-                            location(rs),
-                            StockCondition.valueOf(rs.getString("stock_condition")),
-                            OwnerType.valueOf(rs.getString("owner_type")),
-                            partner(rs, "owner_partner_id", "op_name"),
-                            rs.getInt("quantity_delta"),
-                            equipmentId == null ? null : new EquipmentRef(equipmentId, null),
-                            rs.getObject("pair_id", UUID.class),
-                            rs.getObject("trade_line_id", UUID.class),
-                            rs.getObject("reversal_of_entry_id", UUID.class),
-                            rs.getString("item_code_snapshot"),
-                            rs.getString("product_name_snapshot"),
-                            rs.getString("note"));
-                })
+    public Page<StockTransactionLineView> findTransactionLines(TransactionFilter filter, Pageable pageable) {
+        List<String> conditions = new ArrayList<>();
+        Map<String, Object> params = new HashMap<>();
+        if (!filter.types().isEmpty()) {
+            conditions.add("t.transaction_type IN (:types)");
+            params.put("types", filter.types().stream().map(Enum::name).toList());
+        }
+        if (filter.businessDateFrom() != null) {
+            conditions.add("e.business_date >= :from");
+            params.put("from", filter.businessDateFrom());
+        }
+        if (filter.businessDateTo() != null) {
+            conditions.add("e.business_date <= :to");
+            params.put("to", filter.businessDateTo());
+        }
+        if (filter.productId() != null) {
+            conditions.add("e.product_id = :productId");
+            params.put("productId", filter.productId());
+        }
+        if (filter.locationId() != null) {
+            conditions.add("e.location_id = :locationId");
+            params.put("locationId", filter.locationId());
+        }
+        if (filter.equipmentId() != null) {
+            conditions.add("e.equipment_id = :equipmentId");
+            params.put("equipmentId", filter.equipmentId());
+        }
+        if (filter.createdBy() != null) {
+            conditions.add("t.created_by = :createdBy");
+            params.put("createdBy", filter.createdBy());
+        }
+        if (filter.transactionNo() != null) {
+            conditions.add("t.transaction_no ILIKE :transactionNo ESCAPE '\\'");
+            params.put("transactionNo", "%" + escapeLike(filter.transactionNo()) + "%");
+        }
+        String where = and(conditions);
+        long total = jdbc.sql("""
+                        SELECT count(*) FROM inventory.ledger_entries e
+                        JOIN inventory.stock_transactions t ON t.id = e.transaction_id
+                        WHERE TRUE
+                        """ + where).params(params).query(Long.class).single();
+        if (total == 0) {
+            return new PageImpl<>(List.of(), pageable, 0);
+        }
+        List<StockTransactionLineView> items = jdbc.sql(LINE_COLUMNS
+                        + """
+                        , t.transaction_no, t.transaction_type, t.business_date AS t_business_date, t.status,
+                          (SELECT r.transaction_id FROM inventory.ledger_entries r WHERE r.reversal_of_entry_id = e.id
+                           ORDER BY r.id LIMIT 1) AS reversed_by
+                        """
+                        + LINE_FROM
+                        + "JOIN inventory.stock_transactions t ON t.id = e.transaction_id\nWHERE TRUE\n"
+                        + where
+                        + LINE_SORT.orderBy(sortOr(pageable, "businessDate"))
+                        + " LIMIT :limit OFFSET :offset")
+                .params(params)
+                .param("limit", pageable.getPageSize())
+                .param("offset", pageable.getOffset())
+                .query((rs, n) -> new StockTransactionLineView(
+                        new TransactionRef(
+                                rs.getObject("transaction_id", UUID.class),
+                                rs.getString("transaction_no"),
+                                TransactionType.valueOf(rs.getString("transaction_type")),
+                                rs.getObject("t_business_date", LocalDate.class),
+                                rs.getString("status")),
+                        line(rs),
+                        rs.getObject("reversed_by", UUID.class)))
                 .list();
+        return new PageImpl<>(items, pageable, total);
+    }
+
+    @Override
+    public List<LedgerLineView> findLines(UUID transactionId) {
+        return jdbc.sql(LINE_COLUMNS + LINE_FROM + "WHERE e.transaction_id = :id\nORDER BY e.line_no")
+                .param("id", transactionId)
+                .query((rs, n) -> line(rs))
+                .list();
+    }
+
+    private static LedgerLineView line(ResultSet rs) throws SQLException {
+        UUID equipmentId = rs.getObject("equipment_id", UUID.class);
+        return new LedgerLineView(
+                rs.getObject("id", UUID.class),
+                rs.getInt("line_no"),
+                product(rs),
+                location(rs),
+                StockCondition.valueOf(rs.getString("stock_condition")),
+                OwnerType.valueOf(rs.getString("owner_type")),
+                partner(rs, "owner_partner_id", "op_name"),
+                rs.getInt("quantity_delta"),
+                equipmentId == null ? null : new EquipmentRef(equipmentId, null),
+                rs.getObject("pair_id", UUID.class),
+                rs.getObject("trade_line_id", UUID.class),
+                rs.getObject("reversal_of_entry_id", UUID.class),
+                rs.getString("item_code_snapshot"),
+                rs.getString("product_name_snapshot"),
+                rs.getString("note"));
     }
 
     /** 묶음 id → 그 묶음의 줄을 취소한 처리. */

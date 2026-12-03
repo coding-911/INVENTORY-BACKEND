@@ -35,7 +35,7 @@ class EquipmentController {
     /**
      * 이력({@code events}) 없이 준다.
      *
-     * @param serialNo 시리얼에 들어 있는 글자
+     * @param serialNo 시리얼에 들어 있는 글자. 3자 이상(1~2자면 400)
      * @param status 여러 개 가능
      * @param locationId 현재 위치
      * @param pageable 정렬할 수 있는 항목: serialNo, itemCode, productName, status, lastEventDate. 기본 itemCode, serialNo

@@ -2,6 +2,7 @@ package kr.co.unipoint.asset.equipment.application;
 
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.equipment.domain.EquipmentStatus;
 import kr.co.unipoint.asset.equipment.domain.OriginType;
 import kr.co.unipoint.asset.equipment.domain.SerialStatus;
@@ -9,7 +10,8 @@ import kr.co.unipoint.asset.equipment.domain.SerialStatus;
 /**
  * 장비 목록 검색 조건 (API 목록 "장비 목록 (시리얼 찾기)"). 주지 않은 조건은 보지 않는다.
  *
- * @param serialNo 시리얼에 들어 있는 글자(대소문자 무시)
+ * @param serialNo 시리얼에 들어 있는 글자(대소문자 무시). 3자 이상이어야 시리얼 인덱스(pg_trgm)를 타므로 1~2자면 400 {@code
+ *     VALIDATION_FAILED}({@code code}={@code SIZE})
  * @param statuses 하나라도 맞으면
  * @param locationId 현재 위치
  */
@@ -23,8 +25,14 @@ public record EquipmentFilter(
         UUID deliveredPartnerId,
         OriginType originType) {
 
+    /** 시리얼 검색어 최소 길이. pg_trgm은 3글자 조각으로 찾으므로 더 짧으면 인덱스를 못 탄다. */
+    public static final int MIN_SERIAL_LENGTH = 3;
+
     public EquipmentFilter {
         serialNo = serialNo == null || serialNo.isBlank() ? null : serialNo.strip();
+        if (serialNo != null && serialNo.codePointCount(0, serialNo.length()) < MIN_SERIAL_LENGTH) {
+            throw BusinessException.invalidField("serialNo", "SIZE", "시리얼은 3자 이상 넣어 주세요");
+        }
         statuses = statuses == null ? List.of() : List.copyOf(statuses);
     }
 }

@@ -166,7 +166,65 @@ class StockReadApiTest {
     }
 
     @Test
-    void 장비는_시리얼_일부와_상태로_찾는다() {
+    void 처리_줄_목록은_줄마다_한_행이고_묶음_번호와_시리얼을_함께_준다() {
+        UUID product = fixtures.product(true);
+        UUID a = fixtures.internalLocation();
+        UUID b = fixtures.internalLocation();
+        String serial = StockFixtures.newCode("SN");
+        MvcTestResult opened = fixtures.open(adjuster, product, a, 1, "[{\"serialNo\":\"%s\"}]".formatted(serial));
+        String equipmentId = read(opened, "$.data.lines[0].equipment.id");
+        MvcTestResult moved = fixtures.transfer(adjuster, today(), product, a, b, 1, "[\"%s\"]".formatted(equipmentId));
+
+        MvcTestResult lines = fixtures.get(viewer, "/api/v1/inventory/stock-transaction/line?productId={id}", product);
+        assertThat(lines).hasStatus(HttpStatus.OK);
+        assertThat(lines).bodyJson().extractingPath("$.data.totalCount").isEqualTo(3);
+        // 최신 날짜 먼저, 같은 묶음은 줄 번호 순서
+        assertThat(lines)
+                .bodyJson()
+                .extractingPath("$.data.items[0].transaction.transactionType")
+                .isEqualTo("TRANSFER");
+        assertThat(lines)
+                .bodyJson()
+                .extractingPath("$.data.items[0].transaction.transactionNo")
+                .isEqualTo(read(moved, "$.data.transactionNo"));
+        assertThat(lines)
+                .bodyJson()
+                .extractingPath("$.data.items[0].line.lineNo")
+                .isEqualTo(1);
+        assertThat(lines)
+                .bodyJson()
+                .extractingPath("$.data.items[0].line.quantityDelta")
+                .isEqualTo(-1);
+        assertThat(lines)
+                .bodyJson()
+                .extractingPath("$.data.items[0].line.equipment.serialNo")
+                .isEqualTo(serial);
+        assertThat(lines)
+                .bodyJson()
+                .extractingPath("$.data.items[0].reversedByTransactionId")
+                .isNull();
+        assertThat(lines)
+                .bodyJson()
+                .extractingPath("$.data.items[2].transaction.transactionType")
+                .isEqualTo("OPENING");
+
+        // 위치 조건은 그 줄 자체에 건다
+        MvcTestResult atB = fixtures.get(
+                viewer, "/api/v1/inventory/stock-transaction/line?productId={p}&locationId={l}", product, b);
+        assertThat(atB).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(atB)
+                .bodyJson()
+                .extractingPath("$.data.items[0].line.quantityDelta")
+                .isEqualTo(1);
+
+        assertThat(fixtures.get(viewer, "/api/v1/inventory/stock-transaction/line?sort=nothing"))
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
+    void 장비는_시리얼_일부와_상태로_찾고_시리얼은_3자부터_받는다() {
         UUID product = fixtures.product(true);
         UUID location = fixtures.internalLocation();
         String serial = StockFixtures.newCode("FIND");
@@ -188,6 +246,11 @@ class StockReadApiTest {
                 .extractingPath("$.data.items[0].serialNo")
                 .isEqualTo(serial);
         assertThat(bySerial).bodyJson().doesNotHavePath("$.data.items[0].events");
+
+        MvcTestResult tooShort = fixtures.get(viewer, "/api/v1/equipment?serialNo={s}", serial.substring(2, 4));
+        assertThat(tooShort).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(tooShort).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("serialNo");
+        assertThat(tooShort).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("SIZE");
         assertThat(bySerial)
                 .bodyJson()
                 .extractingPath("$.data.items[0].currentLocation.locationType")

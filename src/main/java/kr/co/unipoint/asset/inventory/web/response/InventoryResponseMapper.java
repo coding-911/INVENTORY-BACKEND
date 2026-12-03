@@ -4,6 +4,7 @@ import kr.co.unipoint.asset.common.api.CommonMapperConfig;
 import kr.co.unipoint.asset.inventory.application.CutoverView;
 import kr.co.unipoint.asset.inventory.application.LedgerLineView;
 import kr.co.unipoint.asset.inventory.application.StockBalanceView;
+import kr.co.unipoint.asset.inventory.application.StockTransactionLineView;
 import kr.co.unipoint.asset.inventory.application.StockTransactionView;
 import org.mapstruct.Mapper;
 
@@ -18,4 +19,6 @@ public interface InventoryResponseMapper {
     StockTransactionResponse toResponse(StockTransactionView transaction);
 
     LedgerLineResponse toResponse(LedgerLineView line);
+
+    StockTransactionLineResponse toResponse(StockTransactionLineView line);
 }
