@@ -521,7 +521,13 @@ T("project", "projects", "프로젝트", [
     C("customer_partner_id", "uuid", comment="주 고객사"),
     C("status", "varchar(20)", True, "'ACTIVE'", "상태"),
     C("note", "text", comment="비고"),
-    *AUD(), *DEL()],
+    # 스탁 프로젝트는 마이그레이션으로 넣어 만든 사람이 없다(V17). 그래서 projects는 created_by NULL 허용
+    C("created_at", "timestamptz", True, "now()", "생성 시각"),
+    C("created_by", "uuid", comment="생성자 (스탁 프로젝트는 NULL)"),
+    C("updated_at", "timestamptz", comment="수정 시각"),
+    C("updated_by", "uuid", comment="수정자"),
+    C("version", "integer", True, "0", "버전(낙관적 잠금)"),
+    *DEL()],
   uniques=[["project_code"]],
   checks=[inlist("status", ["ACTIVE", "COMPLETED", "CANCELLED"])],
   fks=[("customer_partner_id", "partners")])
@@ -558,7 +564,7 @@ T("project", "trade_lines", "거래 품목", [
     C("closed_at", "timestamptz", comment="잔량 마감 시각"),
     C("route", "varchar(20)", True, "'WAREHOUSE'", "경로(창고 경유/직납)"),
     C("note", "text", comment="비고"),
-    *AUD()],
+    *AUD(), *DEL()],
   uniques=[["document_id", "line_no"]],
   checks=["quantity > 0", "fulfilled_quantity >= 0", "closed_quantity >= 0",
           "opening_fulfilled_quantity + fulfilled_quantity + closed_quantity <= quantity",
@@ -947,6 +953,8 @@ INSERT INTO auth.permissions (code, name, description, sort_order) VALUES
     ('COST_EDIT', '금액 수정', '단가·부대비용·대여료·초기 재고 단가 넣기·고치기·비우기', 13);
 
 INSERT INTO inventory.cutover (id) VALUES (1);
+
+INSERT INTO project.projects (project_code, project_name) VALUES ('STOCK', '스탁');
 
 INSERT INTO auth.roles (code, name, description) VALUES
     ('ADMIN', '관리자', '모든 권한. 고치거나 지울 수 없다'),

@@ -183,7 +183,7 @@ admin ──(ReviewDecided 이벤트)──▶ 대상 모듈이 승인·반려 �
 | warehouse | partner(외부 위치의 상대 업체), user, common |
 | inventory | product, warehouse, partner(소유 업체·상대 거래처), admin, user, common |
 | equipment | product, warehouse, inventory, partner, project(기준일 전 납품 장비), admin, user, common |
-| project | product, partner, admin(변경 이력 제공), user, common |
+| project | product, partner, inventory(월 마감 여부, api만), admin(변경 이력 제공), user, common |
 | allocation | inventory, equipment, project, delivery, product, admin(배정 해제 알림), user, common |
 | delivery | project, inventory, equipment, product, partner, user, common. allocation·loan은 모른다 (규칙 8) |
 | loan | inventory, equipment, allocation, project, delivery(정산 방식 바꾸기의 납품 회차), partner, product, admin, user, common |

@@ -521,7 +521,7 @@ CREATE TABLE project.projects (
     status varchar(20) NOT NULL DEFAULT 'ACTIVE',
     note text,
     created_at timestamptz NOT NULL DEFAULT now(),
-    created_by uuid NOT NULL,
+    created_by uuid,
     updated_at timestamptz,
     updated_by uuid,
     version integer NOT NULL DEFAULT 0,
@@ -573,6 +573,8 @@ CREATE TABLE project.trade_lines (
     updated_at timestamptz,
     updated_by uuid,
     version integer NOT NULL DEFAULT 0,
+    deleted_at timestamptz,
+    deleted_by uuid,
     CONSTRAINT pk_trade_lines PRIMARY KEY (id),
     CONSTRAINT uq_trade_lines_document_id_line_no UNIQUE (document_id, line_no),
     CONSTRAINT ck_trade_lines_1 CHECK (quantity > 0),
@@ -1251,7 +1253,7 @@ ALTER TABLE inventory.monthly_stock_snapshots ADD CONSTRAINT ux_monthly_stock_sn
 CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment (product_id, serial_no) WHERE serial_no IS NOT NULL;
 -- 시리얼 부분 검색 인덱스(V16, pg_trgm)
 CREATE INDEX ix_equipment_serial_no_trgm ON equipment.equipment USING gin (serial_no public.gin_trgm_ops);
--- ux_trade_documents_partner_docno
+-- 거래처별 문서번호는 취소·삭제된 것까지 하나(V17, INV-31)
 CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents (partner_id, document_no) WHERE document_no IS NOT NULL;
 -- ux_review_requests_pending
 CREATE UNIQUE INDEX ux_review_requests_pending ON admin.review_requests (request_type, target_type, target_id) WHERE status = 'PENDING';
@@ -1661,7 +1663,7 @@ COMMENT ON COLUMN project.projects.customer_partner_id IS '주 고객사';
 COMMENT ON COLUMN project.projects.status IS '상태';
 COMMENT ON COLUMN project.projects.note IS '비고';
 COMMENT ON COLUMN project.projects.created_at IS '생성 시각';
-COMMENT ON COLUMN project.projects.created_by IS '생성자';
+COMMENT ON COLUMN project.projects.created_by IS '생성자 (스탁 프로젝트는 NULL)';
 COMMENT ON COLUMN project.projects.updated_at IS '수정 시각';
 COMMENT ON COLUMN project.projects.updated_by IS '수정자';
 COMMENT ON COLUMN project.projects.version IS '버전(낙관적 잠금)';
@@ -1703,6 +1705,8 @@ COMMENT ON COLUMN project.trade_lines.created_by IS '생성자';
 COMMENT ON COLUMN project.trade_lines.updated_at IS '수정 시각';
 COMMENT ON COLUMN project.trade_lines.updated_by IS '수정자';
 COMMENT ON COLUMN project.trade_lines.version IS '버전(낙관적 잠금)';
+COMMENT ON COLUMN project.trade_lines.deleted_at IS '삭제 시각';
+COMMENT ON COLUMN project.trade_lines.deleted_by IS '삭제자';
 COMMENT ON TABLE project.trade_document_changes IS '거래 문서 변경 이력';
 COMMENT ON COLUMN project.trade_document_changes.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN project.trade_document_changes.document_id IS '거래 문서';
@@ -2010,6 +2014,8 @@ INSERT INTO auth.permissions (code, name, description, sort_order) VALUES
     ('COST_EDIT', '금액 수정', '단가·부대비용·대여료·초기 재고 단가 넣기·고치기·비우기', 13);
 
 INSERT INTO inventory.cutover (id) VALUES (1);
+
+INSERT INTO project.projects (project_code, project_name) VALUES ('STOCK', '스탁');
 
 INSERT INTO auth.roles (code, name, description) VALUES
     ('ADMIN', '관리자', '모든 권한. 고치거나 지울 수 없다'),
