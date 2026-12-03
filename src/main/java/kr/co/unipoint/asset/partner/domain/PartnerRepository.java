@@ -15,5 +15,8 @@ public interface PartnerRepository {
      */
     Optional<Partner> findForUpdate(UUID id);
 
+    /** 행을 공유 잠금(FOR SHARE)하고 사용 여부를 준다. 없거나 삭제됐으면 빈 값 ({@code PartnerLookup.lockActive}). */
+    Optional<Boolean> lockActive(UUID id);
+
     Partner saveAndFlush(Partner partner);
 }

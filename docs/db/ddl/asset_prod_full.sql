@@ -1211,9 +1211,9 @@ CREATE UNIQUE INDEX ux_product_categories_code ON product.product_categories (co
 CREATE UNIQUE INDEX ux_products_item_code ON product.products (item_code);
 -- ux_bundles_bundle_code
 CREATE UNIQUE INDEX ux_bundles_bundle_code ON product.bundles (bundle_code);
--- ux_warehouses_warehouse_code
+-- 창고 코드는 삭제된 것까지 하나(V12, 테이블 정의서 3.6)
 CREATE UNIQUE INDEX ux_warehouses_warehouse_code ON warehouse.warehouses (warehouse_code);
--- ux_locations_location_code
+-- 위치 코드는 삭제된 것까지 하나(V12, 테이블 정의서 3.7)
 CREATE UNIQUE INDEX ux_locations_location_code ON warehouse.locations (location_code);
 -- 사업자등록번호는 값이 있으면 삭제된 것까지 하나(V11, API 명세서 1.9)
 CREATE UNIQUE INDEX ux_partners_business_reg_no ON partner.partners (business_reg_no) WHERE business_reg_no IS NOT NULL;

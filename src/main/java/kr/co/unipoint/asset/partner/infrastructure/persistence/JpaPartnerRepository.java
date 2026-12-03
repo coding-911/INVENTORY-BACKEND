@@ -16,4 +16,10 @@ interface JpaPartnerRepository extends JpaRepository<Partner, UUID>, PartnerRepo
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Partner p WHERE p.id = :id")
     Optional<Partner> findForUpdate(UUID id);
+
+    @Override
+    @Query(
+            value = "SELECT is_active FROM partner.partners WHERE id = :id AND deleted_at IS NULL FOR SHARE",
+            nativeQuery = true)
+    Optional<Boolean> lockActive(UUID id);
 }

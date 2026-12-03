@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V11을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V12을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -1115,6 +1115,10 @@ CREATE UNIQUE INDEX ux_spring_session_session_id ON auth.spring_session (session
 CREATE UNIQUE INDEX ux_product_categories_code ON product.product_categories (code);
 -- Item Code는 삭제된 것까지 하나(V10, INV-79)
 CREATE UNIQUE INDEX ux_products_item_code ON product.products (item_code);
+-- 창고 코드는 삭제된 것까지 하나(V12, 테이블 정의서 3.6)
+CREATE UNIQUE INDEX ux_warehouses_warehouse_code ON warehouse.warehouses (warehouse_code);
+-- 위치 코드는 삭제된 것까지 하나(V12, 테이블 정의서 3.7)
+CREATE UNIQUE INDEX ux_locations_location_code ON warehouse.locations (location_code);
 -- 사업자등록번호는 값이 있으면 삭제된 것까지 하나(V11, API 명세서 1.9)
 CREATE UNIQUE INDEX ux_partners_business_reg_no ON partner.partners (business_reg_no) WHERE business_reg_no IS NOT NULL;
 -- 원장 수정·삭제 차단 함수(INV-01)
@@ -1892,6 +1896,8 @@ COMMIT;
 --   ux_product_categories_code                 품목군 코드는 삭제된 것까지 하나(V9, ADR-13)
 --   ux_products_item_code                      Item Code는 삭제된 것까지 하나(V10, INV-79)
 --   ux_partners_business_reg_no                사업자등록번호는 값이 있으면 삭제된 것까지 하나(V11, API 명세서 1.9)
+--   ux_warehouses_warehouse_code               창고 코드는 삭제된 것까지 하나(V12, 테이블 정의서 3.6)
+--   ux_locations_location_code                 위치 코드는 삭제된 것까지 하나(V12, 테이블 정의서 3.7)
 
 -- 운영 계정 권한 (원장 보호, INV-01):
 -- REVOKE UPDATE, DELETE ON inventory.ledger_entries FROM app_user;
