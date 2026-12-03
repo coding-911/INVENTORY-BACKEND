@@ -22,6 +22,12 @@ interface JpaCategoryRepository extends JpaRepository<Category, UUID>, CategoryR
     Optional<Category> findForUpdate(UUID id);
 
     @Override
+    @Query(
+            value = "SELECT is_active FROM product.product_categories WHERE id = :id AND deleted_at IS NULL FOR SHARE",
+            nativeQuery = true)
+    Optional<Boolean> lockActiveForProduct(UUID id);
+
+    @Override
     @Query(value = "SELECT EXISTS (SELECT 1 FROM product.products WHERE category_id = :id)", nativeQuery = true)
     boolean isUsedByProduct(UUID id);
 }

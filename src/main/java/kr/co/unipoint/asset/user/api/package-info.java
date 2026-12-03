@@ -1,4 +1,4 @@
-/** 다른 모듈이 쓰는 user의 공개 영역: 로그인한 사람({@link kr.co.unipoint.asset.user.api.LoginUser}). */
+/** 다른 모듈이 쓰는 user의 공개 영역: 로그인한 사람({@link kr.co.unipoint.asset.user.api.LoginUser}), 사람 이름({@link kr.co.unipoint.asset.user.api.UserNames}). */
 @NamedInterface("api")
 package kr.co.unipoint.asset.user.api;
 
