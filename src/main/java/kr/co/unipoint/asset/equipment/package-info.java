@@ -3,7 +3,7 @@
         allowedDependencies = {
             "product",
             "warehouse",
-            "inventory",
+            "inventory :: api",
             "partner",
             "project",
             "admin",

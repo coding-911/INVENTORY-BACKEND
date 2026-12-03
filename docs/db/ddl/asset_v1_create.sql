@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V14를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V15를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -1010,6 +1010,7 @@ CREATE INDEX ix_locations_warehouse_id ON warehouse.locations (warehouse_id);
 CREATE INDEX ix_locations_partner_id ON warehouse.locations (partner_id);
 CREATE INDEX ix_partner_roles_partner_id ON partner.partner_roles (partner_id);
 CREATE INDEX ix_contacts_partner_id ON partner.contacts (partner_id);
+CREATE INDEX ix_stock_transactions_business_date ON inventory.stock_transactions (business_date);
 CREATE INDEX ix_stock_transactions_related_transaction_id ON inventory.stock_transactions (related_transaction_id);
 CREATE INDEX ix_stock_transactions_counterparty_partner_id ON inventory.stock_transactions (counterparty_partner_id);
 CREATE INDEX ix_ledger_entries_product_id_location_id_stock_condition_o ON inventory.ledger_entries (product_id, location_id, stock_condition, owner_type, owner_partner_id, business_date);
@@ -1131,6 +1132,8 @@ CREATE UNIQUE INDEX ux_warehouses_warehouse_code ON warehouse.warehouses (wareho
 CREATE UNIQUE INDEX ux_locations_location_code ON warehouse.locations (location_code);
 -- 사업자등록번호는 값이 있으면 삭제된 것까지 하나(V11, API 명세서 1.9)
 CREATE UNIQUE INDEX ux_partners_business_reg_no ON partner.partners (business_reg_no) WHERE business_reg_no IS NOT NULL;
+-- 처리 번호 시퀀스(V15, 테이블 정의서 4.1)
+CREATE SEQUENCE inventory.sq_stock_transactions_no;
 -- 원장 수정·삭제 차단 함수(INV-01)
 CREATE OR REPLACE FUNCTION inventory.fn_ledger_entries_append_only()
 RETURNS trigger LANGUAGE plpgsql AS $$
@@ -1920,6 +1923,7 @@ COMMIT;
 --   ux_locations_location_code                 위치 코드는 삭제된 것까지 하나(V12, 테이블 정의서 3.7)
 --   ux_equipment_product_serial                같은 제품 안에서 시리얼은 하나(V13, INV-17)
 --   ck_cutover_1                               기준일은 한 행(V14, INV-58)
+--   sq_stock_transactions_no                   처리 번호 시퀀스(V15, 테이블 정의서 4.1)
 
 -- 운영 계정 권한 (원장 보호, INV-01):
 -- REVOKE UPDATE, DELETE ON inventory.ledger_entries FROM app_user;

@@ -18,6 +18,7 @@ FP="
 select 'col '||table_schema||'.'||table_name||'.'||column_name||' '||data_type||' '||is_nullable||' '||coalesce(column_default,'') from information_schema.columns where table_schema not in ('pg_catalog','information_schema')
 union all select 'con '||n.nspname||'.'||t.relname||'.'||c.conname||' '||pg_get_constraintdef(c.oid) from pg_constraint c join pg_class t on t.oid=c.conrelid join pg_namespace n on n.oid=t.relnamespace where n.nspname not in ('pg_catalog','information_schema')
 union all select 'idx '||schemaname||'.'||indexname||' '||indexdef from pg_indexes where schemaname not in ('pg_catalog','information_schema')
+union all select 'seq '||sequence_schema||'.'||sequence_name||' '||data_type from information_schema.sequences
 union all select 'trg '||tgrelid::regclass||'.'||tgname||' '||pg_get_triggerdef(oid) from pg_trigger where not tgisinternal
 union all select 'fn '||p.oid::regprocedure::text||' '||md5(prosrc) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname not in ('pg_catalog','information_schema')
 union all select 'cmt '||c.oid::regclass||'.'||coalesce(a.attname,'')||' '||d.description from pg_description d join pg_class c on c.oid=d.objoid left join pg_attribute a on a.attrelid=c.oid and a.attnum=d.objsubid and d.objsubid>0 join pg_namespace n on n.oid=c.relnamespace where n.nspname not in ('pg_catalog','information_schema')

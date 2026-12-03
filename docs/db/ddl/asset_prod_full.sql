@@ -1104,6 +1104,7 @@ CREATE INDEX ix_locations_warehouse_id ON warehouse.locations (warehouse_id);
 CREATE INDEX ix_locations_partner_id ON warehouse.locations (partner_id);
 CREATE INDEX ix_partner_roles_partner_id ON partner.partner_roles (partner_id);
 CREATE INDEX ix_contacts_partner_id ON partner.contacts (partner_id);
+CREATE INDEX ix_stock_transactions_business_date ON inventory.stock_transactions (business_date);
 CREATE INDEX ix_stock_transactions_related_transaction_id ON inventory.stock_transactions (related_transaction_id);
 CREATE INDEX ix_stock_transactions_counterparty_partner_id ON inventory.stock_transactions (counterparty_partner_id);
 CREATE INDEX ix_ledger_entries_product_id_location_id_stock_condition_o ON inventory.ledger_entries (product_id, location_id, stock_condition, owner_type, owner_partner_id, business_date);
@@ -1227,6 +1228,8 @@ CREATE UNIQUE INDEX ux_warehouses_warehouse_code ON warehouse.warehouses (wareho
 CREATE UNIQUE INDEX ux_locations_location_code ON warehouse.locations (location_code);
 -- 사업자등록번호는 값이 있으면 삭제된 것까지 하나(V11, API 명세서 1.9)
 CREATE UNIQUE INDEX ux_partners_business_reg_no ON partner.partners (business_reg_no) WHERE business_reg_no IS NOT NULL;
+-- 처리 번호 시퀀스(V15, 테이블 정의서 4.1)
+CREATE SEQUENCE inventory.sq_stock_transactions_no;
 -- 원장 수정·삭제 차단 함수(INV-01)
 CREATE OR REPLACE FUNCTION inventory.fn_ledger_entries_append_only()
 RETURNS trigger LANGUAGE plpgsql AS $$

@@ -48,6 +48,20 @@ public enum ErrorCode {
     ROLE_LOCKED(HttpStatus.BAD_REQUEST, "관리자 역할은 바꾸거나 지울 수 없습니다"),
     ROLE_IN_USE(HttpStatus.BAD_REQUEST, "이 역할을 쓰는 계정이 있어 지울 수 없습니다"),
     ROLE_COST_EDIT_WITHOUT_VIEW(HttpStatus.BAD_REQUEST, "금액 수정에는 금액 보기가 함께 있어야 합니다"),
+    BUSINESS_DATE_FUTURE(HttpStatus.BAD_REQUEST, "미래 날짜로는 처리할 수 없습니다"),
+    BUSINESS_DATE_TOO_OLD(HttpStatus.BAD_REQUEST, "7일보다 지난 날짜는 기록 정정 권한이 있어야 처리할 수 있습니다"),
+    PERIOD_CLOSED(HttpStatus.BAD_REQUEST, "마감된 기간입니다"),
+    STOCK_COUNT_LOCKED(HttpStatus.BAD_REQUEST, "실사 중인 위치·제품입니다"),
+    STOCK_INSUFFICIENT(HttpStatus.BAD_REQUEST, "재고가 부족합니다"),
+    STOCK_NEGATIVE_ON_PAST_DATE(HttpStatus.BAD_REQUEST, "지난 날짜 재고가 음수가 됩니다"),
+    EQUIPMENT_STATE_INVALID(HttpStatus.BAD_REQUEST, "장비 상태가 맞지 않아 처리할 수 없습니다"),
+    EQUIPMENT_DATE_ORDER(HttpStatus.BAD_REQUEST, "장비의 마지막 처리일보다 앞선 날짜입니다"),
+    SERIAL_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 등록된 시리얼입니다"),
+    SERIAL_COUNT_MISMATCH(HttpStatus.BAD_REQUEST, "수량과 장비 수가 다릅니다"),
+    PRODUCT_INACTIVE(HttpStatus.BAD_REQUEST, "사용 중지된 제품입니다"),
+    LOCATION_INACTIVE(HttpStatus.BAD_REQUEST, "사용 중지된 위치입니다"),
+    OPENING_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "초기 재고를 넣을 수 없습니다"),
+    CUTOVER_LOCKED(HttpStatus.BAD_REQUEST, "초기 재고·기준일 이전 납품 장비가 있거나 마감된 달이 있어 기준일을 바꿀 수 없습니다"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다");
 
     private final HttpStatus status;

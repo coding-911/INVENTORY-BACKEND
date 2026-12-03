@@ -282,6 +282,9 @@ T("inventory", "stock_transactions", "처리 묶음(원장 헤더)", [
     C("posted_by", "uuid", comment="확정자")],
   uniques=[["transaction_no"], ["request_id"]],
   checks=[inlist("transaction_type", TX_TYPES), inlist("status", ["DRAFT", "POSTED"])],
+  # 처리 이력 목록의 기본 정렬(업무 날짜)과 처리 번호 ST-날짜-번호의 번호 (Flyway V15)
+  indexes=[["business_date"]],
+  pg_extra=["CREATE SEQUENCE inventory.sq_stock_transactions_no;"],
   fks=[("related_transaction_id", "stock_transactions"),
        ("counterparty_partner_id", "partners")])
 

@@ -1,0 +1,252 @@
+package kr.co.unipoint.asset.equipment.infrastructure.persistence;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import kr.co.unipoint.asset.common.api.SortColumns;
+import kr.co.unipoint.asset.equipment.application.EquipmentEventView;
+import kr.co.unipoint.asset.equipment.application.EquipmentEventView.SourceRef;
+import kr.co.unipoint.asset.equipment.application.EquipmentEventView.UserRef;
+import kr.co.unipoint.asset.equipment.application.EquipmentFilter;
+import kr.co.unipoint.asset.equipment.application.EquipmentQueries;
+import kr.co.unipoint.asset.equipment.application.EquipmentView;
+import kr.co.unipoint.asset.equipment.application.EquipmentView.LocationRef;
+import kr.co.unipoint.asset.equipment.application.EquipmentView.PartnerRef;
+import kr.co.unipoint.asset.equipment.application.EquipmentView.ProductRef;
+import kr.co.unipoint.asset.equipment.application.EquipmentView.ProjectRef;
+import kr.co.unipoint.asset.equipment.application.EquipmentView.WarrantySummary;
+import kr.co.unipoint.asset.equipment.domain.EquipmentStatus;
+import kr.co.unipoint.asset.equipment.domain.OriginType;
+import kr.co.unipoint.asset.equipment.domain.SerialStatus;
+import kr.co.unipoint.asset.inventory.api.OwnerType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+/** {@link EquipmentQueries}의 JdbcClient 구현. 제품·위치·거래처·프로젝트는 아래 모듈 테이블을 JOIN해 이름을 붙인다. */
+@Component
+class JdbcEquipmentQueries implements EquipmentQueries {
+
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
+    private static final String COLUMNS = """
+            SELECT q.id, q.product_id, p.item_code, p.product_name, q.serial_no, q.serial_status, q.status,
+                   q.current_location_id, l.location_code, l.location_name, l.location_type,
+                   q.owner_type, q.owner_partner_id, op.partner_name AS op_name,
+                   q.project_id, pj.project_code, pj.project_name,
+                   q.delivered_partner_id, dp.partner_name AS dp_name,
+                   q.replaced_by_equipment_id, rp.id AS replaces_id, q.origin_type, q.last_event_date,
+                   w.status AS w_status, w.start_date AS w_start, w.end_date AS w_end, q.version
+            """;
+
+    private static final String FROM = """
+            FROM equipment.equipment q
+            JOIN product.products p ON p.id = q.product_id
+            LEFT JOIN warehouse.locations l ON l.id = q.current_location_id
+            LEFT JOIN partner.partners op ON op.id = q.owner_partner_id
+            LEFT JOIN project.projects pj ON pj.id = q.project_id
+            LEFT JOIN partner.partners dp ON dp.id = q.delivered_partner_id
+            LEFT JOIN equipment.warranties w ON w.equipment_id = q.id
+            LEFT JOIN LATERAL (
+                SELECT r.id FROM equipment.equipment r WHERE r.replaced_by_equipment_id = q.id ORDER BY r.id LIMIT 1
+            ) rp ON TRUE
+            WHERE TRUE
+            """;
+
+    static final SortColumns SORT = new SortColumns(
+            Map.of(
+                    "serialNo", "q.serial_no",
+                    "itemCode", "p.item_code",
+                    "productName", "p.product_name",
+                    "status", "q.status",
+                    "lastEventDate", "q.last_event_date"),
+            "q.id");
+
+    private final JdbcClient jdbc;
+
+    JdbcEquipmentQueries(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public Page<EquipmentView> findPage(EquipmentFilter filter, Pageable pageable) {
+        List<String> conditions = new ArrayList<>();
+        Map<String, Object> params = new HashMap<>();
+        if (filter.serialNo() != null) {
+            conditions.add("q.serial_no ILIKE :serialNo");
+            params.put("serialNo", "%" + escapeLike(filter.serialNo()) + "%");
+        }
+        if (filter.productId() != null) {
+            conditions.add("q.product_id = :productId");
+            params.put("productId", filter.productId());
+        }
+        if (!filter.statuses().isEmpty()) {
+            conditions.add("q.status IN (:statuses)");
+            params.put("statuses", filter.statuses().stream().map(Enum::name).toList());
+        }
+        if (filter.serialStatus() != null) {
+            conditions.add("q.serial_status = :serialStatus");
+            params.put("serialStatus", filter.serialStatus().name());
+        }
+        if (filter.locationId() != null) {
+            conditions.add("q.current_location_id = :locationId");
+            params.put("locationId", filter.locationId());
+        }
+        if (filter.projectId() != null) {
+            conditions.add("q.project_id = :projectId");
+            params.put("projectId", filter.projectId());
+        }
+        if (filter.deliveredPartnerId() != null) {
+            conditions.add("q.delivered_partner_id = :deliveredPartnerId");
+            params.put("deliveredPartnerId", filter.deliveredPartnerId());
+        }
+        if (filter.originType() != null) {
+            conditions.add("q.origin_type = :originType");
+            params.put("originType", filter.originType().name());
+        }
+        String where = conditions.stream().map(c -> "AND " + c + "\n").reduce("", String::concat);
+        long total = jdbc.sql(
+                        "SELECT count(*) FROM equipment.equipment q JOIN product.products p ON p.id = q.product_id "
+                                + "WHERE TRUE\n" + where)
+                .params(params)
+                .query(Long.class)
+                .single();
+        Sort sort = pageable.getSort().isSorted() ? pageable.getSort() : Sort.by("itemCode", "serialNo");
+        List<EquipmentView> items = total == 0
+                ? List.of()
+                : jdbc.sql(COLUMNS + FROM + where + SORT.orderBy(sort) + " LIMIT :limit OFFSET :offset")
+                        .params(params)
+                        .param("limit", pageable.getPageSize())
+                        .param("offset", pageable.getOffset())
+                        .query((rs, n) -> equipment(rs))
+                        .list();
+        return new PageImpl<>(items, pageable, total);
+    }
+
+    @Override
+    public Optional<EquipmentView> find(UUID id) {
+        return jdbc.sql(COLUMNS + FROM + "AND q.id = :id")
+                .param("id", id)
+                .query((rs, n) -> equipment(rs))
+                .optional();
+    }
+
+    @Override
+    public List<EquipmentEventView> findEvents(UUID equipmentId) {
+        return jdbc.sql("""
+                        SELECT ev.id, ev.event_type, ev.business_date, ev.from_status, ev.to_status,
+                               ev.from_location_id, fl.location_code AS fl_code, fl.location_name AS fl_name,
+                               fl.location_type AS fl_type, ev.to_location_id, tl.location_code AS tl_code,
+                               tl.location_name AS tl_name, tl.location_type AS tl_type, ev.old_value, ev.new_value,
+                               ev.source_type, ev.source_id, ev.ledger_entry_id, ev.note, ev.created_by,
+                               u.name AS created_by_name, ev.created_at
+                        FROM equipment.equipment_events ev
+                        LEFT JOIN warehouse.locations fl ON fl.id = ev.from_location_id
+                        LEFT JOIN warehouse.locations tl ON tl.id = ev.to_location_id
+                        LEFT JOIN auth.users u ON u.id = ev.created_by
+                        WHERE ev.equipment_id = :id
+                        ORDER BY ev.business_date, ev.created_at, ev.id
+                        """)
+                .param("id", equipmentId)
+                .query((rs, n) -> new EquipmentEventView(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("event_type"),
+                        rs.getObject("business_date", LocalDate.class),
+                        status(rs.getString("from_status")),
+                        status(rs.getString("to_status")),
+                        location(rs, "from_location_id", "fl_code", "fl_name", "fl_type"),
+                        location(rs, "to_location_id", "tl_code", "tl_name", "tl_type"),
+                        rs.getString("old_value"),
+                        rs.getString("new_value"),
+                        rs.getString("source_type") == null
+                                ? null
+                                : new SourceRef(rs.getString("source_type"), rs.getObject("source_id", UUID.class)),
+                        rs.getObject("ledger_entry_id", UUID.class),
+                        rs.getString("note"),
+                        new UserRef(rs.getObject("created_by", UUID.class), rs.getString("created_by_name")),
+                        seoul(rs.getObject("created_at", OffsetDateTime.class))))
+                .list();
+    }
+
+    @Override
+    public Map<UUID, String> findSerials(Collection<UUID> ids) {
+        Map<UUID, String> result = new HashMap<>();
+        jdbc.sql("SELECT id, serial_no FROM equipment.equipment WHERE id IN (:ids)")
+                .param("ids", ids)
+                .query(rs -> {
+                    result.put(rs.getObject("id", UUID.class), rs.getString("serial_no"));
+                });
+        return result;
+    }
+
+    private static EquipmentView equipment(ResultSet rs) throws SQLException {
+        String warrantyStatus = rs.getString("w_status");
+        UUID projectId = rs.getObject("project_id", UUID.class);
+        return new EquipmentView(
+                rs.getObject("id", UUID.class),
+                new ProductRef(
+                        rs.getObject("product_id", UUID.class),
+                        rs.getString("item_code"),
+                        rs.getString("product_name")),
+                rs.getString("serial_no"),
+                SerialStatus.valueOf(rs.getString("serial_status")),
+                EquipmentStatus.valueOf(rs.getString("status")),
+                location(rs, "current_location_id", "location_code", "location_name", "location_type"),
+                OwnerType.valueOf(rs.getString("owner_type")),
+                partner(rs, "owner_partner_id", "op_name"),
+                projectId == null
+                        ? null
+                        : new ProjectRef(projectId, rs.getString("project_code"), rs.getString("project_name")),
+                partner(rs, "delivered_partner_id", "dp_name"),
+                rs.getObject("replaced_by_equipment_id", UUID.class),
+                rs.getObject("replaces_id", UUID.class),
+                OriginType.valueOf(rs.getString("origin_type")),
+                rs.getObject("last_event_date", LocalDate.class),
+                warrantyStatus == null
+                        ? null
+                        : new WarrantySummary(
+                                warrantyStatus,
+                                rs.getObject("w_start", LocalDate.class),
+                                rs.getObject("w_end", LocalDate.class)),
+                rs.getInt("version"),
+                null);
+    }
+
+    private static LocationRef location(ResultSet rs, String id, String code, String name, String type)
+            throws SQLException {
+        UUID value = rs.getObject(id, UUID.class);
+        return value == null
+                ? null
+                : new LocationRef(value, rs.getString(code), rs.getString(name), rs.getString(type));
+    }
+
+    private static PartnerRef partner(ResultSet rs, String id, String name) throws SQLException {
+        UUID value = rs.getObject(id, UUID.class);
+        return value == null ? null : new PartnerRef(value, rs.getString(name));
+    }
+
+    private static EquipmentStatus status(String value) {
+        return value == null ? null : EquipmentStatus.valueOf(value);
+    }
+
+    /** {@code ILIKE}에서 {@code %}·{@code _}·{@code \}를 글자 그대로 찾게 한다. */
+    private static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    private static OffsetDateTime seoul(OffsetDateTime value) {
+        return value == null ? null : value.atZoneSameInstant(SEOUL).toOffsetDateTime();
+    }
+}

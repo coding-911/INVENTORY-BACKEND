@@ -1,0 +1,19 @@
+package kr.co.unipoint.asset.equipment.domain;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+
+/** 장비 저장소. 구현은 {@code infrastructure/persistence}. */
+public interface EquipmentRepository {
+
+    <S extends Equipment> List<S> saveAllAndFlush(Iterable<S> equipment);
+
+    /** id 순서로 잠근다(PESSIMISTIC_WRITE). 없는 id는 결과에 없다. */
+    List<Equipment> lockAll(Collection<UUID> ids);
+
+    /** 주어진 제품들에 이미 있는, 주어진 시리얼 중 하나인 장비의 (제품, 시리얼). 짝 맞춤은 부르는 쪽이 한다. */
+    List<ProductSerial> existingSerials(Collection<UUID> productIds, Collection<String> serialNos);
+
+    boolean existsByOriginType(OriginType originType);
+}

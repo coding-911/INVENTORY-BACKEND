@@ -1,0 +1,203 @@
+package kr.co.unipoint.asset.inventory;
+
+import static kr.co.unipoint.asset.support.StockFixtures.read;
+import static kr.co.unipoint.asset.support.StockFixtures.today;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import jakarta.servlet.http.Cookie;
+import java.util.UUID;
+import kr.co.unipoint.asset.support.StockFixtures;
+import kr.co.unipoint.asset.support.TestLogins;
+import kr.co.unipoint.asset.support.TestcontainersConfiguration;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+/** 재고 목록, 처리 묶음 목록·상세, 장비 목록 (API 목록 "재고 목록", "처리 묶음 …", "장비 목록"). 로그인한 누구나. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class StockReadApiTest {
+
+    @Autowired
+    MockMvcTester mvc;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    PasswordEncoder passwordEncoder;
+
+    StockFixtures fixtures;
+    Cookie adjuster;
+    Cookie viewer;
+
+    @BeforeEach
+    void setUp() {
+        fixtures = new StockFixtures(jdbc, mvc);
+        TestLogins logins = new TestLogins(mvc, jdbc, passwordEncoder);
+        adjuster = logins.loginWithPermissions("STOCK_ADJUST", "STOCK_OPERATE");
+        viewer = logins.loginWithPermissions();
+        fixtures.cutover();
+    }
+
+    @Test
+    void 재고는_키마다_제품별_위치별로_볼_수_있다() {
+        UUID product = fixtures.product(false);
+        UUID a = fixtures.internalLocation();
+        UUID b = fixtures.internalLocation();
+        fixtures.open(adjuster, product, a, 4, null);
+        fixtures.open(adjuster, product, b, 6, null);
+        fixtures.transfer(adjuster, today(), product, a, b, 4, null);
+
+        MvcTestResult rows = fixtures.get(viewer, "/api/v1/inventory/stock?productId={id}", product);
+        assertThat(rows).hasStatus(HttpStatus.OK);
+        assertThat(rows).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(rows)
+                .bodyJson()
+                .extractingPath("$.data.items[0].location.id")
+                .isEqualTo(b.toString());
+        assertThat(rows).bodyJson().extractingPath("$.data.items[0].quantity").isEqualTo(10);
+        assertThat(rows)
+                .bodyJson()
+                .extractingPath("$.data.items[0].warehouse.warehouseCode")
+                .isNotNull();
+        assertThat(rows)
+                .bodyJson()
+                .extractingPath("$.data.items[0].conditionQuantities")
+                .isNull();
+
+        MvcTestResult withZero =
+                fixtures.get(viewer, "/api/v1/inventory/stock?productId={id}&includeZero=true", product);
+        assertThat(withZero).bodyJson().extractingPath("$.data.totalCount").isEqualTo(2);
+
+        MvcTestResult byProduct =
+                fixtures.get(viewer, "/api/v1/inventory/stock?productId={id}&groupBy=PRODUCT", product);
+        assertThat(byProduct)
+                .bodyJson()
+                .extractingPath("$.data.items[0].quantity")
+                .isEqualTo(10);
+        assertThat(byProduct)
+                .bodyJson()
+                .extractingPath("$.data.items[0].location")
+                .isNull();
+        assertThat(byProduct)
+                .bodyJson()
+                .extractingPath("$.data.items[0].conditionQuantities.AVAILABLE")
+                .isEqualTo(10);
+        assertThat(byProduct)
+                .bodyJson()
+                .extractingPath("$.data.items[0].allocatedQuantity")
+                .isEqualTo(0);
+        assertThat(byProduct)
+                .bodyJson()
+                .extractingPath("$.data.items[0].allocatableQuantity")
+                .isEqualTo(10);
+
+        MvcTestResult byLocation = fixtures.get(viewer, "/api/v1/inventory/stock?locationId={id}&groupBy=LOCATION", b);
+        assertThat(byLocation)
+                .bodyJson()
+                .extractingPath("$.data.items[0].location.id")
+                .isEqualTo(b.toString());
+        assertThat(byLocation)
+                .bodyJson()
+                .extractingPath("$.data.items[0].product")
+                .isNull();
+        assertThat(byLocation)
+                .bodyJson()
+                .extractingPath("$.data.items[0].quantity")
+                .isEqualTo(10);
+
+        assertThat(fixtures.get(viewer, "/api/v1/inventory/stock?sort=nothing"))
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
+    void 처리_묶음은_조건으로_찾고_상세에서_줄을_본다() {
+        UUID product = fixtures.product(true);
+        UUID a = fixtures.internalLocation();
+        String serial = StockFixtures.newCode("SN");
+        MvcTestResult opened = fixtures.open(adjuster, product, a, 1, "[{\"serialNo\":\"%s\"}]".formatted(serial));
+        String equipmentId = read(opened, "$.data.lines[0].equipment.id");
+        MvcTestResult moved = fixtures.transfer(
+                adjuster, today(), product, a, fixtures.internalLocation(), 1, "[\"%s\"]".formatted(equipmentId));
+
+        MvcTestResult list = fixtures.get(viewer, "/api/v1/inventory/stock-transaction?equipmentId={id}", equipmentId);
+        assertThat(list).hasStatus(HttpStatus.OK);
+        assertThat(list).bodyJson().extractingPath("$.data.totalCount").isEqualTo(2);
+        assertThat(list)
+                .bodyJson()
+                .extractingPath("$.data.items[0].transactionType")
+                .isEqualTo("TRANSFER");
+        assertThat(list).bodyJson().doesNotHavePath("$.data.items[0].lines");
+        assertThat(list)
+                .bodyJson()
+                .extractingPath("$.data.items[0].reversedBy.length()")
+                .isEqualTo(0);
+
+        MvcTestResult filtered = fixtures.get(
+                viewer, "/api/v1/inventory/stock-transaction?productId={id}&transactionType=OPENING", product);
+        assertThat(filtered).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+
+        String transferId = read(moved, "$.data.id");
+        MvcTestResult detail = fixtures.get(viewer, "/api/v1/inventory/stock-transaction/{id}", transferId);
+        assertThat(detail).bodyJson().extractingPath("$.data.lines.length()").isEqualTo(2);
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.lines[0].equipment.serialNo")
+                .isEqualTo(serial);
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.lines[0].itemCodeSnapshot")
+                .isNotNull();
+
+        assertThat(fixtures.get(viewer, "/api/v1/inventory/stock-transaction/{id}", UUID.randomUUID()))
+                .hasStatus(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void 장비는_시리얼_일부와_상태로_찾는다() {
+        UUID product = fixtures.product(true);
+        UUID location = fixtures.internalLocation();
+        String serial = StockFixtures.newCode("FIND");
+        fixtures.open(
+                adjuster,
+                product,
+                location,
+                2,
+                "[{\"serialNo\":\"%s\"},{\"serialNo\":\"%s\"}]".formatted(serial, StockFixtures.newCode("SN")));
+
+        MvcTestResult bySerial = fixtures.get(
+                viewer,
+                "/api/v1/equipment?serialNo={s}",
+                serial.substring(2, 10).toLowerCase());
+        assertThat(bySerial).hasStatus(HttpStatus.OK);
+        assertThat(bySerial).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(bySerial)
+                .bodyJson()
+                .extractingPath("$.data.items[0].serialNo")
+                .isEqualTo(serial);
+        assertThat(bySerial).bodyJson().doesNotHavePath("$.data.items[0].events");
+        assertThat(bySerial)
+                .bodyJson()
+                .extractingPath("$.data.items[0].currentLocation.locationType")
+                .isEqualTo("INTERNAL");
+
+        MvcTestResult byLocation =
+                fixtures.get(viewer, "/api/v1/equipment?locationId={l}&status=IN_STOCK&status=DEFECTIVE", location);
+        assertThat(byLocation).bodyJson().extractingPath("$.data.totalCount").isEqualTo(2);
+
+        assertThat(fixtures.get(viewer, "/api/v1/equipment/{id}", UUID.randomUUID()))
+                .hasStatus(HttpStatus.NOT_FOUND);
+    }
+}
