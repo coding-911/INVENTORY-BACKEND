@@ -33,6 +33,12 @@ public interface SerialEquipments {
     /** 원장 줄을 저장한 뒤 부른다. 장비를 줄의 위치·상태로 옮기고 마지막 처리일을 바꾸고 이력을 남긴다. */
     void recordLedger(List<LedgerEvent> events, UUID actorId);
 
+    /**
+     * 출고 원장 줄을 저장한 뒤 부른다. 장비를 납품 완료로 바꾸고 재고 자리를 비우고 납품처·프로젝트·마지막 처리일을 적고 이력을 남긴다. 장비는 {@link #lockAt}으로
+     * 먼저 본다.
+     */
+    void recordDelivery(List<DeliveryEvent> events, UUID actorId);
+
     /** 기준일 이전 납품 장비가 하나라도 있는지. 있으면 기준일을 바꿀 수 없다(INV-58). */
     boolean hasPreCutoverDelivery();
 
@@ -75,6 +81,21 @@ public interface SerialEquipments {
             LocalDate businessDate,
             UUID toLocationId,
             StockCondition toCondition,
+            UUID ledgerEntryId,
+            String note) {}
+
+    /**
+     * 출고 원장 줄 하나에 따른 장비 납품.
+     *
+     * @param eventType 처리 유형(예: {@code ISSUE})
+     * @param ledgerEntryId 장비가 나간 원장 줄
+     */
+    record DeliveryEvent(
+            UUID equipmentId,
+            String eventType,
+            LocalDate businessDate,
+            UUID projectId,
+            UUID deliveredPartnerId,
             UUID ledgerEntryId,
             String note) {}
 }

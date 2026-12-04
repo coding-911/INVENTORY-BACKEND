@@ -143,8 +143,8 @@ public class TradeDocument {
         touch(actorId);
     }
 
-    /** 발주 입고 수량을 품목에 더하고, 마감 사유가 있으면 남은 잔량을 마감한다. */
-    public void receive(TradeLine line, int quantity, String closeReason, UUID actorId) {
+    /** 입고·출고 수량을 품목에 더하고, 마감 사유가 있으면 남은 잔량을 마감한다. */
+    public void fulfill(TradeLine line, int quantity, String closeReason, UUID actorId) {
         line.fulfill(quantity, actorId);
         if (closeReason != null) {
             line.closeRemaining(closeReason, actorId);

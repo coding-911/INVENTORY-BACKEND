@@ -1,6 +1,6 @@
 /**
- * 다른 모듈이 쓰는 project의 공개 영역: 발주 입고가 문서 품목을 잠그고 처리 수량을 올리는 일({@link
- * kr.co.unipoint.asset.project.api.PurchaseReceipts}), 프로젝트·문서 확인({@link kr.co.unipoint.asset.project.api.ProjectLookup}).
+ * 다른 모듈이 쓰는 project의 공개 영역: 발주 입고·창고 출고가 문서 품목을 잠그고 처리 수량을 올리는 일({@link
+ * kr.co.unipoint.asset.project.api.TradeFulfillments}), 프로젝트·문서 확인({@link kr.co.unipoint.asset.project.api.ProjectLookup}).
  */
 @NamedInterface("api")
 package kr.co.unipoint.asset.project.api;

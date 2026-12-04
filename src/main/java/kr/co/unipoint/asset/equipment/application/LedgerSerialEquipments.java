@@ -127,6 +127,30 @@ class LedgerSerialEquipments implements SerialEquipments {
     }
 
     @Override
+    public void recordDelivery(List<DeliveryEvent> deliveryEvents, UUID actorId) {
+        Map<UUID, Equipment> byId =
+                lock(deliveryEvents.stream().map(DeliveryEvent::equipmentId).toList());
+        List<EquipmentEvent> saved = new ArrayList<>();
+        for (DeliveryEvent event : deliveryEvents) {
+            Equipment e = byId.get(event.equipmentId());
+            saved.add(EquipmentEvent.ledger(
+                    e.id(),
+                    event.eventType(),
+                    event.businessDate(),
+                    e.status(),
+                    EquipmentStatus.DELIVERED,
+                    e.currentLocationId(),
+                    null,
+                    event.ledgerEntryId(),
+                    event.note(),
+                    actorId));
+            e.deliver(event.projectId(), event.deliveredPartnerId(), event.businessDate(), actorId);
+        }
+        equipment.saveAllAndFlush(byId.values());
+        events.saveAllAndFlush(saved);
+    }
+
+    @Override
     public boolean hasPreCutoverDelivery() {
         return equipment.existsByOriginType(OriginType.PRE_CUTOVER_DELIVERY);
     }

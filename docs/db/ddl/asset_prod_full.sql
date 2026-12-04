@@ -1256,6 +1256,8 @@ CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment (product_
 CREATE INDEX ix_equipment_serial_no_trgm ON equipment.equipment USING gin (serial_no public.gin_trgm_ops);
 -- 거래처별 문서번호는 취소·삭제된 것까지 하나(V17, INV-31)
 CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents (partner_id, document_no) WHERE document_no IS NOT NULL;
+-- 납품 번호 시퀀스(V19, 테이블 정의서 5.8)
+CREATE SEQUENCE delivery.sq_deliveries_no;
 -- ux_review_requests_pending
 CREATE UNIQUE INDEX ux_review_requests_pending ON admin.review_requests (request_type, target_type, target_id) WHERE status = 'PENDING';
 -- ux_integrity_check_results_open

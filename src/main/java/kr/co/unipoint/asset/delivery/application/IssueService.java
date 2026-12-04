@@ -1,0 +1,170 @@
+package kr.co.unipoint.asset.delivery.application;
+
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import kr.co.unipoint.asset.common.api.BusinessException;
+import kr.co.unipoint.asset.common.api.ErrorCode;
+import kr.co.unipoint.asset.delivery.domain.Delivery;
+import kr.co.unipoint.asset.delivery.domain.DeliveryRepository;
+import kr.co.unipoint.asset.inventory.api.InventoryCommands;
+import kr.co.unipoint.asset.inventory.api.InventoryCommands.Issue;
+import kr.co.unipoint.asset.inventory.api.InventoryCommands.IssueLine;
+import kr.co.unipoint.asset.project.api.TradeFulfillments;
+import kr.co.unipoint.asset.project.api.TradeFulfillments.FulfillmentDocument;
+import kr.co.unipoint.asset.project.api.TradeFulfillments.FulfillmentLine;
+import kr.co.unipoint.asset.project.api.TradeFulfillments.LineFulfillment;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 창고 출고 (API 목록 "창고 출고", INV-03). delivery가 매출 문서와 잔량을 보고 inventory가 ISSUE 처리를 만든 뒤, 같은 트랜잭션에서 납품 회차(창고 경유,
+ * 확정)와 납품 품목(시리얼은 장비마다 한 줄)을 만든다. 모든 품목의 잔량이 0이 되면 문서가 완료된다.
+ *
+ * <p>배정 소진·다른 프로젝트 배정 검사({@code ALLOCATED_TO_OTHER_PROJECT}·{@code ALLOCATION_SHORTAGE}, INV-35·36)와 원물 반환 차입 장비 검사({@code
+ * LOAN_NO_PERMANENT_DELIVERY}, INV-40)는 배정·대차 기능(3단계)에서 더한다. 그전에는 배정·차입 장비가 없다.
+ */
+@Service
+public class IssueService {
+
+    static final String DELIVERY_NUMBER = "DL-%s-%06d";
+
+    private final TradeFulfillments documents;
+    private final InventoryCommands inventory;
+    private final DeliveryRepository deliveries;
+
+    IssueService(TradeFulfillments documents, InventoryCommands inventory, DeliveryRepository deliveries) {
+        this.documents = documents;
+        this.inventory = inventory;
+        this.deliveries = deliveries;
+    }
+
+    /**
+     * 검사 순서: 문서(없음 400, 매출이 아님 {@code TRADE_LINE_MISMATCH}, 작성 중 {@code TRADE_DOCUMENT_STATE_INVALID}, 완료·취소 {@code
+     * TRADE_LINE_CLOSED}) → 품목(문서에 없음 400, 마감 {@code TRADE_LINE_CLOSED}, 직납 {@code TRADE_LINE_MISMATCH}) → 잔량({@code
+     * DELIVERY_EXCEEDS_REMAINING}) → 재고 처리(업무 날짜·제품·장비 수·위치·실사 잠금·재고·장비, {@link InventoryCommands#issue}).
+     *
+     * @param canCorrectRecords {@code RECORD_CORRECT}가 있으면 7일보다 지난 날짜와 실사 중 범위도 된다
+     * @return 만든 납품 회차 id
+     */
+    @Transactional
+    public UUID issue(IssueCommand command, String requestId, boolean canCorrectRecords, UUID actorId) {
+        FulfillmentDocument document = documents
+                .lock(command.tradeDocumentId())
+                .orElseThrow(() -> BusinessException.invalidField("tradeDocumentId", "NOT_FOUND", "없는 문서입니다"));
+        checkDocument(document);
+        Map<UUID, FulfillmentLine> lineById =
+                document.lines().stream().collect(Collectors.toMap(FulfillmentLine::id, Function.identity()));
+        List<IssueCommand.Line> lines = command.lines();
+        Map<UUID, Integer> requested = new LinkedHashMap<>();
+        for (int i = 0; i < lines.size(); i++) {
+            IssueCommand.Line line = lines.get(i);
+            FulfillmentLine tradeLine = lineById.get(line.tradeLineId());
+            if (tradeLine == null) {
+                throw BusinessException.invalidField("lines[" + i + "].tradeLineId", "NOT_FOUND", "이 문서의 품목이 아닙니다");
+            }
+            if (tradeLine.closed()) {
+                throw new BusinessException(
+                        ErrorCode.TRADE_LINE_CLOSED,
+                        "잔량 마감된 품목입니다",
+                        "INV-28",
+                        Map.of("tradeLineId", tradeLine.id(), "lineNo", tradeLine.lineNo()));
+            }
+            if (tradeLine.direct()) {
+                throw new BusinessException(
+                        ErrorCode.TRADE_LINE_MISMATCH,
+                        "직납 품목은 창고에서 출고하지 않습니다",
+                        "INV-27",
+                        Map.of("tradeLineId", tradeLine.id(), "lineNo", tradeLine.lineNo()));
+            }
+            requested.merge(tradeLine.id(), line.quantity(), Integer::sum);
+        }
+        for (Map.Entry<UUID, Integer> e : requested.entrySet()) {
+            FulfillmentLine tradeLine = lineById.get(e.getKey());
+            if (e.getValue() > tradeLine.remaining()) {
+                Map<String, Object> details = new LinkedHashMap<>();
+                details.put("tradeLineId", tradeLine.id());
+                details.put("lineNo", tradeLine.lineNo());
+                details.put("remaining", tradeLine.remaining());
+                details.put("requested", e.getValue());
+                throw new BusinessException(ErrorCode.DELIVERY_EXCEEDS_REMAINING, null, null, details);
+            }
+        }
+
+        Issue issue = new Issue(
+                command.businessDate(),
+                ReceiptService.SOURCE_TRADE_DOCUMENT,
+                document.id(),
+                document.partnerId(),
+                document.projectId(),
+                command.referenceNo(),
+                command.note(),
+                lines.stream()
+                        .map(line -> new IssueLine(
+                                line.tradeLineId(),
+                                lineById.get(line.tradeLineId()).productId(),
+                                line.locationId(),
+                                line.ownerType(),
+                                line.ownerPartnerId(),
+                                line.quantity(),
+                                line.equipmentIds()))
+                        .toList());
+        UUID transactionId = inventory.issue(issue, requestId, canCorrectRecords, actorId);
+        documents.record(
+                document.id(),
+                requested.entrySet().stream()
+                        .map(e -> new LineFulfillment(e.getKey(), e.getValue(), null))
+                        .toList(),
+                actorId);
+
+        String number = DELIVERY_NUMBER.formatted(
+                command.businessDate().format(DateTimeFormatter.BASIC_ISO_DATE), deliveries.nextNumber());
+        Delivery delivery = Delivery.warehouseIssue(
+                number,
+                document.projectId(),
+                document.id(),
+                document.partnerId(),
+                command.businessDate(),
+                command.place(),
+                transactionId,
+                command.note(),
+                actorId);
+        for (IssueCommand.Line line : lines) {
+            UUID productId = lineById.get(line.tradeLineId()).productId();
+            if (line.equipmentIds().isEmpty()) {
+                delivery.addLine(productId, line.quantity(), line.tradeLineId(), null);
+            } else {
+                for (UUID equipmentId : line.equipmentIds()) {
+                    delivery.addLine(productId, 1, line.tradeLineId(), equipmentId);
+                }
+            }
+        }
+        return deliveries.saveAndFlush(delivery).id();
+    }
+
+    /** 확정된 매출 문서에서만 출고한다(INV-27·28). */
+    private static void checkDocument(FulfillmentDocument document) {
+        if (!"SALES".equals(document.tradeType())) {
+            throw new BusinessException(
+                    ErrorCode.TRADE_LINE_MISMATCH,
+                    "매출 문서에서만 출고할 수 있습니다",
+                    "INV-27",
+                    Map.of("tradeDocumentId", document.id()));
+        }
+        switch (document.status()) {
+            case "CONFIRMED" -> {}
+            case "DRAFT" ->
+                throw new BusinessException(ErrorCode.TRADE_DOCUMENT_STATE_INVALID, "확정된 문서에서만 출고할 수 있습니다", null, null);
+            default ->
+                throw new BusinessException(
+                        ErrorCode.TRADE_LINE_CLOSED,
+                        "완료·취소된 문서에서는 출고할 수 없습니다",
+                        "INV-28",
+                        Map.of("tradeDocumentId", document.id(), "status", document.status()));
+        }
+    }
+}

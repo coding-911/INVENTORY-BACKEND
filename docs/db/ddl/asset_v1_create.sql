@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V18을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V19를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -620,7 +620,8 @@ CREATE TABLE delivery.deliveries (
     updated_at timestamptz,
     updated_by uuid,
     version integer NOT NULL DEFAULT 0,
-    CONSTRAINT pk_deliveries PRIMARY KEY (id)
+    CONSTRAINT pk_deliveries PRIMARY KEY (id),
+    CONSTRAINT uq_deliveries_delivery_no UNIQUE (delivery_no)
 );
 
 CREATE TABLE delivery.delivery_lines (
@@ -1162,6 +1163,8 @@ CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment (product_
 CREATE INDEX ix_equipment_serial_no_trgm ON equipment.equipment USING gin (serial_no public.gin_trgm_ops);
 -- 거래처별 문서번호는 취소·삭제된 것까지 하나(V17, INV-31)
 CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents (partner_id, document_no) WHERE document_no IS NOT NULL;
+-- 납품 번호 시퀀스(V19, 테이블 정의서 5.8)
+CREATE SEQUENCE delivery.sq_deliveries_no;
 
 -- ---------------------------------------------------------------- 주석
 COMMENT ON TABLE auth.users IS '사용자';
@@ -1944,6 +1947,8 @@ COMMIT;
 --   uq_projects_project_code                   프로젝트 코드는 삭제된 것까지 하나(V17, INV-65)
 --   ux_trade_documents_partner_docno           거래처별 문서번호는 취소·삭제된 것까지 하나(V17, INV-31)
 --   uq_trade_lines_document_id_line_no         문서 안 줄 번호는 하나(V17, 테이블 정의서 5.5)
+--   uq_deliveries_delivery_no                  납품 번호는 하나(V19, 테이블 정의서 5.8)
+--   sq_deliveries_no                           납품 번호 시퀀스(V19, 테이블 정의서 5.8)
 
 -- 운영 계정 권한 (원장 보호, INV-01):
 -- REVOKE UPDATE, DELETE ON inventory.ledger_entries FROM app_user;

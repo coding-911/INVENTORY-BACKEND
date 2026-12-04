@@ -11,9 +11,10 @@ import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.Receipt;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.ReceiptLine;
-import kr.co.unipoint.asset.project.api.PurchaseReceipts;
-import kr.co.unipoint.asset.project.api.PurchaseReceipts.LineReceipt;
-import kr.co.unipoint.asset.project.api.PurchaseReceipts.ReceiptDocument;
+import kr.co.unipoint.asset.project.api.TradeFulfillments;
+import kr.co.unipoint.asset.project.api.TradeFulfillments.FulfillmentDocument;
+import kr.co.unipoint.asset.project.api.TradeFulfillments.FulfillmentLine;
+import kr.co.unipoint.asset.project.api.TradeFulfillments.LineFulfillment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,11 +31,11 @@ public class ReceiptService {
 
     private static final List<String> EXCESS_OPTIONS = List.of("INCREASE_ORDER", "UNPLANNED_RECEIPT", "REJECT");
 
-    private final PurchaseReceipts purchases;
+    private final TradeFulfillments documents;
     private final InventoryCommands inventory;
 
-    ReceiptService(PurchaseReceipts purchases, InventoryCommands inventory) {
-        this.purchases = purchases;
+    ReceiptService(TradeFulfillments documents, InventoryCommands inventory) {
+        this.documents = documents;
         this.inventory = inventory;
     }
 
@@ -57,17 +58,17 @@ public class ReceiptService {
                 throw new BusinessException(ErrorCode.FORBIDDEN, "잔량 마감은 마감 권한(CLOSING)이 있어야 합니다", null, null);
             }
         }
-        ReceiptDocument document = purchases
-                .lockForReceipt(command.tradeDocumentId())
+        FulfillmentDocument document = documents
+                .lock(command.tradeDocumentId())
                 .orElseThrow(() -> BusinessException.invalidField("tradeDocumentId", "NOT_FOUND", "없는 문서입니다"));
         checkDocument(document);
-        Map<UUID, PurchaseReceipts.ReceiptLine> lineById = document.lines().stream()
-                .collect(Collectors.toMap(PurchaseReceipts.ReceiptLine::id, Function.identity()));
+        Map<UUID, FulfillmentLine> lineById =
+                document.lines().stream().collect(Collectors.toMap(FulfillmentLine::id, Function.identity()));
         Map<UUID, Integer> requested = new LinkedHashMap<>();
         Map<UUID, String> closeReasons = new LinkedHashMap<>();
         for (int i = 0; i < lines.size(); i++) {
             ReceiptCommand.Line line = lines.get(i);
-            PurchaseReceipts.ReceiptLine tradeLine = lineById.get(line.tradeLineId());
+            FulfillmentLine tradeLine = lineById.get(line.tradeLineId());
             if (tradeLine == null) {
                 throw BusinessException.invalidField("lines[" + i + "].tradeLineId", "NOT_FOUND", "이 문서의 품목이 아닙니다");
             }
@@ -91,7 +92,7 @@ public class ReceiptService {
             }
         }
         for (Map.Entry<UUID, Integer> e : requested.entrySet()) {
-            PurchaseReceipts.ReceiptLine tradeLine = lineById.get(e.getKey());
+            FulfillmentLine tradeLine = lineById.get(e.getKey());
             if (e.getValue() > tradeLine.remaining()) {
                 Map<String, Object> details = new LinkedHashMap<>();
                 details.put("tradeLineId", tradeLine.id());
@@ -120,17 +121,17 @@ public class ReceiptService {
                                 line.serialNos()))
                         .toList());
         UUID transactionId = inventory.receive(receipt, requestId, canCorrectRecords, actorId);
-        purchases.recordReceipt(
+        documents.record(
                 document.id(),
                 requested.entrySet().stream()
-                        .map(e -> new LineReceipt(e.getKey(), e.getValue(), closeReasons.get(e.getKey())))
+                        .map(e -> new LineFulfillment(e.getKey(), e.getValue(), closeReasons.get(e.getKey())))
                         .toList(),
                 actorId);
         return transactionId;
     }
 
     /** 확정된 매입·선발주 문서에만 입고한다(INV-28). */
-    private static void checkDocument(ReceiptDocument document) {
+    private static void checkDocument(FulfillmentDocument document) {
         if ("SALES".equals(document.tradeType())) {
             throw new BusinessException(
                     ErrorCode.TRADE_LINE_MISMATCH,

@@ -1,0 +1,21 @@
+package kr.co.unipoint.asset.delivery.web.response;
+
+import java.util.UUID;
+import kr.co.unipoint.asset.delivery.application.DeliveryView.EquipmentRef;
+import kr.co.unipoint.asset.delivery.application.DeliveryView.ProductRef;
+import kr.co.unipoint.asset.delivery.application.DeliveryView.SalesLineRef;
+
+/**
+ * 응답 객체 {@code Delivery}의 품목.
+ *
+ * @param salesLine 매출 문서 품목
+ * @param equipment 시리얼 장비 줄이면 그 장비(수량 1). 아니면 null
+ */
+public record DeliveryLineResponse(
+        UUID id,
+        int lineNo,
+        ProductRef product,
+        int quantity,
+        int returnedQuantity,
+        SalesLineRef salesLine,
+        EquipmentRef equipment) {}

@@ -157,6 +157,16 @@ public class Equipment {
         touch(actorId);
     }
 
+    /** 출고로 고객에게 나갔다. 재고 자리를 비우고 납품처·프로젝트를 적는다(재고 원장 처리 규칙 6절 정방향). */
+    public void deliver(UUID projectId, UUID deliveredPartnerId, LocalDate businessDate, UUID actorId) {
+        this.currentLocationId = null;
+        this.status = EquipmentStatus.DELIVERED;
+        this.projectId = projectId;
+        this.deliveredPartnerId = deliveredPartnerId;
+        this.lastEventDate = businessDate;
+        touch(actorId);
+    }
+
     public UUID id() {
         return id;
     }
