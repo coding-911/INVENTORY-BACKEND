@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.SortColumns;
@@ -47,7 +48,7 @@ class JdbcEquipmentQueries implements EquipmentQueries {
                    q.owner_type, q.owner_partner_id, op.partner_name AS op_name,
                    q.project_id, pj.project_code, pj.project_name,
                    q.delivered_partner_id, dp.partner_name AS dp_name,
-                   q.replaced_by_equipment_id, rp.id AS replaces_id, q.origin_type, q.last_event_date,
+                   q.replaced_by_equipment_id, rp.id AS replaces_id, q.origin_type, q.last_event_date, q.note,
                    w.status AS w_status, w.start_date AS w_start, w.end_date AS w_end, q.version
             """;
 
@@ -144,6 +145,20 @@ class JdbcEquipmentQueries implements EquipmentQueries {
     }
 
     @Override
+    public List<EquipmentView> findAll(List<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, EquipmentView> byId = new HashMap<>();
+        jdbc.sql(COLUMNS + FROM + "AND q.id IN (:ids)")
+                .param("ids", ids)
+                .query((rs, n) -> equipment(rs))
+                .list()
+                .forEach(view -> byId.put(view.id(), view));
+        return ids.stream().map(byId::get).filter(Objects::nonNull).toList();
+    }
+
+    @Override
     public List<EquipmentEventView> findEvents(UUID equipmentId) {
         return jdbc.sql("""
                         SELECT ev.id, ev.event_type, ev.business_date, ev.from_status, ev.to_status,
@@ -214,6 +229,7 @@ class JdbcEquipmentQueries implements EquipmentQueries {
                 rs.getObject("replaces_id", UUID.class),
                 OriginType.valueOf(rs.getString("origin_type")),
                 rs.getObject("last_event_date", LocalDate.class),
+                rs.getString("note"),
                 warrantyStatus == null
                         ? null
                         : new WarrantySummary(

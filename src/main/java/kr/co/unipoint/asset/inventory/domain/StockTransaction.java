@@ -95,6 +95,18 @@ public class StockTransaction {
     }
 
     /**
+     * 업무 기록에서 만든 처리의 출처를 적는다. 저장 전에 부른다. inventory는 출처 모듈을 모르고 유형·id로만 남긴다(docs/dev/directory-structure.md 5절 규칙 2).
+     *
+     * @param referenceNo 빈 문자열은 값 없음
+     */
+    public void from(String sourceType, UUID sourceId, UUID counterpartyPartnerId, String referenceNo) {
+        this.sourceType = sourceType;
+        this.sourceId = sourceId;
+        this.counterpartyPartnerId = counterpartyPartnerId;
+        this.referenceNo = referenceNo == null || referenceNo.isBlank() ? null : referenceNo.strip();
+    }
+
+    /**
      * 이 묶음의 원장 줄. 묶음을 먼저 저장해 id가 생긴 뒤 부른다.
      *
      * @param delta 0이 아님(INV-02). 시리얼 장비는 장비마다 ±1

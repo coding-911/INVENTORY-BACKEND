@@ -39,6 +39,7 @@ public record EquipmentResponse(
         UUID replacesEquipmentId,
         OriginType originType,
         LocalDate lastEventDate,
+        String note,
         WarrantySummary warranty,
         int version,
         @JsonInclude(JsonInclude.Include.NON_NULL) List<EquipmentEventResponse> events) {}

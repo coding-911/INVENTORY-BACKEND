@@ -1,0 +1,38 @@
+package kr.co.unipoint.asset.project.api;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * 발주 입고가 거래 문서에 하는 일 (재고 원장 처리 규칙 8절, INV-26·27·28). delivery가 부르고 project가 구현한다. 잔량·제품·상태 검사는 부르는 쪽이 하고,
+ * 여기서는 잠그고 수량을 올린다. 모두 호출하는 쪽 트랜잭션 안에서 부른다.
+ */
+public interface PurchaseReceipts {
+
+    /** 문서 행을 잠그고(FOR UPDATE) 빼지 않은 품목과 함께 준다. 없거나 삭제됐으면 빈 값. 구분·상태는 부르는 쪽이 본다. */
+    Optional<ReceiptDocument> lockForReceipt(UUID documentId);
+
+    /**
+     * 입고 수량을 품목의 처리 수량에 더하고, 마감 사유가 있으면 남은 잔량을 마감한다. 모든 품목의 잔량이 0이 되면 문서를 완료로 바꾼다. {@link
+     * #lockForReceipt} 뒤에 부른다.
+     */
+    void recordReceipt(UUID documentId, List<LineReceipt> receipts, UUID actorId);
+
+    /**
+     * @param tradeType {@code PURCHASE}·{@code SALES}·{@code PRE_ORDER}
+     * @param status {@code DRAFT}·{@code CONFIRMED}·{@code COMPLETED}·{@code CANCELLED}
+     */
+    record ReceiptDocument(
+            UUID id, UUID projectId, String tradeType, String status, UUID partnerId, List<ReceiptLine> lines) {}
+
+    /**
+     * @param direct 직납 품목
+     * @param remaining 수량 − 기준일 이전 처리 − 처리 − 마감
+     * @param closed 잔량 마감된 품목
+     */
+    record ReceiptLine(UUID id, int lineNo, UUID productId, boolean direct, int remaining, boolean closed) {}
+
+    /** @param closeReason 있으면 이 입고 뒤 남은 잔량을 마감한다 */
+    record LineReceipt(UUID tradeLineId, int quantity, String closeReason) {}
+}

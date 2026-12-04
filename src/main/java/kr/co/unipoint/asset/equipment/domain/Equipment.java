@@ -9,6 +9,8 @@ import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.BusinessException;
+import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 import org.hibernate.annotations.UuidGenerator;
 
@@ -52,6 +54,8 @@ public class Equipment {
 
     private LocalDate lastEventDate;
 
+    private String note;
+
     private Instant createdAt;
 
     private UUID createdBy;
@@ -94,17 +98,75 @@ public class Equipment {
         return equipment;
     }
 
+    /**
+     * 기준일 이전에 고객에게 납품한 장비 (확정 사항 #50, 재고 원장 처리 규칙 9.4). 원장 없이 납품 완료 상태로 만든다. 재고 자리가 없고 납품처·프로젝트를
+     * 가리킨다.
+     *
+     * @param serialNo null이면 미확인
+     * @param deliveredDate 납품일. 마지막 처리일이 된다
+     */
+    public static Equipment preCutoverDelivery(
+            UUID productId,
+            String serialNo,
+            UUID deliveredPartnerId,
+            UUID projectId,
+            LocalDate deliveredDate,
+            String note,
+            UUID actorId) {
+        Equipment equipment = new Equipment();
+        equipment.productId = productId;
+        equipment.serialNo = serialNo;
+        equipment.serialStatus = serialNo == null ? SerialStatus.UNKNOWN : SerialStatus.CONFIRMED;
+        equipment.status = EquipmentStatus.DELIVERED;
+        equipment.ownerType = OwnerType.OWN;
+        equipment.deliveredPartnerId = deliveredPartnerId;
+        equipment.projectId = projectId;
+        equipment.originType = OriginType.PRE_CUTOVER_DELIVERY;
+        equipment.lastEventDate = deliveredDate;
+        equipment.note = blankToNull(note);
+        equipment.createdAt = Instant.now();
+        equipment.createdBy = actorId;
+        return equipment;
+    }
+
+    /** 받은 version이 지금과 다르면 409 {@code VERSION_CONFLICT}(API 명세서 1.6). 다른 검사보다 먼저 부른다. */
+    public void checkVersion(int expectedVersion) {
+        if (version != expectedVersion) {
+            throw new BusinessException(ErrorCode.VERSION_CONFLICT);
+        }
+    }
+
+    /** 시리얼을 바꾸거나 미확인 시리얼을 채운다. 확인된 시리얼이 된다. 겹침·권한은 서비스가 본다(INV-17·61). */
+    public void changeSerial(String value, UUID actorId) {
+        this.serialNo = value;
+        this.serialStatus = SerialStatus.CONFIRMED;
+        touch(actorId);
+    }
+
+    /** 메모를 바꾼다. 빈 문자열은 값 없음. */
+    public void changeNote(String value, UUID actorId) {
+        this.note = blankToNull(value);
+        touch(actorId);
+    }
+
     /** 원장 줄에 따라 위치·상태를 옮기고 마지막 처리일을 바꾼다. 날짜 순서는 처리 전에 본다({@code SerialEquipments.lockAt}). */
     public void moveTo(UUID locationId, EquipmentStatus newStatus, LocalDate businessDate, UUID actorId) {
         this.currentLocationId = locationId;
         this.status = newStatus;
         this.lastEventDate = businessDate;
-        this.updatedAt = Instant.now();
-        this.updatedBy = actorId;
+        touch(actorId);
     }
 
     public UUID id() {
         return id;
+    }
+
+    public SerialStatus serialStatus() {
+        return serialStatus;
+    }
+
+    public String note() {
+        return note;
     }
 
     public UUID productId() {
@@ -133,5 +195,14 @@ public class Equipment {
 
     public LocalDate lastEventDate() {
         return lastEventDate;
+    }
+
+    private void touch(UUID actorId) {
+        this.updatedAt = Instant.now();
+        this.updatedBy = actorId;
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 }

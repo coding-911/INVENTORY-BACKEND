@@ -10,6 +10,9 @@ public interface TradeDocumentRepository {
     /** 삭제된 것은 없다고 본다. 행을 잠근다(PESSIMISTIC_WRITE). */
     Optional<TradeDocument> findForUpdate(UUID id);
 
+    /** 삭제된 것은 없다고 본다. */
+    Optional<TradeDocument> findById(UUID id);
+
     TradeDocument saveAndFlush(TradeDocument document);
 
     /** 문서의 가장 큰 줄 번호(뺀 줄 포함). 줄이 없으면 0. */

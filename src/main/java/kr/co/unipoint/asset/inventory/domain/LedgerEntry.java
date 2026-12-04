@@ -103,6 +103,12 @@ public class LedgerEntry {
         return entry;
     }
 
+    /** 발주 입고처럼 거래 품목에 연결한 줄이면 그 품목을 적는다. 저장 전에 부른다. */
+    public LedgerEntry forTradeLine(UUID tradeLineId) {
+        this.tradeLineId = tradeLineId;
+        return this;
+    }
+
     public UUID id() {
         return id;
     }

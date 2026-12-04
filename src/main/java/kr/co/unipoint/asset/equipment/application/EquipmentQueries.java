@@ -17,6 +17,9 @@ public interface EquipmentQueries {
     /** 이력은 null로 채운다({@link #findEvents}로 따로 읽는다). */
     Optional<EquipmentView> find(UUID id);
 
+    /** 주어진 순서대로. 이력은 null. 없는 id는 결과에 없다. */
+    List<EquipmentView> findAll(List<UUID> ids);
+
     /** 날짜순, 같은 날은 기록 순서. */
     List<EquipmentEventView> findEvents(UUID equipmentId);
 

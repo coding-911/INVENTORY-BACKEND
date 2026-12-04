@@ -34,6 +34,7 @@ public record EquipmentView(
         UUID replacesEquipmentId,
         OriginType originType,
         LocalDate lastEventDate,
+        String note,
         WarrantySummary warranty,
         int version,
         List<EquipmentEventView> events) {
@@ -54,6 +55,7 @@ public record EquipmentView(
                 replacesEquipmentId,
                 originType,
                 lastEventDate,
+                note,
                 warranty,
                 version,
                 value);

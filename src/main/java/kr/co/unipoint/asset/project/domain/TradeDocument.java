@@ -143,6 +143,24 @@ public class TradeDocument {
         touch(actorId);
     }
 
+    /** 발주 입고 수량을 품목에 더하고, 마감 사유가 있으면 남은 잔량을 마감한다. */
+    public void receive(TradeLine line, int quantity, String closeReason, UUID actorId) {
+        line.fulfill(quantity, actorId);
+        if (closeReason != null) {
+            line.closeRemaining(closeReason, actorId);
+        }
+        touch(actorId);
+    }
+
+    /** 확정 문서의 모든 품목 잔량이 0이면 완료로 바꾼다(재고 원장 처리 규칙 11.1). */
+    public void completeIfDone(UUID actorId) {
+        if (status == TradeDocumentStatus.CONFIRMED
+                && lines().stream().allMatch(line -> line.remainingQuantity() == 0)) {
+            this.status = TradeDocumentStatus.COMPLETED;
+            touch(actorId);
+        }
+    }
+
     /** 소프트 삭제. 복구할 수 있다(PRJ-05, 3단계). 지울 수 있는지는 서비스가 본다. */
     public void delete(UUID actorId) {
         this.deletedAt = Instant.now();
@@ -156,6 +174,10 @@ public class TradeDocument {
 
     public UUID id() {
         return id;
+    }
+
+    public TradeType tradeType() {
+        return tradeType;
     }
 
     public UUID projectId() {
