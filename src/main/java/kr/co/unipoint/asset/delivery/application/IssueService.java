@@ -12,6 +12,7 @@ import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.delivery.domain.Delivery;
 import kr.co.unipoint.asset.delivery.domain.DeliveryRepository;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands;
+import kr.co.unipoint.asset.inventory.api.InventoryCommands.Corrected;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.Issue;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.IssueLine;
 import kr.co.unipoint.asset.project.api.TradeFulfillments;
@@ -53,10 +54,53 @@ public class IssueService {
      */
     @Transactional
     public UUID issue(IssueCommand command, String requestId, boolean canCorrectRecords, UUID actorId) {
+        return issue(command, requestId, canCorrectRecords, actorId, Map.of()).id();
+    }
+
+    /**
+     * 창고 출고 정정 (API 목록 "창고 출고 정정"). 원래 출고를 묶음 전체 취소하고(납품 회차 취소) 같은 트랜잭션에서 {@code command}로 다시 출고한다(새 납품
+     * 회차, {@link InventoryCommands#correct}). 같은 문서면 잔량 마감된 품목과 완료된 문서에도 취소로 되돌린 수량까지 다시 낼 수 있다.
+     *
+     * <p>검사 순서: 원래 출고(없음·출고 아님 404) → 처리 취소의 검사 → 창고 출고의 검사({@link #issue}).
+     *
+     * @return 취소 묶음 id와 새 납품 회차 id
+     */
+    @Transactional
+    public CorrectedIssue correct(
+            UUID transactionId,
+            String reason,
+            IssueCommand command,
+            String requestId,
+            boolean canCorrectRecords,
+            UUID actorId) {
+        Delivery[] delivery = new Delivery[1];
+        Corrected corrected = inventory.correct(
+                transactionId, "ISSUE", reason, requestId, canCorrectRecords, false, actorId, correction -> {
+                    delivery[0] = issue(
+                            command,
+                            requestId,
+                            canCorrectRecords,
+                            actorId,
+                            ReceiptService.sameDocument(correction, command.tradeDocumentId()));
+                    return delivery[0].transactionId();
+                });
+        return new CorrectedIssue(corrected.reversalId(), delivery[0].id());
+    }
+
+    /** @param deliveryId 다시 출고한 납품 회차 */
+    public record CorrectedIssue(UUID reversalId, UUID deliveryId) {}
+
+    /** @param correcting 정정이면 거래 품목마다 취소로 되돌린 수량. 그만큼은 마감된 품목·완료 문서에도 낸다 */
+    private Delivery issue(
+            IssueCommand command,
+            String requestId,
+            boolean canCorrectRecords,
+            UUID actorId,
+            Map<UUID, Integer> correcting) {
         FulfillmentDocument document = documents
                 .lock(command.tradeDocumentId())
                 .orElseThrow(() -> BusinessException.invalidField("tradeDocumentId", "NOT_FOUND", "없는 문서입니다"));
-        checkDocument(document);
+        checkDocument(document, !correcting.isEmpty());
         Map<UUID, FulfillmentLine> lineById =
                 document.lines().stream().collect(Collectors.toMap(FulfillmentLine::id, Function.identity()));
         List<IssueCommand.Line> lines = command.lines();
@@ -67,7 +111,7 @@ public class IssueService {
             if (tradeLine == null) {
                 throw BusinessException.invalidField("lines[" + i + "].tradeLineId", "NOT_FOUND", "이 문서의 품목이 아닙니다");
             }
-            if (tradeLine.closed()) {
+            if (tradeLine.closed() && !correcting.containsKey(tradeLine.id())) {
                 throw new BusinessException(
                         ErrorCode.TRADE_LINE_CLOSED,
                         "잔량 마감된 품목입니다",
@@ -85,11 +129,12 @@ public class IssueService {
         }
         for (Map.Entry<UUID, Integer> e : requested.entrySet()) {
             FulfillmentLine tradeLine = lineById.get(e.getKey());
-            if (e.getValue() > tradeLine.remaining()) {
+            int remaining = tradeLine.remaining() + (tradeLine.closed() ? correcting.get(tradeLine.id()) : 0);
+            if (e.getValue() > remaining) {
                 Map<String, Object> details = new LinkedHashMap<>();
                 details.put("tradeLineId", tradeLine.id());
                 details.put("lineNo", tradeLine.lineNo());
-                details.put("remaining", tradeLine.remaining());
+                details.put("remaining", remaining);
                 details.put("requested", e.getValue());
                 throw new BusinessException(ErrorCode.DELIVERY_EXCEEDS_REMAINING, null, null, details);
             }
@@ -143,11 +188,11 @@ public class IssueService {
                 }
             }
         }
-        return deliveries.saveAndFlush(delivery).id();
+        return deliveries.saveAndFlush(delivery);
     }
 
     /** 확정된 매출 문서에서만 출고한다(INV-27·28). */
-    private static void checkDocument(FulfillmentDocument document) {
+    private static void checkDocument(FulfillmentDocument document, boolean correcting) {
         if (!"SALES".equals(document.tradeType())) {
             throw new BusinessException(
                     ErrorCode.TRADE_LINE_MISMATCH,
@@ -157,14 +202,22 @@ public class IssueService {
         }
         switch (document.status()) {
             case "CONFIRMED" -> {}
+            case "COMPLETED" -> {
+                if (!correcting) {
+                    throw closedDocument(document);
+                }
+            }
             case "DRAFT" ->
                 throw new BusinessException(ErrorCode.TRADE_DOCUMENT_STATE_INVALID, "확정된 문서에서만 출고할 수 있습니다", null, null);
-            default ->
-                throw new BusinessException(
-                        ErrorCode.TRADE_LINE_CLOSED,
-                        "완료·취소된 문서에서는 출고할 수 없습니다",
-                        "INV-28",
-                        Map.of("tradeDocumentId", document.id(), "status", document.status()));
+            default -> throw closedDocument(document);
         }
+    }
+
+    private static BusinessException closedDocument(FulfillmentDocument document) {
+        return new BusinessException(
+                ErrorCode.TRADE_LINE_CLOSED,
+                "완료·취소된 문서에서는 출고할 수 없습니다",
+                "INV-28",
+                Map.of("tradeDocumentId", document.id(), "status", document.status()));
     }
 }

@@ -461,7 +461,7 @@ T("equipment", "equipment", "개별 장비(시리얼)", [
        ("owner_partner_id", "partners"), ("project_id", "projects"),
        ("delivered_partner_id", "partners"), ("replaced_by_equipment_id", "equipment")],
   pg_extra=["CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment "
-            "(product_id, serial_no) WHERE serial_no IS NOT NULL;",
+            "(product_id, serial_no) WHERE serial_no IS NOT NULL AND status <> 'RECEIPT_CANCELLED';",
             "CREATE INDEX ix_equipment_serial_no_trgm ON equipment.equipment "
             "USING gin (serial_no public.gin_trgm_ops);"])
 

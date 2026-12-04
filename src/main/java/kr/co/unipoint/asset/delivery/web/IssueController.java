@@ -8,8 +8,11 @@ import kr.co.unipoint.asset.delivery.application.DeliveryQueries;
 import kr.co.unipoint.asset.delivery.application.DeliveryView;
 import kr.co.unipoint.asset.delivery.application.IssueCommand;
 import kr.co.unipoint.asset.delivery.application.IssueService;
+import kr.co.unipoint.asset.delivery.application.IssueService.CorrectedIssue;
+import kr.co.unipoint.asset.delivery.web.request.IssueCorrectionRequest;
 import kr.co.unipoint.asset.delivery.web.request.IssueRequest;
 import kr.co.unipoint.asset.delivery.web.response.DeliveryResponseMapper;
+import kr.co.unipoint.asset.delivery.web.response.IssueCorrectionResponse;
 import kr.co.unipoint.asset.delivery.web.response.IssueResponse;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.web.response.StockTransactionResponses;
@@ -18,13 +21,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 창고 출고 (API 목록 "창고 출고"). {@code STOCK_OPERATE}. {@code Idempotency-Key}가 필수다. */
+/** 창고 출고와 그 정정 (API 목록 "창고 출고", "창고 출고 정정"). {@code STOCK_OPERATE}. {@code Idempotency-Key}가 필수다. */
 @RestController
 @RequestMapping("/api/v1/delivery")
 class IssueController {
@@ -62,7 +66,50 @@ class IssueController {
             @AuthenticationPrincipal LoginUser user,
             @RequestHeader("Idempotency-Key") UUID key,
             @Valid @RequestBody IssueRequest request) {
-        IssueCommand command = new IssueCommand(
+        IssueCommand command = command(request);
+        boolean canCorrectRecords = user.permissions().contains(RECORD_CORRECT);
+        return (ResponseEntity<ApiResponse<IssueResponse>>) idempotency.execute(
+                key, user.id(), "delivery.issue", request, () -> {
+                    UUID deliveryId = issueService.issue(command, key.toString(), canCorrectRecords, user.id());
+                    DeliveryView delivery = deliveries.find(deliveryId).orElseThrow();
+                    return ResponseEntity.status(HttpStatus.CREATED)
+                            .body(ApiResponse.created(new IssueResponse(
+                                    mapper.toResponse(delivery), transactions.find(delivery.transactionId()))));
+                });
+    }
+
+    /**
+     * 창고 출고 정정: 원래 출고를 묶음 전체 취소하고(원래 납품 회차 취소) 같은 트랜잭션에서 본문으로 다시 출고한다(새 납품 회차). 같은 문서면 잔량 마감된 품목·완료된
+     * 문서에도 취소로 되돌린 수량까지 다시 낸다. 원래 묶음이 없거나 창고 출고가 아니면 404. 취소 검사·오류는 처리 취소, 다시 출고는 창고 출고와 같다. 201.
+     */
+    @PostMapping("/issue/{transactionId}/correction")
+    @PreAuthorize("hasAuthority('STOCK_OPERATE')")
+    @SuppressWarnings("unchecked")
+    ResponseEntity<ApiResponse<IssueCorrectionResponse>> correct(
+            @AuthenticationPrincipal LoginUser user,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @PathVariable UUID transactionId,
+            @Valid @RequestBody IssueCorrectionRequest request) {
+        IssueCommand command = command(request.issue());
+        boolean canCorrectRecords = user.permissions().contains(RECORD_CORRECT);
+        return (ResponseEntity<ApiResponse<IssueCorrectionResponse>>) idempotency.execute(
+                key, user.id(), "delivery.issue.correction", new CorrectionKey(transactionId, request), () -> {
+                    CorrectedIssue ids = issueService.correct(
+                            transactionId, request.reason(), command, key.toString(), canCorrectRecords, user.id());
+                    DeliveryView delivery = deliveries.find(ids.deliveryId()).orElseThrow();
+                    return ResponseEntity.status(HttpStatus.CREATED)
+                            .body(ApiResponse.created(new IssueCorrectionResponse(
+                                    transactions.find(ids.reversalId()),
+                                    mapper.toResponse(delivery),
+                                    transactions.find(delivery.transactionId()))));
+                });
+    }
+
+    /** 같은 중복 요청 키로 다른 묶음을 정정하지 않게 묶음 id까지 비교한다. */
+    private record CorrectionKey(UUID transactionId, IssueCorrectionRequest request) {}
+
+    private static IssueCommand command(IssueRequest request) {
+        return new IssueCommand(
                 request.businessDate(),
                 request.tradeDocumentId(),
                 request.place(),
@@ -77,14 +124,5 @@ class IssueController {
                                 line.quantity(),
                                 line.equipmentIds()))
                         .toList());
-        boolean canCorrectRecords = user.permissions().contains(RECORD_CORRECT);
-        return (ResponseEntity<ApiResponse<IssueResponse>>) idempotency.execute(
-                key, user.id(), "delivery.issue", request, () -> {
-                    UUID deliveryId = issueService.issue(command, key.toString(), canCorrectRecords, user.id());
-                    DeliveryView delivery = deliveries.find(deliveryId).orElseThrow();
-                    return ResponseEntity.status(HttpStatus.CREATED)
-                            .body(ApiResponse.created(new IssueResponse(
-                                    mapper.toResponse(delivery), transactions.find(delivery.transactionId()))));
-                });
     }
 }

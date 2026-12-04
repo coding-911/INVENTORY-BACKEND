@@ -9,14 +9,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
+import kr.co.unipoint.asset.inventory.api.InventoryCommands.Corrected;
+import kr.co.unipoint.asset.inventory.api.InventoryCommands.Correction;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.ReversalEvent;
 import kr.co.unipoint.asset.inventory.api.TransactionReversals;
 import kr.co.unipoint.asset.inventory.api.TransactionReversals.Reversal;
 import kr.co.unipoint.asset.inventory.api.TransactionReversals.ReversedTradeLine;
+import kr.co.unipoint.asset.inventory.application.CorrectionEquipment.Pending;
+import kr.co.unipoint.asset.inventory.application.CorrectionEquipment.SerialKey;
 import kr.co.unipoint.asset.inventory.domain.InventoryRecords;
 import kr.co.unipoint.asset.inventory.domain.InventoryRecords.LaterTransaction;
 import kr.co.unipoint.asset.inventory.domain.LedgerEntry;
@@ -46,6 +51,7 @@ public class ReversalService {
     private final InventoryRecords records;
     private final SerialEquipments equipments;
     private final ObjectProvider<TransactionReversals> sources;
+    private final CorrectionEquipment correctionEquipment;
 
     ReversalService(
             StockLedger ledger,
@@ -53,13 +59,15 @@ public class ReversalService {
             LedgerEntryRepository entries,
             InventoryRecords records,
             SerialEquipments equipments,
-            ObjectProvider<TransactionReversals> sources) {
+            ObjectProvider<TransactionReversals> sources,
+            CorrectionEquipment correctionEquipment) {
         this.ledger = ledger;
         this.transactions = transactions;
         this.entries = entries;
         this.records = records;
         this.equipments = equipments;
         this.sources = sources;
+        this.correctionEquipment = correctionEquipment;
     }
 
     /**
@@ -86,6 +94,56 @@ public class ReversalService {
             UUID actorId) {
         StockTransaction original =
                 transactions.findForUpdate(transactionId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        return reverse(original, reason, lineIds, requestId, canCorrectRecords, canAdjust, false, actorId)
+                .transactionId();
+    }
+
+    /**
+     * 처리 정정: 원래 묶음의 아직 취소하지 않은 줄을 모두 취소하고, {@code redo}로 원래 유형의 처리를 다시 기록한 뒤 그 묶음이 원래 묶음을 가리키게 한다(재고 원장
+     * 처리 규칙 2절 "정정"). 한 트랜잭션이라 어느 쪽이 막혀도 둘 다 저장되지 않는다. 취소 묶음의 중복 요청 키는 {@code requestId + ":reversal"}.
+     *
+     * <p>검사 순서: 묶음(없음·유형 다름 404) → 처리 취소의 검사({@link #reverse}) → 다시 기록하는 처리의 검사.
+     */
+    @Transactional
+    public Corrected correct(
+            UUID transactionId,
+            TransactionType type,
+            String reason,
+            String requestId,
+            boolean canCorrectRecords,
+            boolean canAdjust,
+            UUID actorId,
+            Function<Correction, UUID> redo) {
+        StockTransaction original = transactions
+                .findForUpdate(transactionId)
+                .filter(t -> t.transactionType() == type)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        Reversed reversed = reverse(
+                original, reason, List.of(), requestId + ":reversal", canCorrectRecords, canAdjust, true, actorId);
+        Map<UUID, Integer> tradeLines = reversed.tradeLines().stream()
+                .collect(Collectors.toMap(ReversedTradeLine::tradeLineId, ReversedTradeLine::quantity));
+        UUID correctionId = correctionEquipment.during(
+                reversed.reusable(),
+                actorId,
+                () -> redo.apply(new Correction(transactionId, original.sourceId(), tradeLines)));
+        StockTransaction correction = transactions
+                .findForUpdate(correctionId)
+                .orElseThrow(() -> new IllegalStateException("다시 기록한 묶음이 없습니다: " + correctionId));
+        correction.correctionOf(transactionId, reason);
+        transactions.saveAndFlush(correction);
+        return new Corrected(reversed.transactionId(), correctionId);
+    }
+
+    private Reversed reverse(
+            StockTransaction original,
+            String reason,
+            List<UUID> lineIds,
+            String requestId,
+            boolean canCorrectRecords,
+            boolean canAdjust,
+            boolean correcting,
+            UUID actorId) {
+        UUID transactionId = original.id();
         TransactionType type = original.transactionType();
         boolean opening = type == TransactionType.OPENING;
         if (opening && !canAdjust) {
@@ -137,11 +195,66 @@ public class ReversalService {
         }
         List<LedgerEntry> saved = ledger.write(lines);
         List<ReversalEvent> events = equipmentEvents(selected, saved, original, reason);
-        if (!events.isEmpty()) {
-            equipments.recordReversal(events, actorId);
+        Map<SerialKey, Pending> reusable = correcting ? reusable(selected, saved, events, original, reason) : Map.of();
+        List<ReversalEvent> now = events.stream()
+                .filter(e -> reusable.values().stream()
+                        .noneMatch(p -> p.equipmentId().equals(e.equipmentId())))
+                .toList();
+        if (!now.isEmpty()) {
+            equipments.recordReversal(now, actorId);
         }
         sources.orderedStream().forEach(source -> source.reversed(reversal, actorId));
-        return transaction.id();
+        return new Reversed(transaction.id(), reversal.lines(), reusable);
+    }
+
+    /**
+     * @param tradeLines 취소한 줄 중 거래 품목에 연결된 것(거래 품목마다 합친 수량)
+     * @param reusable 정정이면 들여온 시리얼 장비(제품·시리얼 → 장비). 다시 기록할 때 이어 쓰고, 남은 것만 입고 취소한다
+     */
+    private record Reversed(UUID transactionId, List<ReversedTradeLine> tradeLines, Map<SerialKey, Pending> reusable) {}
+
+    /**
+     * 정정에서 이어 쓸 수 있는 장비: 들여온 처리의 취소(되돌아갈 자리 없음)이고 시리얼이 있는 장비. 이어 쓰면 제자리 취소 이력을, 아니면 입고 취소를 남긴다.
+     */
+    private Map<SerialKey, Pending> reusable(
+            List<LedgerEntry> selected,
+            List<LedgerEntry> saved,
+            List<ReversalEvent> events,
+            StockTransaction original,
+            String reason) {
+        List<ReversalEvent> incoming =
+                events.stream().filter(e -> e.toLocationId() == null).toList();
+        if (incoming.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, String> serials = equipments.serialsOf(
+                incoming.stream().map(ReversalEvent::equipmentId).toList());
+        Map<UUID, LedgerEntry> entryByEquipment = new HashMap<>();
+        for (LedgerEntry entry : selected) {
+            if (entry.equipmentId() != null) {
+                entryByEquipment.putIfAbsent(entry.equipmentId(), entry);
+            }
+        }
+        Map<SerialKey, Pending> result = new LinkedHashMap<>();
+        for (ReversalEvent cancel : incoming) {
+            String serial = serials.get(cancel.equipmentId());
+            if (serial == null) {
+                continue;
+            }
+            LedgerEntry in = entryByEquipment.get(cancel.equipmentId());
+            ReversalEvent inPlace = new ReversalEvent(
+                    cancel.equipmentId(),
+                    original.businessDate(),
+                    in.locationId(),
+                    in.stockCondition(),
+                    cancel.ledgerEntryId(),
+                    reason);
+            result.put(
+                    new SerialKey(in.key().productId(), serial),
+                    new Pending(
+                            cancel.equipmentId(), in.key().ownerType(), in.key().ownerPartnerId(), inPlace, cancel));
+        }
+        return result;
     }
 
     /** 고른 줄과 그 짝. 비우면 아직 취소하지 않은 줄 전체. 이미 취소된 줄이 있으면 막는다(INV-10). */

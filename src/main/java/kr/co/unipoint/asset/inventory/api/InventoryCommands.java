@@ -4,7 +4,9 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * 업무 모듈이 재고를 움직일 때 부르는 처리 (docs/dev/directory-structure.md 5절 규칙 1: 원장은 inventory만 쓴다). 업무 모듈의 문서·잔량 검사는 부르는
@@ -37,6 +39,40 @@ public interface InventoryCommands {
      * @return 만든 처리 묶음 id
      */
     UUID issue(Issue issue, String requestId, boolean canCorrectRecords, UUID actorId);
+
+    /**
+     * 처리 정정 (재고 원장 처리 규칙 2절 "정정", 10절). 원래 묶음의 아직 취소하지 않은 줄을 모두 취소하고({@code requestId + ":reversal"}), {@code
+     * redo}로 원래 유형의 처리를 다시 기록한 뒤 그 묶음이 원래 묶음을 가리키게 한다. 취소 검사·오류는 처리 취소와 같다. 원래 묶음이 없거나 유형이 다르면 404.
+     *
+     * @param transactionType 원래 묶음의 처리 유형(예: {@code RECEIPT})
+     * @param canAdjust {@code STOCK_ADJUST}가 있는지(초기 재고 정정)
+     * @param redo 취소 뒤 다시 기록하고 만든 처리 묶음 id를 돌려준다
+     */
+    Corrected correct(
+            UUID transactionId,
+            String transactionType,
+            String reason,
+            String requestId,
+            boolean canCorrectRecords,
+            boolean canAdjust,
+            UUID actorId,
+            Function<Correction, UUID> redo);
+
+    /**
+     * 정정의 취소 결과. 다시 기록할 때 쓴다.
+     *
+     * @param sourceId 원래 묶음의 출처(거래 문서). 없으면 null
+     * @param tradeLines 거래 품목마다 취소로 되돌린 수량(양수). 잔량 마감된 품목도 이만큼은 다시 처리할 수 있다
+     */
+    record Correction(UUID transactionId, UUID sourceId, Map<UUID, Integer> tradeLines) {
+
+        public Correction {
+            tradeLines = Map.copyOf(tradeLines);
+        }
+    }
+
+    /** @param reversalId 만든 취소 묶음 @param correctionId 다시 기록한 묶음 */
+    record Corrected(UUID reversalId, UUID correctionId) {}
 
     /**
      * @param sourceType 처리 묶음의 출처 유형(예: {@code TRADE_DOCUMENT})

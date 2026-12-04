@@ -35,13 +35,19 @@ class InventoryReceipts {
     private final ProductLookup products;
     private final LocationLookup locations;
     private final SerialEquipments equipments;
+    private final CorrectionEquipment correctionEquipment;
 
     InventoryReceipts(
-            StockLedger ledger, ProductLookup products, LocationLookup locations, SerialEquipments equipments) {
+            StockLedger ledger,
+            ProductLookup products,
+            LocationLookup locations,
+            SerialEquipments equipments,
+            CorrectionEquipment correctionEquipment) {
         this.ledger = ledger;
         this.products = products;
         this.locations = locations;
         this.equipments = equipments;
+        this.correctionEquipment = correctionEquipment;
     }
 
     UUID receive(Receipt receipt, String requestId, boolean canCorrectRecords, UUID actorId) {
@@ -103,7 +109,8 @@ class InventoryReceipts {
                         date));
             }
         }
-        List<UUID> equipmentIds = newEquipment.isEmpty() ? List.of() : equipments.create(newEquipment, actorId);
+        List<UUID> equipmentIds =
+                newEquipment.isEmpty() ? List.of() : correctionEquipment.create(newEquipment, actorId);
         List<LedgerEntry> entries = new ArrayList<>();
         int next = 0;
         for (int i = 0; i < lines.size(); i++) {

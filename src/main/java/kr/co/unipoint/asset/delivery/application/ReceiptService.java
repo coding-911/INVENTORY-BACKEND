@@ -9,6 +9,8 @@ import java.util.stream.Collectors;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands;
+import kr.co.unipoint.asset.inventory.api.InventoryCommands.Corrected;
+import kr.co.unipoint.asset.inventory.api.InventoryCommands.Correction;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.Receipt;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.ReceiptLine;
 import kr.co.unipoint.asset.project.api.TradeFulfillments;
@@ -51,6 +53,54 @@ public class ReceiptService {
     @Transactional
     public UUID receive(
             ReceiptCommand command, String requestId, boolean canCorrectRecords, boolean canClose, UUID actorId) {
+        return receive(command, requestId, canCorrectRecords, canClose, actorId, Map.of());
+    }
+
+    /**
+     * 발주 입고 정정 (API 목록 "발주 입고 정정"). 원래 입고의 남은 줄을 모두 취소하고 같은 트랜잭션에서 {@code command}로 다시 입고한다({@link
+     * InventoryCommands#correct}). 같은 문서면 잔량 마감된 품목과 완료된 문서에도 취소로 되돌린 수량까지 다시 넣을 수 있다.
+     *
+     * <p>검사 순서: 원래 입고(없음·입고 아님 404) → 처리 취소의 검사 → 발주 입고의 검사({@link #receive}).
+     */
+    @Transactional
+    public Corrected correct(
+            UUID transactionId,
+            String reason,
+            ReceiptCommand command,
+            String requestId,
+            boolean canCorrectRecords,
+            boolean canClose,
+            UUID actorId) {
+        return inventory.correct(
+                transactionId,
+                "RECEIPT",
+                reason,
+                requestId,
+                canCorrectRecords,
+                false,
+                actorId,
+                correction -> receive(
+                        command,
+                        requestId,
+                        canCorrectRecords,
+                        canClose,
+                        actorId,
+                        sameDocument(correction, command.tradeDocumentId())));
+    }
+
+    /** 정정이 같은 문서에 다시 넣으면 거래 품목마다 취소로 되돌린 수량, 아니면 빈 값. */
+    static Map<UUID, Integer> sameDocument(Correction correction, UUID tradeDocumentId) {
+        return tradeDocumentId.equals(correction.sourceId()) ? correction.tradeLines() : Map.of();
+    }
+
+    /** @param correcting 정정이면 거래 품목마다 취소로 되돌린 수량. 그만큼은 마감된 품목·완료 문서에도 넣는다 */
+    private UUID receive(
+            ReceiptCommand command,
+            String requestId,
+            boolean canCorrectRecords,
+            boolean canClose,
+            UUID actorId,
+            Map<UUID, Integer> correcting) {
         List<ReceiptCommand.Line> lines = command.lines();
         for (int i = 0; i < lines.size(); i++) {
             String reason = lines.get(i).closeReason();
@@ -61,7 +111,7 @@ public class ReceiptService {
         FulfillmentDocument document = documents
                 .lock(command.tradeDocumentId())
                 .orElseThrow(() -> BusinessException.invalidField("tradeDocumentId", "NOT_FOUND", "없는 문서입니다"));
-        checkDocument(document);
+        checkDocument(document, !correcting.isEmpty());
         Map<UUID, FulfillmentLine> lineById =
                 document.lines().stream().collect(Collectors.toMap(FulfillmentLine::id, Function.identity()));
         Map<UUID, Integer> requested = new LinkedHashMap<>();
@@ -72,7 +122,7 @@ public class ReceiptService {
             if (tradeLine == null) {
                 throw BusinessException.invalidField("lines[" + i + "].tradeLineId", "NOT_FOUND", "이 문서의 품목이 아닙니다");
             }
-            if (tradeLine.closed()) {
+            if (tradeLine.closed() && !correcting.containsKey(tradeLine.id())) {
                 throw new BusinessException(
                         ErrorCode.TRADE_LINE_CLOSED,
                         "잔량 마감된 품목입니다",
@@ -93,11 +143,12 @@ public class ReceiptService {
         }
         for (Map.Entry<UUID, Integer> e : requested.entrySet()) {
             FulfillmentLine tradeLine = lineById.get(e.getKey());
-            if (e.getValue() > tradeLine.remaining()) {
+            int remaining = tradeLine.remaining() + (tradeLine.closed() ? correcting.get(tradeLine.id()) : 0);
+            if (e.getValue() > remaining) {
                 Map<String, Object> details = new LinkedHashMap<>();
                 details.put("tradeLineId", tradeLine.id());
                 details.put("lineNo", tradeLine.lineNo());
-                details.put("remaining", tradeLine.remaining());
+                details.put("remaining", remaining);
                 details.put("requested", e.getValue());
                 details.put("options", EXCESS_OPTIONS);
                 throw new BusinessException(ErrorCode.RECEIPT_EXCEEDS_REMAINING, null, "INV-26", details);
@@ -131,7 +182,7 @@ public class ReceiptService {
     }
 
     /** 확정된 매입·선발주 문서에만 입고한다(INV-28). */
-    private static void checkDocument(FulfillmentDocument document) {
+    private static void checkDocument(FulfillmentDocument document, boolean correcting) {
         if ("SALES".equals(document.tradeType())) {
             throw new BusinessException(
                     ErrorCode.TRADE_LINE_MISMATCH,
@@ -141,14 +192,22 @@ public class ReceiptService {
         }
         switch (document.status()) {
             case "CONFIRMED" -> {}
+            case "COMPLETED" -> {
+                if (!correcting) {
+                    throw closedDocument(document);
+                }
+            }
             case "DRAFT" ->
                 throw new BusinessException(ErrorCode.TRADE_DOCUMENT_STATE_INVALID, "확정된 문서에만 입고할 수 있습니다", null, null);
-            default ->
-                throw new BusinessException(
-                        ErrorCode.TRADE_LINE_CLOSED,
-                        "완료·취소된 문서에는 입고할 수 없습니다",
-                        "INV-28",
-                        Map.of("tradeDocumentId", document.id(), "status", document.status()));
+            default -> throw closedDocument(document);
         }
+    }
+
+    private static BusinessException closedDocument(FulfillmentDocument document) {
+        return new BusinessException(
+                ErrorCode.TRADE_LINE_CLOSED,
+                "완료·취소된 문서에는 입고할 수 없습니다",
+                "INV-28",
+                Map.of("tradeDocumentId", document.id(), "status", document.status()));
     }
 }

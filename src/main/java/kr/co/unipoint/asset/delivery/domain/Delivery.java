@@ -112,6 +112,11 @@ public class Delivery {
         this.updatedBy = actorId;
     }
 
+    /** 이 회차를 만든 ISSUE 처리 묶음. */
+    public UUID transactionId() {
+        return transactionId;
+    }
+
     public UUID id() {
         return id;
     }

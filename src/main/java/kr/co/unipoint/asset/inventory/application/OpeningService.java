@@ -43,18 +43,21 @@ public class OpeningService {
     private final ProductLookup products;
     private final LocationLookup locations;
     private final SerialEquipments equipments;
+    private final CorrectionEquipment correctionEquipment;
 
     OpeningService(
             StockLedger ledger,
             InventoryRecords records,
             ProductLookup products,
             LocationLookup locations,
-            SerialEquipments equipments) {
+            SerialEquipments equipments,
+            CorrectionEquipment correctionEquipment) {
         this.ledger = ledger;
         this.records = records;
         this.products = products;
         this.locations = locations;
         this.equipments = equipments;
+        this.correctionEquipment = correctionEquipment;
     }
 
     /**
@@ -119,7 +122,8 @@ public class OpeningService {
                         date));
             }
         }
-        List<UUID> equipmentIds = newEquipment.isEmpty() ? List.of() : equipments.create(newEquipment, actorId);
+        List<UUID> equipmentIds =
+                newEquipment.isEmpty() ? List.of() : correctionEquipment.create(newEquipment, actorId);
         List<LedgerEntry> entries = new ArrayList<>();
         int next = 0;
         for (int i = 0; i < lines.size(); i++) {

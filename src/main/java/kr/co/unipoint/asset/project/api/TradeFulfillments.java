@@ -14,8 +14,8 @@ public interface TradeFulfillments {
     Optional<FulfillmentDocument> lock(UUID documentId);
 
     /**
-     * 입고·출고 수량을 품목의 처리 수량에 더하고, 마감 사유가 있으면 남은 잔량을 마감한다. 모든 품목의 잔량이 0이 되면 문서를 완료로 바꾼다. {@link #lock} 뒤에
-     * 부른다.
+     * 입고·출고 수량을 품목의 처리 수량에 더하고, 마감 사유가 있으면 남은 잔량을 마감한다. 잔량이 마감된 품목(정정)은 더한 만큼 마감 수량에서 뺀다. 모든 품목의
+     * 잔량이 0이 되면 문서를 완료로 바꾼다. {@link #lock} 뒤에 부른다.
      */
     void record(UUID documentId, List<LineFulfillment> fulfillments, UUID actorId);
 
