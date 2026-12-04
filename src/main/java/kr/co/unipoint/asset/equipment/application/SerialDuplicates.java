@@ -14,7 +14,7 @@ import kr.co.unipoint.asset.equipment.domain.ProductSerial;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
-/** 같은 제품에 같은 시리얼은 하나뿐이다(INV-17). 장비를 만들거나 시리얼을 고칠 때 미리 보고, 동시 요청은 DB 유니크 인덱스가 막은 것을 같은 오류로 바꾼다. */
+/** 같은 제품에 같은 시리얼은 하나뿐이다(INV-17). 입고 취소된 장비는 보지 않는다(들어온 적이 없는 기록). 장비를 만들거나 시리얼을 고칠 때 미리 보고, 동시 요청은 DB 유니크 인덱스가 막은 것을 같은 오류로 바꾼다. */
 @Component
 class SerialDuplicates {
 

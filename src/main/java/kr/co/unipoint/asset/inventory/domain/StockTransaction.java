@@ -114,6 +114,16 @@ public class StockTransaction {
     }
 
     /**
+     * 정정으로 다시 기록한 묶음: 원래 유형 그대로 만들고 원래 묶음과 정정 사유를 남긴다(재고 원장 처리 규칙 2절 "정정"). 저장한 뒤 부른다.
+     *
+     * @param reason 정정 사유. 비어 있지 않음
+     */
+    public void correctionOf(UUID originalId, String reason) {
+        this.relatedTransactionId = originalId;
+        this.reason = reason.strip();
+    }
+
+    /**
      * 원래 줄을 취소하는 이 묶음의 줄. 묶음을 먼저 저장해 id가 생긴 뒤 부른다.
      *
      * @param pairId 원래 줄이 짝이면 이 묶음 안의 새 짝 값, 아니면 null

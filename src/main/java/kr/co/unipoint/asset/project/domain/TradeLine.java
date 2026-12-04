@@ -105,8 +105,17 @@ public class TradeLine {
         touch(actorId);
     }
 
-    /** 처리 수량을 더한다(발주 입고). 잔량을 넘지 않는지는 부르는 쪽이 본다(INV-26). */
+    /**
+     * 처리 수량을 더한다(입고·출고). 잔량을 넘지 않는지는 부르는 쪽이 본다(INV-26). 잔량이 마감된 품목은 정정으로만 오고(취소가 마감 수량에 더한 만큼까지), 더한
+     * 만큼 마감 수량에서 빼 잔량 0을 유지한다.
+     */
     void fulfill(int value, UUID actorId) {
+        if (closed()) {
+            if (value > closedQuantity) {
+                throw new IllegalStateException("마감 수량보다 많이 처리할 수 없습니다: " + id);
+            }
+            this.closedQuantity -= value;
+        }
         this.fulfilledQuantity += value;
         touch(actorId);
     }

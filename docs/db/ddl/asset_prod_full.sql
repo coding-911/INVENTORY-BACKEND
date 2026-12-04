@@ -1250,8 +1250,8 @@ CREATE TRIGGER trg_ledger_entries_append_only
 ALTER TABLE inventory.stock_balances ADD CONSTRAINT ux_stock_balances_key UNIQUE NULLS NOT DISTINCT (product_id, location_id, stock_condition, owner_type, owner_partner_id);
 -- 스냅샷 버전별 재고 키 1행
 ALTER TABLE inventory.monthly_stock_snapshots ADD CONSTRAINT ux_monthly_stock_snapshots_key UNIQUE NULLS NOT DISTINCT (period, snapshot_version, product_id, location_id, stock_condition, owner_type, owner_partner_id);
--- 같은 제품 안에서 시리얼은 하나(V13, INV-17)
-CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment (product_id, serial_no) WHERE serial_no IS NOT NULL;
+-- 같은 제품 안에서 시리얼은 입고 취소된 것을 빼고 하나(V13·V20, INV-17)
+CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment (product_id, serial_no) WHERE serial_no IS NOT NULL AND status <> 'RECEIPT_CANCELLED';
 -- 시리얼 부분 검색 인덱스(V16, pg_trgm)
 CREATE INDEX ix_equipment_serial_no_trgm ON equipment.equipment USING gin (serial_no public.gin_trgm_ops);
 -- 거래처별 문서번호는 취소·삭제된 것까지 하나(V17, INV-31)

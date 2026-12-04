@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V19를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V20을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -1157,8 +1157,8 @@ CREATE TRIGGER trg_ledger_entries_append_only
 ALTER TABLE inventory.stock_balances ADD CONSTRAINT ux_stock_balances_key UNIQUE NULLS NOT DISTINCT (product_id, location_id, stock_condition, owner_type, owner_partner_id);
 -- 스냅샷 버전별 재고 키 1행
 ALTER TABLE inventory.monthly_stock_snapshots ADD CONSTRAINT ux_monthly_stock_snapshots_key UNIQUE NULLS NOT DISTINCT (period, snapshot_version, product_id, location_id, stock_condition, owner_type, owner_partner_id);
--- 같은 제품 안에서 시리얼은 하나(V13, INV-17)
-CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment (product_id, serial_no) WHERE serial_no IS NOT NULL;
+-- 같은 제품 안에서 시리얼은 입고 취소된 것을 빼고 하나(V13·V20, INV-17)
+CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment (product_id, serial_no) WHERE serial_no IS NOT NULL AND status <> 'RECEIPT_CANCELLED';
 -- 시리얼 부분 검색 인덱스(V16, pg_trgm)
 CREATE INDEX ix_equipment_serial_no_trgm ON equipment.equipment USING gin (serial_no public.gin_trgm_ops);
 -- 거래처별 문서번호는 취소·삭제된 것까지 하나(V17, INV-31)
@@ -1940,7 +1940,7 @@ COMMIT;
 --   ux_partners_business_reg_no                사업자등록번호는 값이 있으면 삭제된 것까지 하나(V11, API 명세서 1.9)
 --   ux_warehouses_warehouse_code               창고 코드는 삭제된 것까지 하나(V12, 테이블 정의서 3.6)
 --   ux_locations_location_code                 위치 코드는 삭제된 것까지 하나(V12, 테이블 정의서 3.7)
---   ux_equipment_product_serial                같은 제품 안에서 시리얼은 하나(V13, INV-17)
+--   ux_equipment_product_serial                같은 제품 안에서 시리얼은 입고 취소된 것을 빼고 하나(V13·V20, INV-17)
 --   ck_cutover_1                               기준일은 한 행(V14, INV-58)
 --   sq_stock_transactions_no                   처리 번호 시퀀스(V15, 테이블 정의서 4.1)
 --   ix_equipment_serial_no_trgm                시리얼 부분 검색 인덱스(V16, pg_trgm)

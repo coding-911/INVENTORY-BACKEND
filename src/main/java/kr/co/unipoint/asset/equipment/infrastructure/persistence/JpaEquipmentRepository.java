@@ -29,6 +29,7 @@ interface JpaEquipmentRepository extends JpaRepository<Equipment, UUID>, Equipme
     @Query("""
             SELECT new kr.co.unipoint.asset.equipment.domain.ProductSerial(e.productId, e.serialNo)
             FROM Equipment e WHERE e.productId IN :productIds AND e.serialNo IN :serialNos
+            AND e.status <> kr.co.unipoint.asset.equipment.domain.EquipmentStatus.RECEIPT_CANCELLED
             """)
     List<ProductSerial> existingSerials(Collection<UUID> productIds, Collection<String> serialNos);
 }
