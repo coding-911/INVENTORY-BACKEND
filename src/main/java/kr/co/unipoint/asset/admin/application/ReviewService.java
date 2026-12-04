@@ -40,8 +40,9 @@ public class ReviewService {
     /** @param canApprove {@code APPROVE}가 없으면 요청한 사람 조건을 로그인한 사람으로 바꾼다 */
     @Transactional(readOnly = true)
     public Page<ReviewView> list(ReviewFilter filter, boolean canApprove, UUID userId, Pageable pageable) {
-        ReviewFilter visible =
-                canApprove ? filter : new ReviewFilter(filter.statuses(), filter.kind(), filter.requestType(), userId);
+        ReviewFilter visible = canApprove
+                ? filter
+                : new ReviewFilter(filter.statuses(), filter.kind(), filter.requestType(), userId, filter.reviewer());
         return queries.findPage(visible, pageable);
     }
 

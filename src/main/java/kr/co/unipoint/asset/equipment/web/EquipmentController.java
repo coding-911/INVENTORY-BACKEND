@@ -87,7 +87,7 @@ class EquipmentController {
     }
 
     /**
-     * 보낸 것(시리얼·메모)만 바꾸고 이력과 함께 돌려준다. 확인된 시리얼을 바꾸면 사유가 필요하고 사후 확인 요청({@code SERIAL_CHANGE})이 생긴다. 고객에게
+     * 보낸 것(시리얼·메모)만 바꾸고 이력과 함께 돌려준다. 확인된 시리얼을 바꾸면 사유와 승인자가 필요하고 사후 확인 요청({@code SERIAL_CHANGE})이 생긴다. 고객에게
      * 납품한 적이 있는 장비의 시리얼은 {@code RECORD_CORRECT}도 있어야 한다(없으면 403, 미확인 채우기는 제외). 겹치는 시리얼은 400 {@code
      * SERIAL_DUPLICATE}. 없으면 404, version이 다르면 409.
      */
@@ -97,8 +97,8 @@ class EquipmentController {
             @AuthenticationPrincipal LoginUser user,
             @PathVariable UUID id,
             @Valid @RequestBody EquipmentUpdateRequest request) {
-        EquipmentUpdate update =
-                new EquipmentUpdate(request.serialNo(), request.note(), request.reason(), request.version());
+        EquipmentUpdate update = new EquipmentUpdate(
+                request.serialNo(), request.note(), request.reason(), request.reviewerId(), request.version());
         boolean canCorrectRecords = user.permissions().contains(RECORD_CORRECT);
         return ApiResponse.ok(mapper.toResponse(equipmentService.update(id, update, canCorrectRecords, user.id())));
     }

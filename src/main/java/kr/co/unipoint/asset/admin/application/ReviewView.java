@@ -17,6 +17,7 @@ public record ReviewView(
         String summary,
         UserRef requestedBy,
         OffsetDateTime requestedAt,
+        UserRef reviewer,
         UserRef decidedBy,
         OffsetDateTime decidedAt,
         String decisionReason,

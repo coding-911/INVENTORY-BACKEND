@@ -18,6 +18,7 @@ import kr.co.unipoint.asset.inventory.application.UnplannedReason;
  * @param tradeDocumentId 관련 발주(매입·선발주, 선택). 참조만 남기고 발주 잔량은 바꾸지 않는다
  * @param referenceNo 거래명세서 번호 같은 바깥 번호
  * @param reason 사유(필수)
+ * @param reviewerId 확인 요청을 받을 승인자(필수). {@code APPROVE} 권한이 있는 사용 중인 계정, 본인도 된다
  */
 public record UnplannedReceiptRequest(
         @NotNull LocalDate businessDate,
@@ -27,6 +28,7 @@ public record UnplannedReceiptRequest(
         @NotNull UnplannedReason reasonCode,
         @NotBlank String reason,
         String note,
+        UUID reviewerId,
         @NotEmpty List<@NotNull @Valid UnplannedReceiptLine> lines) {
 
     /** @param serials 시리얼 제품이면 수량만큼(시리얼을 모르면 빈 값). 아니면 비운다 */

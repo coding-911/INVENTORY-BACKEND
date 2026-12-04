@@ -12,6 +12,9 @@ import org.hibernate.annotations.UuidGenerator;
 @Table(schema = "admin", name = "notifications")
 public class Notification {
 
+    /** 승인·확인 요청이 왔다. 지정된 승인자에게 간다. */
+    public static final String REVIEW_REQUESTED = "REVIEW_REQUESTED";
+
     /** 승인 요청이 반려됐다. 요청한 사람에게 간다. */
     public static final String REVIEW_REJECTED = "REVIEW_REJECTED";
 
@@ -54,6 +57,12 @@ public class Notification {
         this.targetType = targetType;
         this.targetId = targetId;
         this.createdAt = Instant.now();
+    }
+
+    /** 요청 알림. 승인 종류면 "승인 요청", 확인 종류면 "확인 요청"이고, 대상은 그 요청이다. */
+    public static Notification reviewRequested(UUID requestId, String requestType, String summary, UUID reviewerId) {
+        String title = ReviewRequest.kindOf(requestType) == ReviewKind.APPROVAL ? "승인 요청이 왔습니다" : "확인 요청이 왔습니다";
+        return new Notification(reviewerId, REVIEW_REQUESTED, title, summary, TARGET_REVIEW_REQUEST, requestId);
     }
 
     /** 반려 알림. 요청 요약과 반려 사유를 보이고, 대상은 그 요청이다. */

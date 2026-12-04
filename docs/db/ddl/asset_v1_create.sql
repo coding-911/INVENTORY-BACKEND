@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V20을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V21을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -872,6 +872,7 @@ CREATE TABLE admin.review_requests (
     decided_at timestamptz,
     decision_reason text,
     version integer NOT NULL DEFAULT 0,
+    reviewer_id uuid,
     CONSTRAINT pk_review_requests PRIMARY KEY (id)
 );
 
@@ -1117,6 +1118,7 @@ CREATE INDEX ix_files_target_type_target_id ON importing.files (target_type, tar
 CREATE INDEX ix_files_content_hash ON importing.files (content_hash);
 CREATE INDEX ix_idempotency_keys_created_at ON common.idempotency_keys (created_at);
 CREATE INDEX ix_review_requests_status_request_type ON admin.review_requests (status, request_type);
+CREATE INDEX ix_review_requests_reviewer_id_status ON admin.review_requests (reviewer_id, status);
 CREATE INDEX ix_notifications_recipient_user_id_read_at ON admin.notifications (recipient_user_id, read_at);
 
 -- ---------------------------------------------------------------- 핵심 제약 (트리거·부분 유니크)
@@ -1831,6 +1833,7 @@ COMMENT ON COLUMN admin.review_requests.decided_by IS '처리자';
 COMMENT ON COLUMN admin.review_requests.decided_at IS '처리 시각';
 COMMENT ON COLUMN admin.review_requests.decision_reason IS '반려 사유';
 COMMENT ON COLUMN admin.review_requests.version IS '버전(낙관적 잠금)';
+COMMENT ON COLUMN admin.review_requests.reviewer_id IS '승인자(요청할 때 지정)';
 COMMENT ON TABLE admin.notifications IS '알림';
 COMMENT ON COLUMN admin.notifications.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN admin.notifications.recipient_user_id IS '받는 사람';

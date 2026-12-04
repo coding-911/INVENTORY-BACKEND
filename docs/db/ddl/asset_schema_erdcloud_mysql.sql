@@ -1040,6 +1040,7 @@ CREATE TABLE `review_requests` (
     `decided_at` DATETIME(6) NULL COMMENT '처리 시각',
     `decision_reason` TEXT NULL COMMENT '반려 사유',
     `version` INT NOT NULL DEFAULT 0 COMMENT '버전(낙관적 잠금)',
+    `reviewer_id` CHAR(36) NULL COMMENT '승인자(요청할 때 지정)',
     PRIMARY KEY (`id`),
     CONSTRAINT `ck_review_requests_1` CHECK (request_type IN ('DISPOSAL', 'LOAN_OUT', 'EQUIVALENT_SETTLEMENT', 'COUNT_DIFFERENCE', 'UNPLANNED_RECEIPT', 'SERIAL_CHANGE', 'LOAN_DUE_CHANGE')),
     CONSTRAINT `ck_review_requests_2` CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'CONFIRMED')),
@@ -1060,7 +1061,7 @@ CREATE TABLE `notifications` (
     `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '생성 시각',
     `read_at` DATETIME(6) NULL COMMENT '읽은 시각',
     PRIMARY KEY (`id`),
-    CONSTRAINT `ck_notifications_1` CHECK (notification_type IN ('REVIEW_REJECTED', 'INTEGRITY_ALERT', 'ALLOCATION_RELEASED', 'WARRANTY_EXPIRING'))
+    CONSTRAINT `ck_notifications_1` CHECK (notification_type IN ('REVIEW_REQUESTED', 'REVIEW_REJECTED', 'INTEGRITY_ALERT', 'ALLOCATION_RELEASED', 'WARRANTY_EXPIRING'))
 ) COMMENT = '[admin] 알림';
 
 CREATE TABLE `integrity_check_results` (

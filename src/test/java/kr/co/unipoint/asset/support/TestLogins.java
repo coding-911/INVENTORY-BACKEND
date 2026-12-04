@@ -1,6 +1,9 @@
 package kr.co.unipoint.asset.support;
 
+import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
+import java.io.UnsupportedEncodingException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -54,6 +57,26 @@ public final class TestLogins {
                     .update();
         }
         return login(roleId, code);
+    }
+
+    /** 로그인한 세션의 계정 id (내 정보). */
+    public UUID idOf(Cookie session) {
+        try {
+            String body = mvc.get()
+                    .uri("/api/v1/user/me")
+                    .cookie(session)
+                    .exchange()
+                    .getResponse()
+                    .getContentAsString(StandardCharsets.UTF_8);
+            return UUID.fromString(JsonPath.read(body, "$.data.id"));
+        } catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 승인자로 고를 수 있는 계정({@code APPROVE}가 있는 새 역할)을 만들고 로그인해 id를 돌려준다. */
+    public UUID approver() {
+        return idOf(loginWithPermissions("APPROVE"));
     }
 
     private Cookie login(UUID roleId, String roleCode) {

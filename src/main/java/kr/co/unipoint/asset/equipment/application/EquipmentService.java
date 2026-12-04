@@ -95,11 +95,11 @@ public class EquipmentService {
     /**
      * 시리얼·메모를 고친다. 상태·위치는 처리로만 바뀐다. 재고 수량은 바뀌지 않는다. 이력 날짜는 오늘이다.
      *
-     * <p>미확인 시리얼을 채우면 확인된 시리얼이 된다(이력 {@code SERIAL_CONFIRMED}). 확인된 시리얼을 바꾸면 사유가 필요하고(이력 {@code SERIAL_CORRECTED}),
+     * <p>미확인 시리얼을 채우면 확인된 시리얼이 된다(이력 {@code SERIAL_CONFIRMED}). 확인된 시리얼을 바꾸면 사유와 승인자가 필요하고(이력 {@code SERIAL_CORRECTED}),
      * 고객에게 납품한 적이 있는 장비면 {@code RECORD_CORRECT}가 없을 때 403이다(INV-61). 확인된 시리얼을 바꾸면 누가 고치든 사후 확인 요청({@code
      * SERIAL_CHANGE})을 만든다. 확인 전인 요청이 있으면 새로 만들지 않는다(#87, INV-77). 메모를 바꾸면 이력 {@code NOTE_CHANGED}.
      *
-     * <p>검사 순서: 장비(없음 404) → version(409) → 시리얼 비우기 400 → 사유 400 → 권한 403 → 시리얼 겹침({@code SERIAL_DUPLICATE}).
+     * <p>검사 순서: 장비(없음 404) → version(409) → 시리얼 비우기 400 → 사유 400 → 승인자 400 → 권한 403 → 시리얼 겹침({@code SERIAL_DUPLICATE}).
      *
      * @param canCorrectRecords {@code RECORD_CORRECT}가 있으면 납품한 적 있는 장비의 시리얼도 고친다
      */
@@ -145,6 +145,7 @@ public class EquipmentService {
             if (reason == null) {
                 throw BusinessException.invalidField("reason", "REQUIRED", "시리얼을 바꾸는 사유를 넣어 주세요");
             }
+            reviews.checkReviewer(update.reviewerId());
             if (!canCorrectRecords && events.everDelivered(target.id())) {
                 throw new BusinessException(
                         ErrorCode.FORBIDDEN,
@@ -163,6 +164,7 @@ public class EquipmentService {
                     ReviewRequests.TARGET_EQUIPMENT,
                     target.id(),
                     "시리얼 " + old + " → " + value,
+                    update.reviewerId(),
                     actorId);
         }
     }

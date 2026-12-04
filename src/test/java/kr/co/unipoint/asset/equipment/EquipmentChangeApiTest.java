@@ -49,6 +49,7 @@ class EquipmentChangeApiTest {
     TestLogins logins;
     Cookie adjuster;
     Cookie operator;
+    UUID reviewer;
     LocalDate cutover;
 
     @BeforeEach
@@ -58,6 +59,7 @@ class EquipmentChangeApiTest {
         adjuster = logins.loginWithPermissions("STOCK_ADJUST");
         operator = logins.loginWithPermissions("STOCK_OPERATE");
         cutover = fixtures.cutover();
+        reviewer = logins.approver();
     }
 
     @Test
@@ -82,7 +84,7 @@ class EquipmentChangeApiTest {
     }
 
     @Test
-    void 확인된_시리얼을_바꾸면_사유가_필요하고_사후_확인_요청이_하나만_생긴다() {
+    void 확인된_시리얼을_바꾸면_사유와_승인자가_필요하고_사후_확인_요청이_하나만_생기며_승인자에게_알림이_간다() {
         String old = newCode("SN");
         UUID id = inStock(old);
         String serial = newCode("SN");
@@ -91,8 +93,24 @@ class EquipmentChangeApiTest {
         assertThat(noReason).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(noReason).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("reason");
 
-        MvcTestResult result =
+        MvcTestResult noReviewer =
                 patch(operator, id, "{\"serialNo\":\"%s\",\"reason\":\"오타\",\"version\":0}".formatted(serial));
+        assertThat(noReviewer).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(noReviewer)
+                .bodyJson()
+                .extractingPath("$.data.errors[0].field")
+                .isEqualTo("reviewerId");
+        MvcTestResult notApprover = patch(
+                operator,
+                id,
+                "{\"serialNo\":\"%s\",\"reason\":\"오타\",\"reviewerId\":\"%s\",\"version\":0}"
+                        .formatted(serial, logins.idOf(operator)));
+        assertThat(notApprover)
+                .bodyJson()
+                .extractingPath("$.data.errors[0].code")
+                .isEqualTo("NOT_APPROVER");
+
+        MvcTestResult result = patch(operator, id, change(serial, "오타", 0));
         assertThat(result).hasStatus(HttpStatus.OK);
         assertThat(result)
                 .bodyJson()
@@ -104,12 +122,13 @@ class EquipmentChangeApiTest {
                 .isEqualTo(old);
         assertThat(result).bodyJson().extractingPath("$.data.events[1].note").isEqualTo("오타");
         assertThat(pendingReviews(id)).isEqualTo(1);
+        assertThat(requestedNotifications(reviewer, id)).isEqualTo(1);
 
         // INV-77: 확인 전인 요청이 있으면 다시 고쳐도 새로 만들지 않는다
-        MvcTestResult again =
-                patch(operator, id, "{\"serialNo\":\"%s\",\"reason\":\"다시\",\"version\":1}".formatted(newCode("SN")));
+        MvcTestResult again = patch(operator, id, change(newCode("SN"), "다시", 1));
         assertThat(again).hasStatus(HttpStatus.OK);
         assertThat(pendingReviews(id)).isEqualTo(1);
+        assertThat(requestedNotifications(reviewer, id)).isEqualTo(1);
     }
 
     @Test
@@ -259,7 +278,7 @@ class EquipmentChangeApiTest {
         UUID product = fixtures.product(true);
         MvcTestResult created = preCutover(product, newCode("SN"), project(), cutover.minusDays(3), null);
         String id = read(created, "$.data[0].id");
-        String body = "{\"serialNo\":\"%s\",\"reason\":\"오타\",\"version\":0}".formatted(newCode("SN"));
+        String body = change(newCode("SN"), "오타", 0);
 
         MvcTestResult denied = patch(operator, UUID.fromString(id), body);
         assertThat(denied).hasStatus(HttpStatus.FORBIDDEN);
@@ -339,6 +358,25 @@ class EquipmentChangeApiTest {
                 .param("partner", fixtures.partner())
                 .param("date", today())
                 .query(UUID.class)
+                .single();
+    }
+
+    private String change(String serial, String reason, int version) {
+        return "{\"serialNo\":\"%s\",\"reason\":\"%s\",\"reviewerId\":\"%s\",\"version\":%d}"
+                .formatted(serial, reason, reviewer, version);
+    }
+
+    /** 그 장비의 시리얼 확인 요청을 알리는 승인자 알림 수. */
+    private int requestedNotifications(UUID recipient, UUID equipmentId) {
+        return jdbc.sql("""
+                        SELECT count(*) FROM admin.notifications n
+                        JOIN admin.review_requests r ON r.id = n.target_id
+                        WHERE n.recipient_user_id = :recipient AND n.notification_type = 'REVIEW_REQUESTED'
+                          AND r.target_id = :id
+                        """)
+                .param("recipient", recipient)
+                .param("id", equipmentId)
+                .query(Integer.class)
                 .single();
     }
 
