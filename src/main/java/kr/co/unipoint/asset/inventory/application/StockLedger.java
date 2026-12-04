@@ -120,6 +120,12 @@ class StockLedger {
         return StockTransaction.posted(type, number, businessDate, requestId, note, actorId);
     }
 
+    /** 원래 묶음을 취소하는 묶음을 원래 업무 날짜로 저장한다. 처리 번호는 {@code ST-업무날짜-번호}. */
+    StockTransaction startReversal(StockTransaction original, String requestId, String reason, UUID actorId) {
+        String number = "ST-%s-%06d".formatted(original.businessDate().format(NUMBER_DATE), transactions.nextNumber());
+        return transactions.save(StockTransaction.reversalOf(original, number, requestId, reason, actorId));
+    }
+
     /** 원장 줄을 묶어 넣고 DB에 쓴다. 장비 이력이 원장 줄을 가리키므로 이력보다 먼저 부른다. */
     List<LedgerEntry> write(List<LedgerEntry> lines) {
         return entries.saveAllAndFlush(lines);

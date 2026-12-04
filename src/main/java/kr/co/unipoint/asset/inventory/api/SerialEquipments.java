@@ -39,6 +39,15 @@ public interface SerialEquipments {
      */
     void recordDelivery(List<DeliveryEvent> events, UUID actorId);
 
+    /** 장비 행을 잠근다(FOR UPDATE). 처리 취소가 현재 재고 행을 잠근 뒤 부른다. */
+    void lock(Collection<UUID> equipmentIds);
+
+    /**
+     * 취소 원장 줄을 저장한 뒤 부른다. 장비를 원래 처리 전 자리로 되돌리고 이력을 남긴다. 되돌릴 자리가 없으면(들여온 처리의 취소) 입고 취소로 끝낸다. 납품
+     * 완료였으면 납품처·프로젝트를 비운다.
+     */
+    void recordReversal(List<ReversalEvent> events, UUID actorId);
+
     /** 기준일 이전 납품 장비가 하나라도 있는지. 있으면 기준일을 바꿀 수 없다(INV-58). */
     boolean hasPreCutoverDelivery();
 
@@ -78,6 +87,21 @@ public interface SerialEquipments {
     record LedgerEvent(
             UUID equipmentId,
             String eventType,
+            LocalDate businessDate,
+            UUID toLocationId,
+            StockCondition toCondition,
+            UUID ledgerEntryId,
+            String note) {}
+
+    /**
+     * 취소 원장 줄에 따른 장비 되돌리기.
+     *
+     * @param toLocationId 되돌아갈 위치. null이면 입고 취소로 끝낸다
+     * @param toCondition 되돌아갈 재고 상태. {@code toLocationId}가 null이면 null
+     * @param ledgerEntryId 이 장비의 취소 원장 줄(되돌아간 쪽, 없으면 나간 쪽)
+     */
+    record ReversalEvent(
+            UUID equipmentId,
             LocalDate businessDate,
             UUID toLocationId,
             StockCondition toCondition,

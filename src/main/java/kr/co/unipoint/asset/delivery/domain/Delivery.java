@@ -105,6 +105,13 @@ public class Delivery {
         lines.add(DeliveryLine.of(lines.size() + 1, productId, quantity, salesLineId, equipmentId));
     }
 
+    /** 출고 처리를 취소했다(재고 원장 처리 규칙 10절). 회차와 품목은 지우지 않고 남긴다. */
+    public void cancel(UUID actorId) {
+        this.status = DeliveryStatus.CANCELLED;
+        this.updatedAt = Instant.now();
+        this.updatedBy = actorId;
+    }
+
     public UUID id() {
         return id;
     }

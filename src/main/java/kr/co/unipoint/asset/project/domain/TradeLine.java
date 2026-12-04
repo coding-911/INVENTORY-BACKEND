@@ -111,6 +111,17 @@ public class TradeLine {
         touch(actorId);
     }
 
+    /**
+     * 처리 수량을 되돌린다(입고·출고 취소). 잔량이 마감된 품목은 되돌린 만큼 마감 수량에 더한다: 마감은 "남은 것은 더 오지 않음"이라 잔량 0으로 종결을 유지한다.
+     */
+    void unfulfill(int value, UUID actorId) {
+        this.fulfilledQuantity -= value;
+        if (closed()) {
+            this.closedQuantity += value;
+        }
+        touch(actorId);
+    }
+
     /** 남은 잔량을 마감한다(재고 원장 처리 규칙 8.1). 남은 잔량이 0이어도 마감 표시는 남긴다. */
     void closeRemaining(String reason, UUID actorId) {
         this.closedQuantity += remainingQuantity();

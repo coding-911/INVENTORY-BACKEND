@@ -152,6 +152,21 @@ public class TradeDocument {
         touch(actorId);
     }
 
+    /** 입고·출고 취소로 품목의 처리 수량을 되돌린다. */
+    public void revert(TradeLine line, int quantity, UUID actorId) {
+        line.unfulfill(quantity, actorId);
+        touch(actorId);
+    }
+
+    /** 완료된 문서에 잔량이 생기면 확정으로 돌린다(재고 원장 처리 규칙 10절, #62). */
+    public void reopenIfRemaining(UUID actorId) {
+        if (status == TradeDocumentStatus.COMPLETED
+                && lines().stream().anyMatch(line -> line.remainingQuantity() > 0)) {
+            this.status = TradeDocumentStatus.CONFIRMED;
+            touch(actorId);
+        }
+    }
+
     /** 확정 문서의 모든 품목 잔량이 0이면 완료로 바꾼다(재고 원장 처리 규칙 11.1). */
     public void completeIfDone(UUID actorId) {
         if (status == TradeDocumentStatus.CONFIRMED

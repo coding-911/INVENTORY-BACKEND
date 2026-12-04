@@ -95,6 +95,37 @@ public class StockTransaction {
     }
 
     /**
+     * 원래 묶음의 줄을 취소하는 묶음(유형 REVERSAL). 원래 묶음과 같은 업무 날짜·출처·상대 거래처로 만들고 원래 묶음을 가리킨다(INV-11, 재고 원장 처리 규칙
+     * 10절).
+     *
+     * @param reason 취소 사유. 비어 있지 않음
+     */
+    public static StockTransaction reversalOf(
+            StockTransaction original, String transactionNo, String requestId, String reason, UUID actorId) {
+        StockTransaction reversal =
+                posted(TransactionType.REVERSAL, transactionNo, original.businessDate, requestId, null, actorId);
+        reversal.relatedTransactionId = original.id;
+        reversal.reason = reason.strip();
+        reversal.sourceType = original.sourceType;
+        reversal.sourceId = original.sourceId;
+        reversal.counterpartyPartnerId = original.counterpartyPartnerId;
+        reversal.referenceNo = original.referenceNo;
+        return reversal;
+    }
+
+    /**
+     * 원래 줄을 취소하는 이 묶음의 줄. 묶음을 먼저 저장해 id가 생긴 뒤 부른다.
+     *
+     * @param pairId 원래 줄이 짝이면 이 묶음 안의 새 짝 값, 아니면 null
+     */
+    public LedgerEntry reversalLine(int lineNo, LedgerEntry original, UUID pairId) {
+        if (id == null) {
+            throw new IllegalStateException("처리 묶음을 먼저 저장해야 합니다");
+        }
+        return original.reversedBy(id, lineNo, pairId, createdBy);
+    }
+
+    /**
      * 업무 기록에서 만든 처리의 출처를 적는다. 저장 전에 부른다. inventory는 출처 모듈을 모르고 유형·id로만 남긴다(docs/dev/directory-structure.md 5절 규칙 2).
      *
      * @param referenceNo 빈 문자열은 값 없음
@@ -137,5 +168,13 @@ public class StockTransaction {
 
     public LocalDate businessDate() {
         return businessDate;
+    }
+
+    public String sourceType() {
+        return sourceType;
+    }
+
+    public UUID sourceId() {
+        return sourceId;
     }
 }

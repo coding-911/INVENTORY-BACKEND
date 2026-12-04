@@ -27,7 +27,7 @@ ALTER TABLE partner.partner_roles ADD CONSTRAINT ck_partner_roles_1 CHECK (role 
 
 -- inventory.stock_transactions — 처리 묶음(원장 헤더)
 ALTER TABLE inventory.stock_transactions ADD CONSTRAINT uq_stock_transactions_transaction_no UNIQUE (transaction_no);
-ALTER TABLE inventory.stock_transactions ADD CONSTRAINT ck_stock_transactions_1 CHECK (transaction_type IN ('OPENING', 'RECEIPT', 'UNPLANNED_RECEIPT', 'ISSUE', 'TRANSFER', 'ADJUSTMENT', 'CUSTOMER_RETURN', 'INSPECTION_RESULT', 'SUPPLIER_RETURN', 'REPAIR_OUT', 'REPAIR_IN', 'EXCHANGE', 'DISPOSAL', 'LOAN_IN_RECEIPT', 'LOAN_IN_REPAY', 'LOAN_IN_RETURN', 'TEMP_INSTALL', 'LOAN_OUT_ISSUE', 'LOAN_OUT_RETURN', 'LOAN_OUT_SETTLE', 'OWNERSHIP_TRANSFER', 'REVERSAL', 'CORRECTION'));
+ALTER TABLE inventory.stock_transactions ADD CONSTRAINT ck_stock_transactions_1 CHECK (transaction_type IN ('OPENING', 'RECEIPT', 'UNPLANNED_RECEIPT', 'ISSUE', 'TRANSFER', 'ADJUSTMENT', 'CUSTOMER_RETURN', 'INSPECTION_RESULT', 'SUPPLIER_RETURN', 'REPAIR_OUT', 'REPAIR_IN', 'EXCHANGE', 'DISPOSAL', 'LOAN_IN_RECEIPT', 'LOAN_IN_REPAY', 'LOAN_IN_RETURN', 'TEMP_INSTALL', 'LOAN_OUT_ISSUE', 'LOAN_OUT_RETURN', 'LOAN_OUT_SETTLE', 'OWNERSHIP_TRANSFER', 'REVERSAL'));
 ALTER TABLE inventory.stock_transactions ADD CONSTRAINT ck_stock_transactions_2 CHECK (status IN ('DRAFT', 'POSTED'));
 
 -- inventory.ledger_entries — 재고 원장(INSERT 전용)

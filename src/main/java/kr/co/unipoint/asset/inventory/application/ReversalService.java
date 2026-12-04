@@ -1,0 +1,268 @@
+package kr.co.unipoint.asset.inventory.application;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import kr.co.unipoint.asset.common.api.BusinessException;
+import kr.co.unipoint.asset.common.api.ErrorCode;
+import kr.co.unipoint.asset.inventory.api.SerialEquipments;
+import kr.co.unipoint.asset.inventory.api.SerialEquipments.ReversalEvent;
+import kr.co.unipoint.asset.inventory.api.TransactionReversals;
+import kr.co.unipoint.asset.inventory.api.TransactionReversals.Reversal;
+import kr.co.unipoint.asset.inventory.api.TransactionReversals.ReversedTradeLine;
+import kr.co.unipoint.asset.inventory.domain.InventoryRecords;
+import kr.co.unipoint.asset.inventory.domain.InventoryRecords.LaterTransaction;
+import kr.co.unipoint.asset.inventory.domain.LedgerEntry;
+import kr.co.unipoint.asset.inventory.domain.LedgerEntryRepository;
+import kr.co.unipoint.asset.inventory.domain.StockKey;
+import kr.co.unipoint.asset.inventory.domain.StockPosting;
+import kr.co.unipoint.asset.inventory.domain.StockTransaction;
+import kr.co.unipoint.asset.inventory.domain.StockTransactionRepository;
+import kr.co.unipoint.asset.inventory.domain.TransactionType;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 처리 취소 (API 목록 "처리 취소", 재고 원장 처리 규칙 10절, INV-10·11·12). 원래 줄을 지우지 않고 반대 수량 줄을 원래 업무 날짜로 만든다(유형 REVERSAL,
+ * 원래 묶음을 가리킴). 짝(이동·검수 판정)은 함께 취소하고, 출고는 묶음 전체만 취소한다(납품 회차를 함께 취소한다).
+ *
+ * <p>장비는 원래 처리 전 자리로 되돌리고, 들여온 처리(초기 재고·입고)의 취소면 입고 취소로 끝낸다. 출처(거래 문서·납품)는 {@link
+ * TransactionReversals} 구현이 되돌린다.
+ */
+@Service
+public class ReversalService {
+
+    private final StockLedger ledger;
+    private final StockTransactionRepository transactions;
+    private final LedgerEntryRepository entries;
+    private final InventoryRecords records;
+    private final SerialEquipments equipments;
+    private final ObjectProvider<TransactionReversals> sources;
+
+    ReversalService(
+            StockLedger ledger,
+            StockTransactionRepository transactions,
+            LedgerEntryRepository entries,
+            InventoryRecords records,
+            SerialEquipments equipments,
+            ObjectProvider<TransactionReversals> sources) {
+        this.ledger = ledger;
+        this.transactions = transactions;
+        this.entries = entries;
+        this.records = records;
+        this.equipments = equipments;
+        this.sources = sources;
+    }
+
+    /**
+     * 검사 순서: 묶음(없음 404) → 권한(초기 재고 취소는 {@code STOCK_ADJUST}, 403) → 업무 날짜(원래 날짜, 마감된 달 {@code PERIOD_CLOSED}) → 취소할
+     * 수 있는지({@code REVERSAL_NOT_ALLOWED}) → 줄(없는 줄 400) → 실사 잠금 → 현재 재고({@code STOCK_INSUFFICIENT}·{@code
+     * STOCK_NEGATIVE_ON_PAST_DATE}) → 장비 뒤 처리({@code REVERSAL_NOT_ALLOWED}).
+     *
+     * <p>{@code REVERSAL_NOT_ALLOWED}의 {@code details.reason}: {@code REVERSAL_LINE}(취소 묶음), {@code ALREADY_REVERSED}({@code
+     * lineIds}), {@code WHOLE_TRANSACTION_ONLY}(출고 일부), {@code LATER_TRANSACTIONS}({@code transactions}: 뒤 처리 id·번호·유형).
+     *
+     * @param lineIds 비우면 아직 취소하지 않은 줄 전체
+     * @param canCorrectRecords {@code RECORD_CORRECT}가 있으면 7일보다 지난 날짜와 실사 중 범위도 된다
+     * @param canAdjust {@code STOCK_ADJUST}가 있는지. 초기 재고 취소에 필요하고, 있으면 7일 제한이 없다
+     * @return 만든 취소 묶음 id
+     */
+    @Transactional
+    public UUID reverse(
+            UUID transactionId,
+            String reason,
+            List<UUID> lineIds,
+            String requestId,
+            boolean canCorrectRecords,
+            boolean canAdjust,
+            UUID actorId) {
+        StockTransaction original =
+                transactions.findForUpdate(transactionId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        TransactionType type = original.transactionType();
+        boolean opening = type == TransactionType.OPENING;
+        if (opening && !canAdjust) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "초기 재고 취소는 재고 조정 권한(STOCK_ADJUST)이 있어야 합니다", null, null);
+        }
+        ledger.checkDate(original.businessDate(), canCorrectRecords || opening);
+        if (type == TransactionType.REVERSAL) {
+            throw notAllowed("INV-11", Map.of("reason", "REVERSAL_LINE"));
+        }
+        List<LedgerEntry> all = entries.findByTransactionIdOrderByLineNo(transactionId);
+        Set<UUID> reversed = entries
+                .findByReversalOfEntryIdIn(all.stream().map(LedgerEntry::id).toList())
+                .stream()
+                .map(LedgerEntry::reversalOfEntryId)
+                .collect(Collectors.toSet());
+        List<LedgerEntry> selected = select(all, lineIds, reversed);
+        boolean whole = selected.size() + reversed.size() == all.size();
+        if (type == TransactionType.ISSUE && selected.size() != all.size()) {
+            throw notAllowed(null, Map.of("reason", "WHOLE_TRANSACTION_ONLY"));
+        }
+        Set<UUID> equipmentIds = selected.stream()
+                .map(LedgerEntry::equipmentId)
+                .filter(id -> id != null)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        checkNoLaterTransactions(transactionId, equipmentIds);
+        List<StockKey> keys = selected.stream().map(LedgerEntry::key).toList();
+        ledger.checkCounting(keys, canCorrectRecords);
+
+        Reversal reversal = new Reversal(
+                transactionId, type.name(), original.sourceType(), original.sourceId(), whole, tradeLines(selected));
+        sources.orderedStream().forEach(source -> source.lock(reversal));
+        StockPosting posting = new StockPosting();
+        for (LedgerEntry entry : selected) {
+            posting.add(entry.key(), -entry.quantityDelta());
+        }
+        ledger.apply(posting, original.businessDate());
+        if (!equipmentIds.isEmpty()) {
+            equipments.lock(equipmentIds);
+            checkNoLaterTransactions(transactionId, equipmentIds);
+        }
+
+        StockTransaction transaction = ledger.startReversal(original, requestId, reason, actorId);
+        Map<UUID, UUID> pairIds = new HashMap<>();
+        List<LedgerEntry> lines = new ArrayList<>();
+        for (LedgerEntry entry : selected) {
+            UUID pairId =
+                    entry.pairId() == null ? null : pairIds.computeIfAbsent(entry.pairId(), k -> UUID.randomUUID());
+            lines.add(transaction.reversalLine(lines.size() + 1, entry, pairId));
+        }
+        List<LedgerEntry> saved = ledger.write(lines);
+        List<ReversalEvent> events = equipmentEvents(selected, saved, original, reason);
+        if (!events.isEmpty()) {
+            equipments.recordReversal(events, actorId);
+        }
+        sources.orderedStream().forEach(source -> source.reversed(reversal, actorId));
+        return transaction.id();
+    }
+
+    /** 고른 줄과 그 짝. 비우면 아직 취소하지 않은 줄 전체. 이미 취소된 줄이 있으면 막는다(INV-10). */
+    private static List<LedgerEntry> select(List<LedgerEntry> all, List<UUID> lineIds, Set<UUID> reversed) {
+        if (lineIds == null || lineIds.isEmpty()) {
+            List<LedgerEntry> open =
+                    all.stream().filter(e -> !reversed.contains(e.id())).toList();
+            if (open.isEmpty()) {
+                throw notAllowed("INV-10", alreadyReversed(reversed));
+            }
+            return open;
+        }
+        Map<UUID, LedgerEntry> byId = all.stream().collect(Collectors.toMap(LedgerEntry::id, e -> e));
+        Set<UUID> pairIds = new LinkedHashSet<>();
+        for (UUID lineId : lineIds) {
+            LedgerEntry entry = byId.get(lineId);
+            if (entry == null) {
+                throw BusinessException.invalidField("lineIds", "NOT_FOUND", "이 처리의 줄이 아닙니다");
+            }
+            if (entry.pairId() != null) {
+                pairIds.add(entry.pairId());
+            }
+        }
+        Set<UUID> wanted = new LinkedHashSet<>(lineIds);
+        List<LedgerEntry> selected = all.stream()
+                .filter(e -> wanted.contains(e.id()) || (e.pairId() != null && pairIds.contains(e.pairId())))
+                .toList();
+        List<UUID> already = selected.stream()
+                .map(LedgerEntry::id)
+                .filter(reversed::contains)
+                .toList();
+        if (!already.isEmpty()) {
+            throw notAllowed("INV-10", alreadyReversed(already));
+        }
+        return selected;
+    }
+
+    private void checkNoLaterTransactions(UUID transactionId, Set<UUID> equipmentIds) {
+        List<LaterTransaction> later = records.laterEquipmentTransactions(transactionId, equipmentIds);
+        if (!later.isEmpty()) {
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("reason", "LATER_TRANSACTIONS");
+            details.put(
+                    "transactions",
+                    later.stream()
+                            .map(t -> Map.of(
+                                    "id",
+                                    t.id(),
+                                    "transactionNo",
+                                    t.transactionNo(),
+                                    "transactionType",
+                                    t.transactionType()))
+                            .toList());
+            throw notAllowed("INV-12", details);
+        }
+    }
+
+    /** 거래 품목마다 원래 처리가 더한 수량(양수). */
+    private static List<ReversedTradeLine> tradeLines(List<LedgerEntry> selected) {
+        Map<UUID, Integer> byLine = new LinkedHashMap<>();
+        for (LedgerEntry entry : selected) {
+            if (entry.tradeLineId() != null) {
+                byLine.merge(entry.tradeLineId(), Math.abs(entry.quantityDelta()), Integer::sum);
+            }
+        }
+        return byLine.entrySet().stream()
+                .map(e -> new ReversedTradeLine(e.getKey(), e.getValue()))
+                .toList();
+    }
+
+    /**
+     * 장비마다 원래 처리 전 자리: 그 장비가 나간 줄(음수)의 위치·상태. 나간 줄이 없으면(초기 재고·입고) 입고 취소. 이력은 되돌아간 쪽 취소 줄(없으면 나간 쪽)을
+     * 가리킨다.
+     */
+    private static List<ReversalEvent> equipmentEvents(
+            List<LedgerEntry> selected, List<LedgerEntry> saved, StockTransaction original, String reason) {
+        Map<UUID, LedgerEntry> reversalOf =
+                saved.stream().collect(Collectors.toMap(LedgerEntry::reversalOfEntryId, e -> e));
+        Map<UUID, List<LedgerEntry>> byEquipment = new LinkedHashMap<>();
+        for (LedgerEntry entry : selected) {
+            if (entry.equipmentId() != null) {
+                byEquipment
+                        .computeIfAbsent(entry.equipmentId(), k -> new ArrayList<>())
+                        .add(entry);
+            }
+        }
+        List<ReversalEvent> events = new ArrayList<>();
+        byEquipment.forEach((equipmentId, lines) -> {
+            LedgerEntry out = lines.stream()
+                    .filter(e -> e.quantityDelta() < 0)
+                    .findFirst()
+                    .orElse(null);
+            if (out == null) {
+                events.add(new ReversalEvent(
+                        equipmentId,
+                        original.businessDate(),
+                        null,
+                        null,
+                        reversalOf.get(lines.getFirst().id()).id(),
+                        reason));
+            } else {
+                events.add(new ReversalEvent(
+                        equipmentId,
+                        original.businessDate(),
+                        out.locationId(),
+                        out.stockCondition(),
+                        reversalOf.get(out.id()).id(),
+                        reason));
+            }
+        });
+        return events;
+    }
+
+    private static Map<String, Object> alreadyReversed(Collection<UUID> lineIds) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("reason", "ALREADY_REVERSED");
+        details.put("lineIds", List.copyOf(lineIds));
+        return details;
+    }
+
+    private static BusinessException notAllowed(String invariant, Map<String, Object> details) {
+        return new BusinessException(ErrorCode.REVERSAL_NOT_ALLOWED, null, invariant, details);
+    }
+}

@@ -103,6 +103,50 @@ public class LedgerEntry {
         return entry;
     }
 
+    /**
+     * 이 줄을 취소하는 줄: 재고 키·업무 날짜·장비·거래 품목·제품 사본이 같고 수량은 반대다(INV-11). 한 줄은 한 번만 취소된다({@code
+     * uq_ledger_entries_reversal_of_entry_id}, INV-10).
+     */
+    LedgerEntry reversedBy(UUID reversalTransactionId, int reversalLineNo, UUID reversalPairId, UUID actorId) {
+        LedgerEntry entry = new LedgerEntry();
+        entry.transactionId = reversalTransactionId;
+        entry.lineNo = reversalLineNo;
+        entry.productId = productId;
+        entry.locationId = locationId;
+        entry.stockCondition = stockCondition;
+        entry.ownerType = ownerType;
+        entry.ownerPartnerId = ownerPartnerId;
+        entry.quantityDelta = -quantityDelta;
+        entry.businessDate = businessDate;
+        entry.equipmentId = equipmentId;
+        entry.pairId = reversalPairId;
+        entry.reversalOfEntryId = id;
+        entry.tradeLineId = tradeLineId;
+        entry.lotNo = lotNo;
+        entry.itemCodeSnapshot = itemCodeSnapshot;
+        entry.productNameSnapshot = productNameSnapshot;
+        entry.createdAt = Instant.now();
+        entry.createdBy = actorId;
+        return entry;
+    }
+
+    /** 재고 키. */
+    public StockKey key() {
+        return new StockKey(productId, locationId, stockCondition, ownerType, ownerPartnerId);
+    }
+
+    public UUID pairId() {
+        return pairId;
+    }
+
+    public UUID tradeLineId() {
+        return tradeLineId;
+    }
+
+    public UUID reversalOfEntryId() {
+        return reversalOfEntryId;
+    }
+
     /** 발주 입고처럼 거래 품목에 연결한 줄이면 그 품목을 적는다. 저장 전에 부른다. */
     public LedgerEntry forTradeLine(UUID tradeLineId) {
         this.tradeLineId = tradeLineId;

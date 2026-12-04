@@ -73,6 +73,7 @@ public enum ErrorCode {
     RECEIPT_EXCEEDS_REMAINING(HttpStatus.BAD_REQUEST, "발주 잔량보다 많이 입고할 수 없습니다"),
     DELIVERY_EXCEEDS_REMAINING(HttpStatus.BAD_REQUEST, "매출 잔량보다 많이 납품할 수 없습니다"),
     TRADE_LINE_MISMATCH(HttpStatus.BAD_REQUEST, "문서 품목과 맞지 않습니다"),
+    REVERSAL_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "취소할 수 없는 처리입니다"),
     TRADE_LINE_CLOSED(HttpStatus.BAD_REQUEST, "마감된 품목이나 완료·취소된 문서에는 처리를 연결할 수 없습니다"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다");
 

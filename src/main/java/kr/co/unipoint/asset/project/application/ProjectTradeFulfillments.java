@@ -57,4 +57,18 @@ class ProjectTradeFulfillments implements TradeFulfillments {
         document.completeIfDone(actorId);
         documents.saveAndFlush(document);
     }
+
+    @Override
+    public void revert(UUID documentId, List<LineFulfillment> fulfillments, UUID actorId) {
+        TradeDocument document = documents
+                .findForUpdate(documentId)
+                .orElseThrow(() -> new IllegalStateException("잠근 문서가 없습니다: " + documentId));
+        Map<UUID, TradeLine> lineById =
+                document.lines().stream().collect(Collectors.toMap(TradeLine::id, Function.identity()));
+        for (LineFulfillment f : fulfillments) {
+            document.revert(lineById.get(f.tradeLineId()), f.quantity(), actorId);
+        }
+        document.reopenIfRemaining(actorId);
+        documents.saveAndFlush(document);
+    }
 }

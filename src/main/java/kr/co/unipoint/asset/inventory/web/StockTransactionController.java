@@ -1,36 +1,59 @@
 package kr.co.unipoint.asset.inventory.web;
 
+import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.ApiResponse;
+import kr.co.unipoint.asset.common.api.IdempotencyExecutor;
 import kr.co.unipoint.asset.common.api.PageResponse;
+import kr.co.unipoint.asset.inventory.application.ReversalService;
 import kr.co.unipoint.asset.inventory.application.StockQueryService;
 import kr.co.unipoint.asset.inventory.application.TransactionFilter;
 import kr.co.unipoint.asset.inventory.domain.TransactionType;
+import kr.co.unipoint.asset.inventory.web.request.ReversalRequest;
 import kr.co.unipoint.asset.inventory.web.response.InventoryResponseMapper;
 import kr.co.unipoint.asset.inventory.web.response.StockTransactionLineResponse;
 import kr.co.unipoint.asset.inventory.web.response.StockTransactionResponse;
+import kr.co.unipoint.asset.user.api.LoginUser;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.SortDefault;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 처리 묶음 목록·상세, 처리 줄 목록 (API 목록 "처리 묶음 목록 (처리 이력)", "처리 묶음 상세 (줄 포함)", "처리 줄 목록"). 로그인한 누구나. */
+/**
+ * 처리 묶음 목록·상세, 처리 줄 목록, 처리 취소 (API 목록 "처리 묶음 목록 (처리 이력)", "처리 묶음 상세 (줄 포함)", "처리 줄 목록", "처리 취소"). 조회는
+ * 로그인한 누구나, 취소는 {@code STOCK_OPERATE}(초기 재고 취소는 그리고 {@code STOCK_ADJUST}). 취소는 {@code Idempotency-Key}가 필수다.
+ */
 @RestController
 @RequestMapping("/api/v1/inventory/stock-transaction")
 class StockTransactionController {
 
     private final StockQueryService queryService;
+    private final ReversalService reversalService;
+    private final IdempotencyExecutor idempotency;
     private final InventoryResponseMapper mapper;
 
-    StockTransactionController(StockQueryService queryService, InventoryResponseMapper mapper) {
+    StockTransactionController(
+            StockQueryService queryService,
+            ReversalService reversalService,
+            IdempotencyExecutor idempotency,
+            InventoryResponseMapper mapper) {
         this.queryService = queryService;
+        this.reversalService = reversalService;
+        this.idempotency = idempotency;
         this.mapper = mapper;
     }
 
@@ -99,4 +122,35 @@ class StockTransactionController {
     ApiResponse<StockTransactionResponse> get(@PathVariable UUID id) {
         return ApiResponse.ok(mapper.toResponse(queryService.transaction(id)));
     }
+
+    /**
+     * 원래 줄의 반대 수량 줄을 원래 업무 날짜로 만든다(유형 REVERSAL). 짝은 함께, 출고는 묶음 전체만 취소한다. 검사 순서와 오류는 {@link
+     * ReversalService#reverse}. 201, {@code data} = 새 취소 묶음.
+     */
+    @PostMapping("/{id}/reversal")
+    @PreAuthorize("hasAuthority('STOCK_OPERATE')")
+    @SuppressWarnings("unchecked")
+    ResponseEntity<ApiResponse<StockTransactionResponse>> reverse(
+            @AuthenticationPrincipal LoginUser user,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @PathVariable UUID id,
+            @Valid @RequestBody ReversalRequest request) {
+        return (ResponseEntity<ApiResponse<StockTransactionResponse>>) idempotency.execute(
+                key,
+                user.id(),
+                "inventory.reversal",
+                new ReversalKey(id, request),
+                () -> ResponseEntity.status(HttpStatus.CREATED)
+                        .body(ApiResponse.created(mapper.toResponse(queryService.transaction(reversalService.reverse(
+                                id,
+                                request.reason(),
+                                request.lineIds(),
+                                key.toString(),
+                                user.permissions().contains("RECORD_CORRECT"),
+                                user.permissions().contains("STOCK_ADJUST"),
+                                user.id()))))));
+    }
+
+    /** 같은 중복 요청 키로 다른 묶음을 취소하지 않게 묶음 id까지 비교한다. */
+    private record ReversalKey(UUID id, ReversalRequest request) {}
 }
