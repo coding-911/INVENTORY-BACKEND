@@ -6,6 +6,7 @@ import static kr.co.unipoint.asset.support.StockFixtures.today;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.http.Cookie;
+import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.support.StockFixtures;
 import kr.co.unipoint.asset.support.TestLogins;
@@ -126,44 +127,90 @@ class CorrectionApiTest {
     }
 
     @Test
-    void INV17_시리얼_입고를_같은_시리얼로_정정하면_원래_장비는_입고_취소되고_새_장비가_생긴다() {
+    void INV17_시리얼_입고를_정정하면_같은_시리얼은_원래_장비를_이어_쓰고_빠진_장비만_입고_취소한다() {
         UUID product = fixtures.product(true);
         UUID document = document("PURCHASE");
-        UUID line = line(document, product, 1);
-        String serial = newCode("SN");
-        MvcTestResult received = fixtures.post(
-                operator, "/api/v1/delivery/receipt", """
+        UUID line = line(document, product, 2);
+        String kept = newCode("SN");
+        String dropped = newCode("SN");
+        String added = newCode("SN");
+        String receipt = read(
+                fixtures.post(operator, "/api/v1/delivery/receipt", """
                 {"businessDate":"%s","tradeDocumentId":"%s","lines":[{"tradeLineId":"%s","locationId":"%s",
-                 "quantity":1,"stockCondition":"AVAILABLE","serials":[{"serialNo":"%s"}]}]}
-                """.formatted(today(), document, line, location, serial));
-        String receipt = read(received, "$.data.id");
-        String oldEquipment = read(received, "$.data.lines[0].equipment.id");
+                 "quantity":2,"stockCondition":"AVAILABLE","serials":[{"serialNo":"%s"},{"serialNo":"%s"}]}]}
+                """.formatted(
+                                today(), document, line, location, kept, dropped)),
+                "$.data.id");
+        String keptEquipment = equipmentOf(product, kept);
+        String droppedEquipment = equipmentOf(product, dropped);
 
         MvcTestResult result =
                 fixtures.post(operator, "/api/v1/delivery/receipt/%s/correction".formatted(receipt), """
-                {"reason":"위치 잘못 넣음","businessDate":"%s","tradeDocumentId":"%s","lines":[{"tradeLineId":"%s",
-                 "locationId":"%s","quantity":1,"stockCondition":"AVAILABLE","serials":[{"serialNo":"%s"}]}]}
+                {"reason":"시리얼 잘못 넣음","businessDate":"%s","tradeDocumentId":"%s","lines":[{"tradeLineId":"%s",
+                 "locationId":"%s","quantity":2,"stockCondition":"AVAILABLE",
+                 "serials":[{"serialNo":"%s"},{"serialNo":"%s"}]}]}
                 """.formatted(
-                                today(), document, line, other, serial));
+                                today(), document, line, other, kept, added));
 
         assertThat(result).hasStatus(HttpStatus.CREATED);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.data.correction.transactionType")
                 .isEqualTo("RECEIPT");
-        String newEquipment = read(result, "$.data.correction.lines[0].equipment.id");
-        assertThat(newEquipment).isNotEqualTo(oldEquipment);
-        assertThat(equipmentColumn(oldEquipment, "status")).isEqualTo("RECEIPT_CANCELLED");
-        assertThat(equipmentColumn(newEquipment, "status")).isEqualTo("IN_STOCK");
-        assertThat(equipmentColumn(newEquipment, "current_location_id")).isEqualTo(other.toString());
-        assertThat(lineColumn(line, "fulfilled_quantity")).isEqualTo(1);
+        assertThat(equipmentOf(product, kept)).isEqualTo(keptEquipment);
+        assertThat(equipmentColumn(keptEquipment, "status")).isEqualTo("IN_STOCK");
+        assertThat(equipmentColumn(keptEquipment, "current_location_id")).isEqualTo(other.toString());
+        assertThat(eventTypes(keptEquipment)).containsExactly("RECEIPT", "REVERSAL", "RECEIPT");
+        assertThat(equipmentColumn(droppedEquipment, "status")).isEqualTo("RECEIPT_CANCELLED");
+        assertThat(equipmentColumn(equipmentOf(product, added), "current_location_id"))
+                .isEqualTo(other.toString());
+        assertThat(lineColumn(line, "fulfilled_quantity")).isEqualTo(2);
         assertThat(documentStatus(document)).isEqualTo("COMPLETED");
 
         // 입고 취소되지 않은 장비와는 여전히 겹칠 수 없다.
-        MvcTestResult duplicate = fixtures.opening(
-                adjuster, fixtures.cutover(), product, location, "AVAILABLE", 1, """
-                [{"serialNo":"%s"}]""".formatted(serial));
+        MvcTestResult duplicate =
+                fixtures.opening(adjuster, fixtures.cutover(), product, location, "AVAILABLE", 1, """
+                [{"serialNo":"%s"}]""".formatted(kept));
         assertThat(duplicate).bodyJson().extractingPath("$.code").isEqualTo("SERIAL_DUPLICATE");
+    }
+
+    @Test
+    void INV17_초기_재고_정정도_같은_시리얼은_원래_장비를_이어_쓴다() {
+        UUID product = fixtures.product(true);
+        String serial = newCode("SN");
+        String opening = read(fixtures.open(adjuster, product, location, 1, """
+                [{"serialNo":"%s"}]""".formatted(serial)), "$.data.id");
+        String equipment = equipmentOf(product, serial);
+
+        assertThat(fixtures.post(adjuster, "/api/v1/inventory/opening/%s/correction".formatted(opening), """
+                        {"reason":"위치 잘못 넣음","businessDate":"%s","lines":[{"productId":"%s","locationId":"%s",
+                         "stockCondition":"AVAILABLE","quantity":1,"serials":[{"serialNo":"%s"}]}]}
+                        """.formatted(
+                                fixtures.cutover(), product, other, serial)))
+                .hasStatus(HttpStatus.CREATED);
+        assertThat(equipmentOf(product, serial)).isEqualTo(equipment);
+        assertThat(equipmentColumn(equipment, "current_location_id")).isEqualTo(other.toString());
+        assertThat(eventTypes(equipment)).containsExactly("OPENING", "REVERSAL", "OPENING");
+    }
+
+    @Test
+    void INV17_입고_취소한_시리얼은_다시_넣을_수_있다() {
+        UUID product = fixtures.product(true);
+        String serial = newCode("SN");
+        String serials = """
+                [{"serialNo":"%s"}]""".formatted(serial);
+        String opening = read(fixtures.open(adjuster, product, location, 1, serials), "$.data.id");
+        String cancelled = equipmentOf(product, serial);
+        assertThat(fixtures.post(
+                        adjuster,
+                        "/api/v1/inventory/stock-transaction/%s/reversal".formatted(opening),
+                        "{\"reason\":\"잘못 넣음\"}"))
+                .hasStatus(HttpStatus.CREATED);
+
+        fixtures.open(adjuster, product, location, 1, serials);
+
+        assertThat(equipmentColumn(cancelled, "status")).isEqualTo("RECEIPT_CANCELLED");
+        assertThat(equipmentOf(product, serial)).isNotEqualTo(cancelled);
     }
 
     @Test
@@ -357,6 +404,25 @@ class CorrectionApiTest {
                 .param("id", UUID.fromString(delivery))
                 .query(String.class)
                 .single();
+    }
+
+    /** 입고 취소되지 않은 장비. */
+    private String equipmentOf(UUID product, String serial) {
+        return jdbc.sql("""
+                        SELECT id::text FROM equipment.equipment
+                        WHERE product_id = :product AND serial_no = :serial AND status <> 'RECEIPT_CANCELLED'
+                        """)
+                .param("product", product)
+                .param("serial", serial)
+                .query(String.class)
+                .single();
+    }
+
+    private List<String> eventTypes(String equipment) {
+        return jdbc.sql("SELECT event_type FROM equipment.equipment_events WHERE equipment_id = :id ORDER BY id")
+                .param("id", UUID.fromString(equipment))
+                .query(String.class)
+                .list();
     }
 
     private String equipmentColumn(String equipment, String column) {
