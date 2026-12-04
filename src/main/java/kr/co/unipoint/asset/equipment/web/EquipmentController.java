@@ -1,35 +1,58 @@
 package kr.co.unipoint.asset.equipment.web;
 
+import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.ApiResponse;
+import kr.co.unipoint.asset.common.api.IdempotencyExecutor;
 import kr.co.unipoint.asset.common.api.PageResponse;
 import kr.co.unipoint.asset.equipment.application.EquipmentFilter;
 import kr.co.unipoint.asset.equipment.application.EquipmentService;
+import kr.co.unipoint.asset.equipment.application.EquipmentUpdate;
+import kr.co.unipoint.asset.equipment.application.PreCutoverItem;
 import kr.co.unipoint.asset.equipment.domain.EquipmentStatus;
 import kr.co.unipoint.asset.equipment.domain.OriginType;
 import kr.co.unipoint.asset.equipment.domain.SerialStatus;
+import kr.co.unipoint.asset.equipment.web.request.EquipmentUpdateRequest;
+import kr.co.unipoint.asset.equipment.web.request.PreCutoverDeliveryRequest;
 import kr.co.unipoint.asset.equipment.web.response.EquipmentResponse;
 import kr.co.unipoint.asset.equipment.web.response.EquipmentResponseMapper;
+import kr.co.unipoint.asset.user.api.LoginUser;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 장비 목록·상세 (API 목록 "장비 목록 (시리얼 찾기)", "장비 상세 (이력 포함)"). 로그인한 누구나. */
+/**
+ * 장비 목록·상세, 시리얼·메모 수정, 기준일 이전 납품 장비 등록 (API 목록 "장비 목록 (시리얼 찾기)", "장비 상세 (이력 포함)", "장비 시리얼·메모 수정", "기준일
+ * 이전 납품 장비 등록"). 조회는 로그인한 누구나, 수정은 {@code STOCK_OPERATE}, 등록은 {@code STOCK_ADJUST}와 {@code Idempotency-Key}.
+ */
 @RestController
 @RequestMapping("/api/v1/equipment")
 class EquipmentController {
 
+    private static final String RECORD_CORRECT = "RECORD_CORRECT";
+
     private final EquipmentService equipmentService;
     private final EquipmentResponseMapper mapper;
+    private final IdempotencyExecutor idempotency;
 
-    EquipmentController(EquipmentService equipmentService, EquipmentResponseMapper mapper) {
+    EquipmentController(
+            EquipmentService equipmentService, EquipmentResponseMapper mapper, IdempotencyExecutor idempotency) {
         this.equipmentService = equipmentService;
         this.mapper = mapper;
+        this.idempotency = idempotency;
     }
 
     /**
@@ -61,5 +84,52 @@ class EquipmentController {
     @GetMapping("/{id}")
     ApiResponse<EquipmentResponse> get(@PathVariable UUID id) {
         return ApiResponse.ok(mapper.toResponse(equipmentService.get(id)));
+    }
+
+    /**
+     * 보낸 것(시리얼·메모)만 바꾸고 이력과 함께 돌려준다. 확인된 시리얼을 바꾸면 사유가 필요하고 사후 확인 요청({@code SERIAL_CHANGE})이 생긴다. 고객에게
+     * 납품한 적이 있는 장비의 시리얼은 {@code RECORD_CORRECT}도 있어야 한다(없으면 403, 미확인 채우기는 제외). 겹치는 시리얼은 400 {@code
+     * SERIAL_DUPLICATE}. 없으면 404, version이 다르면 409.
+     */
+    @PatchMapping("/{id}")
+    @PreAuthorize("hasAuthority('STOCK_OPERATE')")
+    ApiResponse<EquipmentResponse> update(
+            @AuthenticationPrincipal LoginUser user,
+            @PathVariable UUID id,
+            @Valid @RequestBody EquipmentUpdateRequest request) {
+        EquipmentUpdate update =
+                new EquipmentUpdate(request.serialNo(), request.note(), request.reason(), request.version());
+        boolean canCorrectRecords = user.permissions().contains(RECORD_CORRECT);
+        return ApiResponse.ok(mapper.toResponse(equipmentService.update(id, update, canCorrectRecords, user.id())));
+    }
+
+    /** 원장 없이 납품 완료 상태로 만든다. 납품일은 기준일보다 앞서야 한다. 만든 장비를 요청 순서대로 201로 돌려준다. */
+    @PostMapping("/pre-cutover-delivery")
+    @PreAuthorize("hasAuthority('STOCK_ADJUST')")
+    @SuppressWarnings("unchecked")
+    ResponseEntity<ApiResponse<List<EquipmentResponse>>> registerPreCutover(
+            @AuthenticationPrincipal LoginUser user,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @Valid @RequestBody PreCutoverDeliveryRequest request) {
+        List<PreCutoverItem> items = request.items().stream()
+                .map(item -> new PreCutoverItem(
+                        item.productId(),
+                        item.serialNo(),
+                        item.deliveredPartnerId(),
+                        item.projectId(),
+                        item.deliveredDate(),
+                        item.salesDocumentId(),
+                        item.note()))
+                .toList();
+        return (ResponseEntity<ApiResponse<List<EquipmentResponse>>>) idempotency.execute(
+                key,
+                user.id(),
+                "equipment.pre-cutover-delivery",
+                request,
+                () -> ResponseEntity.status(HttpStatus.CREATED)
+                        .body(ApiResponse.created(
+                                equipmentService.getAll(equipmentService.registerPreCutover(items, user.id())).stream()
+                                        .map(mapper::toResponse)
+                                        .toList())));
     }
 }

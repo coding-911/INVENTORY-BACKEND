@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.domain.BusinessDateRule;
@@ -97,8 +98,26 @@ class StockLedger {
 
     /** 처리 묶음을 저장한다. 처리 번호는 {@code ST-업무날짜-번호}. */
     StockTransaction start(TransactionType type, LocalDate businessDate, String requestId, String note, UUID actorId) {
+        return transactions.save(posted(type, businessDate, requestId, note, actorId));
+    }
+
+    /** 업무 기록에서 만든 처리 묶음을 출처와 함께 저장한다. */
+    StockTransaction start(
+            TransactionType type,
+            LocalDate businessDate,
+            String requestId,
+            String note,
+            Consumer<StockTransaction> source,
+            UUID actorId) {
+        StockTransaction transaction = posted(type, businessDate, requestId, note, actorId);
+        source.accept(transaction);
+        return transactions.save(transaction);
+    }
+
+    private StockTransaction posted(
+            TransactionType type, LocalDate businessDate, String requestId, String note, UUID actorId) {
         String number = "ST-%s-%06d".formatted(businessDate.format(NUMBER_DATE), transactions.nextNumber());
-        return transactions.save(StockTransaction.posted(type, number, businessDate, requestId, note, actorId));
+        return StockTransaction.posted(type, number, businessDate, requestId, note, actorId);
     }
 
     /** 원장 줄을 묶어 넣고 DB에 쓴다. 장비 이력이 원장 줄을 가리키므로 이력보다 먼저 부른다. */

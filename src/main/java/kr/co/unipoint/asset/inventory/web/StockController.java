@@ -9,6 +9,8 @@ import kr.co.unipoint.asset.common.api.IdempotencyExecutor;
 import kr.co.unipoint.asset.common.api.PageResponse;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
+import kr.co.unipoint.asset.inventory.application.InspectionCommand;
+import kr.co.unipoint.asset.inventory.application.InspectionService;
 import kr.co.unipoint.asset.inventory.application.OpeningCommand;
 import kr.co.unipoint.asset.inventory.application.OpeningService;
 import kr.co.unipoint.asset.inventory.application.StockFilter;
@@ -16,6 +18,7 @@ import kr.co.unipoint.asset.inventory.application.StockGrouping;
 import kr.co.unipoint.asset.inventory.application.StockQueryService;
 import kr.co.unipoint.asset.inventory.application.TransferCommand;
 import kr.co.unipoint.asset.inventory.application.TransferService;
+import kr.co.unipoint.asset.inventory.web.request.InspectionRequest;
 import kr.co.unipoint.asset.inventory.web.request.OpeningRequest;
 import kr.co.unipoint.asset.inventory.web.request.TransferRequest;
 import kr.co.unipoint.asset.inventory.web.response.InventoryResponseMapper;
@@ -37,8 +40,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 재고 목록, 초기 재고 넣기, 위치 옮기기 (API 목록 "재고 목록", "초기 재고 넣기", "위치 옮기기"). 조회는 로그인한 누구나, 초기 재고는 {@code STOCK_ADJUST},
- * 옮기기는 {@code STOCK_OPERATE}. 처리는 {@code Idempotency-Key}가 필수다.
+ * 재고 목록, 초기 재고 넣기, 위치 옮기기, 검수 판정 (API 목록 "재고 목록", "초기 재고 넣기", "위치 옮기기", "검수 판정"). 조회는 로그인한 누구나, 초기
+ * 재고는 {@code STOCK_ADJUST}, 옮기기·검수 판정은 {@code STOCK_OPERATE}. 처리는 {@code Idempotency-Key}가 필수다.
  */
 @RestController
 @RequestMapping("/api/v1/inventory")
@@ -49,6 +52,7 @@ class StockController {
     private final StockQueryService queryService;
     private final OpeningService openingService;
     private final TransferService transferService;
+    private final InspectionService inspectionService;
     private final IdempotencyExecutor idempotency;
     private final InventoryResponseMapper mapper;
 
@@ -56,11 +60,13 @@ class StockController {
             StockQueryService queryService,
             OpeningService openingService,
             TransferService transferService,
+            InspectionService inspectionService,
             IdempotencyExecutor idempotency,
             InventoryResponseMapper mapper) {
         this.queryService = queryService;
         this.openingService = openingService;
         this.transferService = transferService;
+        this.inspectionService = inspectionService;
         this.idempotency = idempotency;
         this.mapper = mapper;
     }
@@ -165,6 +171,39 @@ class StockController {
                 "inventory.transfer",
                 request,
                 () -> transferService.transfer(command, key.toString(), canCorrectRecords(user), user.id()));
+    }
+
+    /**
+     * 같은 위치 안에서 상태만 바꾼다: 검수 대기 → 정상·불량, 정상 → 불량(사유 필수). 그 밖은 400 {@code INSPECTION_NOT_ALLOWED}(5.2, #68). 시리얼
+     * 제품은 판정할 장비를 고른다.
+     */
+    @PostMapping("/inspection-result")
+    @PreAuthorize("hasAuthority('STOCK_OPERATE')")
+    ResponseEntity<ApiResponse<StockTransactionResponse>> inspectionResult(
+            @AuthenticationPrincipal LoginUser user,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @Valid @RequestBody InspectionRequest request) {
+        InspectionCommand command = new InspectionCommand(
+                request.businessDate(),
+                request.note(),
+                request.lines().stream()
+                        .map(line -> new InspectionCommand.Line(
+                                line.productId(),
+                                line.locationId(),
+                                ownerOrOwn(line.ownerType()),
+                                line.ownerPartnerId(),
+                                line.fromCondition(),
+                                line.toCondition(),
+                                line.quantity(),
+                                line.equipmentIds(),
+                                line.reason()))
+                        .toList());
+        return created(
+                key,
+                user,
+                "inventory.inspection-result",
+                request,
+                () -> inspectionService.judge(command, key.toString(), canCorrectRecords(user), user.id()));
     }
 
     /** 중복 요청 키로 감싸 처리하고, 만든 처리 묶음을 줄과 함께 다시 읽어 201로 돌려준다. 같은 키로 다시 오면 처음 응답을 그대로 돌려준다. */

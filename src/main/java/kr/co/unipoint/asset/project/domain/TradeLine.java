@@ -13,8 +13,8 @@ import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.UuidGenerator;
 
 /**
- * 거래 품목 ({@code project.trade_lines}, 테이블 정의서 5.5). 문서({@link TradeDocument})를 거쳐서만 만들고 바꾼다. 처리된 수량(입고·납품)과 잔량
- * 마감은 뒤 묶음에서 바꾼다. 잔량 = 수량 − 기준일 이전 처리 − 처리 − 마감 (재고 원장 처리 규칙 9.4). 뺀 줄은 지우지 않고 표시한다(변경 이력이
+ * 거래 품목 ({@code project.trade_lines}, 테이블 정의서 5.5). 문서({@link TradeDocument})를 거쳐서만 만들고 바꾼다. 처리된 수량은 발주 입고가
+ * 올린다(납품은 뒤 묶음). 잔량 = 수량 − 기준일 이전 처리 − 처리 − 마감 (재고 원장 처리 규칙 9.4). 뺀 줄은 지우지 않고 표시한다(변경 이력이
  * 가리키므로). 뺀 줄의 번호는 다시 쓰지 않는다.
  */
 @Entity
@@ -37,6 +37,12 @@ public class TradeLine {
     private int fulfilledQuantity;
 
     private int closedQuantity;
+
+    private String closedReason;
+
+    private UUID closedBy;
+
+    private Instant closedAt;
 
     @Enumerated(EnumType.STRING)
     private TradeRoute route;
@@ -99,6 +105,21 @@ public class TradeLine {
         touch(actorId);
     }
 
+    /** 처리 수량을 더한다(발주 입고). 잔량을 넘지 않는지는 부르는 쪽이 본다(INV-26). */
+    void fulfill(int value, UUID actorId) {
+        this.fulfilledQuantity += value;
+        touch(actorId);
+    }
+
+    /** 남은 잔량을 마감한다(재고 원장 처리 규칙 8.1). 남은 잔량이 0이어도 마감 표시는 남긴다. */
+    void closeRemaining(String reason, UUID actorId) {
+        this.closedQuantity += remainingQuantity();
+        this.closedReason = reason;
+        this.closedBy = actorId;
+        this.closedAt = Instant.now();
+        touch(actorId);
+    }
+
     /** 문서에서 뺀다. 뺄 수 있는지(처리된 수량 0)는 서비스가 본다. */
     void delete(UUID actorId) {
         this.deletedAt = Instant.now();
@@ -120,6 +141,16 @@ public class TradeLine {
     /** 기준일 이전 처리 + 처리 + 마감. 이보다 수량을 줄일 수 없다(재고 원장 처리 규칙 11.2). */
     public int processedQuantity() {
         return openingFulfilledQuantity + fulfilledQuantity + closedQuantity;
+    }
+
+    /** 수량 − 처리된 수량. */
+    public int remainingQuantity() {
+        return quantity - processedQuantity();
+    }
+
+    /** 잔량 마감된 품목. 새 처리를 연결할 수 없다(INV-28). */
+    public boolean closed() {
+        return closedAt != null;
     }
 
     public UUID id() {

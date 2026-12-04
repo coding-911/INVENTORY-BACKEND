@@ -450,6 +450,7 @@ CREATE TABLE equipment.equipment (
     updated_at timestamptz,
     updated_by uuid,
     version integer NOT NULL DEFAULT 0,
+    note text,
     CONSTRAINT pk_equipment PRIMARY KEY (id),
     CONSTRAINT ck_equipment_1 CHECK (serial_status IN ('CONFIRMED', 'UNKNOWN')),
     CONSTRAINT ck_equipment_2 CHECK (status IN ('IN_STOCK', 'INSPECTION', 'DEFECTIVE', 'IN_REPAIR', 'ISSUED', 'DELIVERED', 'TEMP_INSTALLED', 'LOANED_OUT', 'LOST', 'REPLACED', 'DISPOSED', 'RETURNED_TO_SUPPLIER', 'TRANSFERRED_OUT', 'RECEIPT_CANCELLED')),
@@ -1614,6 +1615,7 @@ COMMENT ON COLUMN equipment.equipment.created_by IS '생성자';
 COMMENT ON COLUMN equipment.equipment.updated_at IS '수정 시각';
 COMMENT ON COLUMN equipment.equipment.updated_by IS '수정자';
 COMMENT ON COLUMN equipment.equipment.version IS '버전(낙관적 잠금)';
+COMMENT ON COLUMN equipment.equipment.note IS '메모';
 COMMENT ON TABLE equipment.equipment_events IS '장비 이력';
 COMMENT ON COLUMN equipment.equipment_events.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN equipment.equipment_events.equipment_id IS '장비';

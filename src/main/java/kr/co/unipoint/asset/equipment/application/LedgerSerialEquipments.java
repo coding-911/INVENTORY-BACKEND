@@ -4,8 +4,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -23,28 +21,33 @@ import kr.co.unipoint.asset.equipment.domain.EquipmentStatus;
 import kr.co.unipoint.asset.equipment.domain.OriginType;
 import kr.co.unipoint.asset.equipment.domain.ProductSerial;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
 /** inventory가 부르는 시리얼 장비 쪽 일의 구현. 순서와 오류는 {@link SerialEquipments}를 본다. */
 @Component
 class LedgerSerialEquipments implements SerialEquipments {
 
-    private static final String SERIAL_UNIQUE = "ux_equipment_product_serial";
-
     private final EquipmentRepository equipment;
     private final EquipmentEventRepository events;
     private final EquipmentQueries queries;
+    private final SerialDuplicates serials;
 
-    LedgerSerialEquipments(EquipmentRepository equipment, EquipmentEventRepository events, EquipmentQueries queries) {
+    LedgerSerialEquipments(
+            EquipmentRepository equipment,
+            EquipmentEventRepository events,
+            EquipmentQueries queries,
+            SerialDuplicates serials) {
         this.equipment = equipment;
         this.events = events;
         this.queries = queries;
+        this.serials = serials;
     }
 
     @Override
     public List<UUID> create(List<NewEquipment> requested, UUID actorId) {
-        checkSerials(requested);
+        serials.check(requested.stream()
+                .map(e -> new ProductSerial(e.productId(), e.serialNo()))
+                .toList());
         List<Equipment> created = requested.stream()
                 .map(e -> Equipment.inStock(
                         e.productId(),
@@ -56,41 +59,8 @@ class LedgerSerialEquipments implements SerialEquipments {
                         e.businessDate(),
                         actorId))
                 .toList();
-        try {
-            return equipment.saveAllAndFlush(created).stream()
-                    .map(Equipment::id)
-                    .toList();
-        } catch (DataIntegrityViolationException e) {
-            // 미리 본 뒤 다른 요청이 같은 시리얼을 먼저 넣은 경우
-            if (String.valueOf(e.getMostSpecificCause().getMessage()).contains(SERIAL_UNIQUE)) {
-                throw new BusinessException(ErrorCode.SERIAL_DUPLICATE, null, "INV-17", null);
-            }
-            throw e;
-        }
-    }
-
-    /** 요청 안에서 겹치거나 같은 제품에 이미 있는 시리얼이면 {@code SERIAL_DUPLICATE}. */
-    private void checkSerials(List<NewEquipment> requested) {
-        Set<ProductSerial> seen = new HashSet<>();
-        Set<String> duplicates = new LinkedHashSet<>();
-        for (NewEquipment e : requested) {
-            if (e.serialNo() != null && !seen.add(new ProductSerial(e.productId(), e.serialNo()))) {
-                duplicates.add(e.serialNo());
-            }
-        }
-        if (duplicates.isEmpty() && !seen.isEmpty()) {
-            List<ProductSerial> existing = equipment.existingSerials(
-                    seen.stream().map(ProductSerial::productId).collect(Collectors.toSet()),
-                    seen.stream().map(ProductSerial::serialNo).collect(Collectors.toSet()));
-            existing.stream()
-                    .filter(seen::contains)
-                    .map(ProductSerial::serialNo)
-                    .forEach(duplicates::add);
-        }
-        if (!duplicates.isEmpty()) {
-            throw new BusinessException(
-                    ErrorCode.SERIAL_DUPLICATE, null, "INV-17", Map.of("serialNos", List.copyOf(duplicates)));
-        }
+        return serials.save(() ->
+                equipment.saveAllAndFlush(created).stream().map(Equipment::id).toList());
     }
 
     @Override

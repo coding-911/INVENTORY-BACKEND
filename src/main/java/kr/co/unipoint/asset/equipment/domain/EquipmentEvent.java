@@ -17,6 +17,9 @@ import org.hibernate.annotations.UuidGenerator;
 @Table(schema = "equipment", name = "equipment_events")
 public class EquipmentEvent {
 
+    /** 출처 유형: 거래 문서. */
+    public static final String SOURCE_TRADE_DOCUMENT = "TRADE_DOCUMENT";
+
     @Id
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
@@ -54,6 +57,54 @@ public class EquipmentEvent {
     private UUID createdBy;
 
     protected EquipmentEvent() {}
+
+    /**
+     * 원장 없이 값만 바뀐 이력(시리얼 수정·확인, 메모 수정). 상태·위치는 그대로라 비운다.
+     *
+     * @param eventType {@code SERIAL_CORRECTED}·{@code SERIAL_CONFIRMED}·{@code NOTE_CHANGED}
+     * @param note 시리얼 수정이면 사유
+     */
+    public static EquipmentEvent valueChanged(
+            UUID equipmentId,
+            String eventType,
+            LocalDate businessDate,
+            String oldValue,
+            String newValue,
+            String note,
+            UUID actorId) {
+        EquipmentEvent event = new EquipmentEvent();
+        event.equipmentId = equipmentId;
+        event.eventType = eventType;
+        event.businessDate = businessDate;
+        event.oldValue = oldValue;
+        event.newValue = newValue;
+        event.note = note;
+        event.createdAt = Instant.now();
+        event.createdBy = actorId;
+        return event;
+    }
+
+    /**
+     * 기준일 이전 납품 장비 등록 (이력 유형 {@code PRE_CUTOVER_DELIVERY}). 날짜는 납품일이다.
+     *
+     * @param salesDocumentId 연결한 매출 문서. 없으면 null
+     */
+    public static EquipmentEvent preCutoverDelivery(
+            UUID equipmentId, LocalDate deliveredDate, UUID salesDocumentId, String note, UUID actorId) {
+        EquipmentEvent event = new EquipmentEvent();
+        event.equipmentId = equipmentId;
+        event.eventType = OriginType.PRE_CUTOVER_DELIVERY.name();
+        event.businessDate = deliveredDate;
+        event.toStatus = EquipmentStatus.DELIVERED;
+        if (salesDocumentId != null) {
+            event.sourceType = SOURCE_TRADE_DOCUMENT;
+            event.sourceId = salesDocumentId;
+        }
+        event.note = note;
+        event.createdAt = Instant.now();
+        event.createdBy = actorId;
+        return event;
+    }
 
     /**
      * 원장 줄 하나에 따른 이력. 새로 만든 장비면 이전 상태·위치가 null이다.

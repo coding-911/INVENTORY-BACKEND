@@ -3,6 +3,7 @@ package kr.co.unipoint.asset.equipment.infrastructure.persistence;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import kr.co.unipoint.asset.equipment.domain.Equipment;
 import kr.co.unipoint.asset.equipment.domain.EquipmentRepository;
@@ -13,6 +14,11 @@ import org.springframework.data.jpa.repository.Query;
 
 /** {@link EquipmentRepository}의 Spring Data 구현. */
 interface JpaEquipmentRepository extends JpaRepository<Equipment, UUID>, EquipmentRepository {
+
+    @Override
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM Equipment e WHERE e.id = :id")
+    Optional<Equipment> findForUpdate(UUID id);
 
     @Override
     @Lock(LockModeType.PESSIMISTIC_WRITE)

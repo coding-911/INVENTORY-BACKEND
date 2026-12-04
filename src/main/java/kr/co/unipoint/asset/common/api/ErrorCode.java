@@ -58,6 +58,7 @@ public enum ErrorCode {
     EQUIPMENT_DATE_ORDER(HttpStatus.BAD_REQUEST, "장비의 마지막 처리일보다 앞선 날짜입니다"),
     SERIAL_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 등록된 시리얼입니다"),
     SERIAL_COUNT_MISMATCH(HttpStatus.BAD_REQUEST, "수량과 장비 수가 다릅니다"),
+    INSPECTION_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "검수 대기 → 정상·불량, 정상 → 불량으로만 판정할 수 있습니다"),
     PRODUCT_INACTIVE(HttpStatus.BAD_REQUEST, "사용 중지된 제품입니다"),
     LOCATION_INACTIVE(HttpStatus.BAD_REQUEST, "사용 중지된 위치입니다"),
     OPENING_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "초기 재고를 넣을 수 없습니다"),
@@ -69,6 +70,9 @@ public enum ErrorCode {
     TRADE_DOCUMENT_STATE_INVALID(HttpStatus.BAD_REQUEST, "문서 상태에 맞지 않아 처리할 수 없습니다"),
     TRADE_LINE_REDUCE_BLOCKED(HttpStatus.BAD_REQUEST, "처리·배정된 수량보다 적게 줄일 수 없습니다"),
     TRADE_DOCUMENT_HAS_PROCESSING(HttpStatus.BAD_REQUEST, "처리된 것이 있는 문서는 취소하거나 거래처·프로젝트를 바꿀 수 없습니다"),
+    RECEIPT_EXCEEDS_REMAINING(HttpStatus.BAD_REQUEST, "발주 잔량보다 많이 입고할 수 없습니다"),
+    TRADE_LINE_MISMATCH(HttpStatus.BAD_REQUEST, "문서 품목과 맞지 않습니다"),
+    TRADE_LINE_CLOSED(HttpStatus.BAD_REQUEST, "마감된 품목이나 완료·취소된 문서에는 처리를 연결할 수 없습니다"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다");
 
     private final HttpStatus status;

@@ -1,0 +1,17 @@
+package kr.co.unipoint.asset.project.api;
+
+import java.util.Optional;
+import java.util.UUID;
+
+/** 다른 모듈이 프로젝트·거래 문서를 가리킬 때 쓰는 확인. 다른 모듈은 project 스키마에 쓰지 않는다. 구현은 project. */
+public interface ProjectLookup {
+
+    /** 프로젝트 행을 공유 잠금(FOR SHARE)한다. 잠근 동안 프로젝트 삭제가 기다린다. 없거나 삭제됐으면 false. 호출하는 쪽 트랜잭션 안에서 부른다. */
+    boolean lockExists(UUID projectId);
+
+    /** 삭제되지 않은 거래 문서. */
+    Optional<DocumentRef> findDocument(UUID documentId);
+
+    /** @param tradeType {@code PURCHASE}·{@code SALES}·{@code PRE_ORDER} */
+    record DocumentRef(UUID id, UUID projectId, String tradeType) {}
+}

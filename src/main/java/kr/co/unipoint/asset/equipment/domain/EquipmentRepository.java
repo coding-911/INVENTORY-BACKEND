@@ -2,12 +2,16 @@ package kr.co.unipoint.asset.equipment.domain;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /** 장비 저장소. 구현은 {@code infrastructure/persistence}. */
 public interface EquipmentRepository {
 
     <S extends Equipment> List<S> saveAllAndFlush(Iterable<S> equipment);
+
+    /** 행을 잠근다(PESSIMISTIC_WRITE). 없으면 빈 값. */
+    Optional<Equipment> findForUpdate(UUID id);
 
     /** id 순서로 잠근다(PESSIMISTIC_WRITE). 없는 id는 결과에 없다. */
     List<Equipment> lockAll(Collection<UUID> ids);

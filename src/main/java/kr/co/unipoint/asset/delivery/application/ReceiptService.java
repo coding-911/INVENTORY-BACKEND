@@ -1,0 +1,153 @@
+package kr.co.unipoint.asset.delivery.application;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import kr.co.unipoint.asset.common.api.BusinessException;
+import kr.co.unipoint.asset.common.api.ErrorCode;
+import kr.co.unipoint.asset.inventory.api.InventoryCommands;
+import kr.co.unipoint.asset.inventory.api.InventoryCommands.Receipt;
+import kr.co.unipoint.asset.inventory.api.InventoryCommands.ReceiptLine;
+import kr.co.unipoint.asset.project.api.PurchaseReceipts;
+import kr.co.unipoint.asset.project.api.PurchaseReceipts.LineReceipt;
+import kr.co.unipoint.asset.project.api.PurchaseReceipts.ReceiptDocument;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 발주 입고 (API 목록 "발주 입고", 재고 원장 처리 규칙 8절, INV-26·27·28). delivery가 문서와 잔량을 보고 inventory가 RECEIPT 처리를 만든다. 한 문서의 여러
+ * 품목을 한 번에, 잔량보다 적게(부분 입고) 넣을 수 있다. 모든 품목의 잔량이 0이 되면 문서가 완료된다.
+ *
+ * <p>발주 예정 배정의 전환(#88)은 배정 기능(3단계)에서 더한다.
+ */
+@Service
+public class ReceiptService {
+
+    static final String SOURCE_TRADE_DOCUMENT = "TRADE_DOCUMENT";
+
+    private static final List<String> EXCESS_OPTIONS = List.of("INCREASE_ORDER", "UNPLANNED_RECEIPT", "REJECT");
+
+    private final PurchaseReceipts purchases;
+    private final InventoryCommands inventory;
+
+    ReceiptService(PurchaseReceipts purchases, InventoryCommands inventory) {
+        this.purchases = purchases;
+        this.inventory = inventory;
+    }
+
+    /**
+     * 검사 순서: 잔량 마감 권한(403)·사유(400) → 문서(없음 400, 매출 {@code TRADE_LINE_MISMATCH}, 작성 중 {@code TRADE_DOCUMENT_STATE_INVALID}, 완료·취소
+     * {@code TRADE_LINE_CLOSED}) → 품목(문서에 없음 400, 마감 {@code TRADE_LINE_CLOSED}, 직납 {@code TRADE_LINE_MISMATCH}) → 잔량({@code
+     * RECEIPT_EXCEEDS_REMAINING}) → 재고 처리(업무 날짜·제품·시리얼 수·위치·실사 잠금·시리얼 겹침, {@link InventoryCommands#receive}).
+     *
+     * @param canCorrectRecords {@code RECORD_CORRECT}가 있으면 7일보다 지난 날짜와 실사 중 범위도 된다
+     * @param canClose {@code CLOSING}이 있어야 잔량을 마감할 수 있다
+     * @return 만든 처리 묶음 id
+     */
+    @Transactional
+    public UUID receive(
+            ReceiptCommand command, String requestId, boolean canCorrectRecords, boolean canClose, UUID actorId) {
+        List<ReceiptCommand.Line> lines = command.lines();
+        for (int i = 0; i < lines.size(); i++) {
+            String reason = lines.get(i).closeReason();
+            if (reason != null && !canClose) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "잔량 마감은 마감 권한(CLOSING)이 있어야 합니다", null, null);
+            }
+        }
+        ReceiptDocument document = purchases
+                .lockForReceipt(command.tradeDocumentId())
+                .orElseThrow(() -> BusinessException.invalidField("tradeDocumentId", "NOT_FOUND", "없는 문서입니다"));
+        checkDocument(document);
+        Map<UUID, PurchaseReceipts.ReceiptLine> lineById = document.lines().stream()
+                .collect(Collectors.toMap(PurchaseReceipts.ReceiptLine::id, Function.identity()));
+        Map<UUID, Integer> requested = new LinkedHashMap<>();
+        Map<UUID, String> closeReasons = new LinkedHashMap<>();
+        for (int i = 0; i < lines.size(); i++) {
+            ReceiptCommand.Line line = lines.get(i);
+            PurchaseReceipts.ReceiptLine tradeLine = lineById.get(line.tradeLineId());
+            if (tradeLine == null) {
+                throw BusinessException.invalidField("lines[" + i + "].tradeLineId", "NOT_FOUND", "이 문서의 품목이 아닙니다");
+            }
+            if (tradeLine.closed()) {
+                throw new BusinessException(
+                        ErrorCode.TRADE_LINE_CLOSED,
+                        "잔량 마감된 품목입니다",
+                        "INV-28",
+                        Map.of("tradeLineId", tradeLine.id(), "lineNo", tradeLine.lineNo()));
+            }
+            if (tradeLine.direct()) {
+                throw new BusinessException(
+                        ErrorCode.TRADE_LINE_MISMATCH,
+                        "직납 품목은 창고로 입고하지 않습니다",
+                        "INV-27",
+                        Map.of("tradeLineId", tradeLine.id(), "lineNo", tradeLine.lineNo()));
+            }
+            requested.merge(tradeLine.id(), line.quantity(), Integer::sum);
+            if (line.closeReason() != null) {
+                closeReasons.put(tradeLine.id(), line.closeReason());
+            }
+        }
+        for (Map.Entry<UUID, Integer> e : requested.entrySet()) {
+            PurchaseReceipts.ReceiptLine tradeLine = lineById.get(e.getKey());
+            if (e.getValue() > tradeLine.remaining()) {
+                Map<String, Object> details = new LinkedHashMap<>();
+                details.put("tradeLineId", tradeLine.id());
+                details.put("lineNo", tradeLine.lineNo());
+                details.put("remaining", tradeLine.remaining());
+                details.put("requested", e.getValue());
+                details.put("options", EXCESS_OPTIONS);
+                throw new BusinessException(ErrorCode.RECEIPT_EXCEEDS_REMAINING, null, "INV-26", details);
+            }
+        }
+
+        Receipt receipt = new Receipt(
+                command.businessDate(),
+                SOURCE_TRADE_DOCUMENT,
+                document.id(),
+                document.partnerId(),
+                command.referenceNo(),
+                command.note(),
+                lines.stream()
+                        .map(line -> new ReceiptLine(
+                                line.tradeLineId(),
+                                lineById.get(line.tradeLineId()).productId(),
+                                line.locationId(),
+                                line.stockCondition(),
+                                line.quantity(),
+                                line.serialNos()))
+                        .toList());
+        UUID transactionId = inventory.receive(receipt, requestId, canCorrectRecords, actorId);
+        purchases.recordReceipt(
+                document.id(),
+                requested.entrySet().stream()
+                        .map(e -> new LineReceipt(e.getKey(), e.getValue(), closeReasons.get(e.getKey())))
+                        .toList(),
+                actorId);
+        return transactionId;
+    }
+
+    /** 확정된 매입·선발주 문서에만 입고한다(INV-28). */
+    private static void checkDocument(ReceiptDocument document) {
+        if ("SALES".equals(document.tradeType())) {
+            throw new BusinessException(
+                    ErrorCode.TRADE_LINE_MISMATCH,
+                    "매입·선발주 문서에만 입고할 수 있습니다",
+                    "INV-27",
+                    Map.of("tradeDocumentId", document.id()));
+        }
+        switch (document.status()) {
+            case "CONFIRMED" -> {}
+            case "DRAFT" ->
+                throw new BusinessException(ErrorCode.TRADE_DOCUMENT_STATE_INVALID, "확정된 문서에만 입고할 수 있습니다", null, null);
+            default ->
+                throw new BusinessException(
+                        ErrorCode.TRADE_LINE_CLOSED,
+                        "완료·취소된 문서에는 입고할 수 없습니다",
+                        "INV-28",
+                        Map.of("tradeDocumentId", document.id(), "status", document.status()));
+        }
+    }
+}
