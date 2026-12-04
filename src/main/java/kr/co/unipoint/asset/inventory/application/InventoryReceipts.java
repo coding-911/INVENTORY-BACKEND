@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands;
@@ -27,7 +28,10 @@ import kr.co.unipoint.asset.warehouse.api.LocationLookup;
 import kr.co.unipoint.asset.warehouse.api.LocationSnapshot;
 import org.springframework.stereotype.Component;
 
-/** 발주 입고({@link InventoryCommands#receive}). 검사 순서와 오류는 인터페이스를 본다. */
+/**
+ * 들여오는 처리: 발주 입고({@link InventoryCommands#receive})와 발주 외 입고({@link UnplannedReceiptService}). 둘 다 자사 창고 위치에 자사 재고로
+ * 넣는다. 검사 순서와 오류는 {@link InventoryCommands#receive}를 본다.
+ */
 @Component
 class InventoryReceipts {
 
@@ -51,6 +55,20 @@ class InventoryReceipts {
     }
 
     UUID receive(Receipt receipt, String requestId, boolean canCorrectRecords, UUID actorId) {
+        return post(TransactionType.RECEIPT, receipt, t -> {}, requestId, canCorrectRecords, actorId);
+    }
+
+    /**
+     * @param type {@code RECEIPT} 또는 {@code UNPLANNED_RECEIPT}
+     * @param extra 처리 묶음을 저장하기 전에 더 적을 것(사유 등)
+     */
+    UUID post(
+            TransactionType type,
+            Receipt receipt,
+            Consumer<StockTransaction> extra,
+            String requestId,
+            boolean canCorrectRecords,
+            UUID actorId) {
         LocalDate date = receipt.businessDate();
         ledger.checkDate(date, canCorrectRecords);
         List<ReceiptLine> lines = receipt.lines();
@@ -86,15 +104,18 @@ class InventoryReceipts {
 
         // 장비 → 원장 줄 → 장비 이력 순서로 저장한다(원장 줄이 장비를, 이력이 원장 줄을 가리킨다)
         StockTransaction transaction = ledger.start(
-                TransactionType.RECEIPT,
+                type,
                 date,
                 requestId,
                 receipt.note(),
-                t -> t.from(
-                        receipt.sourceType(),
-                        receipt.sourceId(),
-                        receipt.counterpartyPartnerId(),
-                        receipt.referenceNo()),
+                t -> {
+                    t.from(
+                            receipt.sourceType(),
+                            receipt.sourceId(),
+                            receipt.counterpartyPartnerId(),
+                            receipt.referenceNo());
+                    extra.accept(t);
+                },
                 actorId);
         List<NewEquipment> newEquipment = new ArrayList<>();
         for (ReceiptLine line : lines) {
@@ -133,7 +154,7 @@ class InventoryReceipts {
                 .filter(entry -> entry.equipmentId() != null)
                 .map(entry -> new LedgerEvent(
                         entry.equipmentId(),
-                        TransactionType.RECEIPT.name(),
+                        type.name(),
                         date,
                         entry.locationId(),
                         entry.stockCondition(),

@@ -1,0 +1,106 @@
+package kr.co.unipoint.asset.admin.application;
+
+import java.util.UUID;
+import kr.co.unipoint.asset.admin.api.ReviewDecided;
+import kr.co.unipoint.asset.admin.domain.Notification;
+import kr.co.unipoint.asset.admin.domain.NotificationRepository;
+import kr.co.unipoint.asset.admin.domain.ReviewRequest;
+import kr.co.unipoint.asset.admin.domain.ReviewRequestRepository;
+import kr.co.unipoint.asset.common.api.BusinessException;
+import kr.co.unipoint.asset.common.api.ErrorCode;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 승인·확인 대기함 (API 목록 "승인·확인 대기함 목록", "승인·확인 요청 상세", "승인", "반려", "확인 (사후 확인)", 확정 사항 #84, INV-77). {@code APPROVE}가
+ * 없으면 자기가 올린 요청만 본다. 승인·반려는 {@link ReviewDecided}로 대상 모듈에 알려 같은 트랜잭션에서 처리하게 한다.
+ */
+@Service
+public class ReviewService {
+
+    private final ReviewRequestRepository requests;
+    private final NotificationRepository notifications;
+    private final ReviewQueries queries;
+    private final ApplicationEventPublisher events;
+
+    ReviewService(
+            ReviewRequestRepository requests,
+            NotificationRepository notifications,
+            ReviewQueries queries,
+            ApplicationEventPublisher events) {
+        this.requests = requests;
+        this.notifications = notifications;
+        this.queries = queries;
+        this.events = events;
+    }
+
+    /** @param canApprove {@code APPROVE}가 없으면 요청한 사람 조건을 로그인한 사람으로 바꾼다 */
+    @Transactional(readOnly = true)
+    public Page<ReviewView> list(ReviewFilter filter, boolean canApprove, UUID userId, Pageable pageable) {
+        ReviewFilter visible =
+                canApprove ? filter : new ReviewFilter(filter.statuses(), filter.kind(), filter.requestType(), userId);
+        return queries.findPage(visible, pageable);
+    }
+
+    /** 없거나, {@code APPROVE} 없이 남이 올린 요청이면 404. */
+    @Transactional(readOnly = true)
+    public ReviewView get(UUID id, boolean canApprove, UUID userId) {
+        ReviewView view = queries.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        if (!canApprove && !view.requestedBy().id().equals(userId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        return view;
+    }
+
+    /** 승인 종류만. 검사 순서: 없음 404 → 종류 → 이미 처리됨 → version. 대상 모듈이 처리하다 실패하면 승인도 저장되지 않는다. */
+    @Transactional
+    public ReviewView approve(UUID id, int version, String reason, UUID actorId) {
+        ReviewRequest request = lock(id);
+        request.approve(version, reason, actorId);
+        requests.saveAndFlush(request);
+        events.publishEvent(decided(request, true, actorId));
+        return reread(id);
+    }
+
+    /** 승인 종류만. 요청한 사람에게 반려 알림을 만들고 대상 모듈이 되돌린다. 검사 순서는 승인과 같다. */
+    @Transactional
+    public ReviewView reject(UUID id, int version, String reason, UUID actorId) {
+        ReviewRequest request = lock(id);
+        request.reject(version, reason, actorId);
+        requests.saveAndFlush(request);
+        notifications.save(Notification.reviewRejected(request));
+        events.publishEvent(decided(request, false, actorId));
+        return reread(id);
+    }
+
+    /** 확인 종류만. 이미 반영된 처리를 봤다는 표시만 하고 재고는 바꾸지 않는다. 검사 순서는 승인과 같다. */
+    @Transactional
+    public ReviewView confirm(UUID id, int version, String note, UUID actorId) {
+        ReviewRequest request = lock(id);
+        request.confirm(version, note, actorId);
+        requests.saveAndFlush(request);
+        return reread(id);
+    }
+
+    private ReviewRequest lock(UUID id) {
+        return requests.lockById(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    }
+
+    private ReviewView reread(UUID id) {
+        return queries.findById(id).orElseThrow();
+    }
+
+    private static ReviewDecided decided(ReviewRequest request, boolean approved, UUID actorId) {
+        return new ReviewDecided(
+                request.id(),
+                request.requestType(),
+                request.targetType(),
+                request.targetId(),
+                approved,
+                request.decisionReason(),
+                actorId);
+    }
+}
