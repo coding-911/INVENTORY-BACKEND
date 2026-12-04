@@ -167,6 +167,25 @@ public class Equipment {
         touch(actorId);
     }
 
+    /**
+     * 처리 취소로 원래 처리 전 자리로 되돌린다. 납품 완료였으면(출고 취소) 납품처·프로젝트를 비운다. 마지막 처리일은 취소한 처리의 날짜다(재고 원장 처리 규칙 10절).
+     */
+    public void moveBack(UUID locationId, EquipmentStatus newStatus, LocalDate businessDate, UUID actorId) {
+        if (this.status == EquipmentStatus.DELIVERED) {
+            this.projectId = null;
+            this.deliveredPartnerId = null;
+        }
+        moveTo(locationId, newStatus, businessDate, actorId);
+    }
+
+    /** 들여온 처리(초기 재고·입고)를 취소했다. 재고 자리를 비우고 입고 취소로 끝낸다. 지우지 않는다(재고 원장 처리 규칙 10절). */
+    public void cancelReceipt(LocalDate businessDate, UUID actorId) {
+        this.currentLocationId = null;
+        this.status = EquipmentStatus.RECEIPT_CANCELLED;
+        this.lastEventDate = businessDate;
+        touch(actorId);
+    }
+
     public UUID id() {
         return id;
     }

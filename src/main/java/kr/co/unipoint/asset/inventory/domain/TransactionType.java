@@ -23,6 +23,5 @@ public enum TransactionType {
     LOAN_OUT_RETURN,
     LOAN_OUT_SETTLE,
     OWNERSHIP_TRANSFER,
-    REVERSAL,
-    CORRECTION
+    REVERSAL
 }

@@ -4,7 +4,7 @@
 --   대차 전환으로 만든 문서: 그 대차 문서의 확정된 전환 정산 기록 수량 합계 (실제 제품별)
 WITH lt AS (
     SELECT e.trade_line_id AS line_id, e.quantity_delta,
-           CASE WHEN t.transaction_type IN ('REVERSAL', 'CORRECTION') THEN o.transaction_type
+           CASE WHEN t.transaction_type = 'REVERSAL' THEN o.transaction_type
                 ELSE t.transaction_type END AS eff_type
     FROM inventory.ledger_entries e
     JOIN inventory.stock_transactions t ON t.id = e.transaction_id AND t.status = 'POSTED'
@@ -67,7 +67,7 @@ LEFT JOIN (
     WHERE r.delivery_line_id IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM inventory.stock_transactions x
                       WHERE x.related_transaction_id = t.id AND x.status = 'POSTED'
-                        AND x.transaction_type IN ('REVERSAL', 'CORRECTION'))
+                        AND x.transaction_type = 'REVERSAL')
     GROUP BY r.delivery_line_id) r ON r.delivery_line_id = dl.id
 WHERE dl.returned_quantity <> COALESCE(r.qty, 0);
 

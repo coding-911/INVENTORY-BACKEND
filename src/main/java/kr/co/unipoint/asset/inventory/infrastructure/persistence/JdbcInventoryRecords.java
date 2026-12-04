@@ -8,7 +8,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import kr.co.unipoint.asset.inventory.domain.InventoryRecords;
+import kr.co.unipoint.asset.inventory.domain.InventoryRecords.LaterTransaction;
 import kr.co.unipoint.asset.inventory.domain.StockKey;
 import kr.co.unipoint.asset.inventory.domain.StockPosting.DailyDelta;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -101,5 +103,30 @@ class JdbcInventoryRecords implements InventoryRecords {
                 })
                 .list();
         return result;
+    }
+
+    @Override
+    public List<LaterTransaction> laterEquipmentTransactions(UUID transactionId, Collection<UUID> equipmentIds) {
+        if (equipmentIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        SELECT DISTINCT t.id, t.transaction_no, t.transaction_type
+                        FROM inventory.ledger_entries e
+                        JOIN inventory.stock_transactions t ON t.id = e.transaction_id
+                        WHERE e.equipment_id IN (:equipmentIds)
+                          AND e.transaction_id <> :transactionId
+                          AND t.created_at > (SELECT created_at FROM inventory.stock_transactions WHERE id = :transactionId)
+                          AND e.reversal_of_entry_id IS NULL
+                          AND NOT EXISTS (SELECT 1 FROM inventory.ledger_entries r WHERE r.reversal_of_entry_id = e.id)
+                        ORDER BY t.transaction_no
+                        """)
+                .param("equipmentIds", equipmentIds)
+                .param("transactionId", transactionId)
+                .query((rs, n) -> new LaterTransaction(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("transaction_no"),
+                        rs.getString("transaction_type")))
+                .list();
     }
 }

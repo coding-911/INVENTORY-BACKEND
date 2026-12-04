@@ -270,7 +270,7 @@ CREATE TABLE `stock_transactions` (
     UNIQUE KEY `uq_stock_transactions_request_id` (`request_id`),
     CONSTRAINT `fk_stock_transactions_related_transaction_id` FOREIGN KEY (`related_transaction_id`) REFERENCES `stock_transactions` (`id`),
     CONSTRAINT `fk_stock_transactions_counterparty_partner_id` FOREIGN KEY (`counterparty_partner_id`) REFERENCES `partners` (`id`),
-    CONSTRAINT `ck_stock_transactions_1` CHECK (transaction_type IN ('OPENING', 'RECEIPT', 'UNPLANNED_RECEIPT', 'ISSUE', 'TRANSFER', 'ADJUSTMENT', 'CUSTOMER_RETURN', 'INSPECTION_RESULT', 'SUPPLIER_RETURN', 'REPAIR_OUT', 'REPAIR_IN', 'EXCHANGE', 'DISPOSAL', 'LOAN_IN_RECEIPT', 'LOAN_IN_REPAY', 'LOAN_IN_RETURN', 'TEMP_INSTALL', 'LOAN_OUT_ISSUE', 'LOAN_OUT_RETURN', 'LOAN_OUT_SETTLE', 'OWNERSHIP_TRANSFER', 'REVERSAL', 'CORRECTION')),
+    CONSTRAINT `ck_stock_transactions_1` CHECK (transaction_type IN ('OPENING', 'RECEIPT', 'UNPLANNED_RECEIPT', 'ISSUE', 'TRANSFER', 'ADJUSTMENT', 'CUSTOMER_RETURN', 'INSPECTION_RESULT', 'SUPPLIER_RETURN', 'REPAIR_OUT', 'REPAIR_IN', 'EXCHANGE', 'DISPOSAL', 'LOAN_IN_RECEIPT', 'LOAN_IN_REPAY', 'LOAN_IN_RETURN', 'TEMP_INSTALL', 'LOAN_OUT_ISSUE', 'LOAN_OUT_RETURN', 'LOAN_OUT_SETTLE', 'OWNERSHIP_TRANSFER', 'REVERSAL')),
     CONSTRAINT `ck_stock_transactions_2` CHECK (status IN ('DRAFT', 'POSTED'))
 ) COMMENT = '[inventory] 처리 묶음(원장 헤더)';
 

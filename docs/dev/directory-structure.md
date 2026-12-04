@@ -117,7 +117,7 @@ inventory/
 ├── domain/                              업무 규칙. Spring Data·JDBC를 모른다
 │   ├── StockTransaction.java            애그리거트 루트 (처리 묶음). JPA 매핑 포함
 │   ├── LedgerEntry.java                 원장 라인 (LowData)
-│   ├── TransactionType.java             초기재고·입고·출고·이동·조정·취소·정정
+│   ├── TransactionType.java             초기재고·입고·출고·이동·조정·취소
 │   ├── StockKey.java                    값 객체 (제품·위치·상태·소유)
 │   ├── PostingPolicy.java               도메인 서비스: 미등록 제품·수량·재고 초과 검증
 │   ├── StockTransactionRepository.java  저장소 인터페이스 (순수 Java)

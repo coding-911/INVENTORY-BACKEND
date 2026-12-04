@@ -27,6 +27,8 @@ import org.springframework.stereotype.Component;
 @Component
 class LedgerSerialEquipments implements SerialEquipments {
 
+    private static final String REVERSAL = "REVERSAL";
+
     private final EquipmentRepository equipment;
     private final EquipmentEventRepository events;
     private final EquipmentQueries queries;
@@ -66,7 +68,7 @@ class LedgerSerialEquipments implements SerialEquipments {
     @Override
     public Map<UUID, String> lockAt(Collection<EquipmentAt> expected, LocalDate businessDate) {
         Map<UUID, Equipment> byId =
-                lock(expected.stream().map(EquipmentAt::equipmentId).toList());
+                lockRows(expected.stream().map(EquipmentAt::equipmentId).toList());
         List<UUID> invalid = new ArrayList<>();
         List<UUID> later = new ArrayList<>();
         Map<UUID, String> serials = new HashMap<>();
@@ -100,7 +102,7 @@ class LedgerSerialEquipments implements SerialEquipments {
     @Override
     public void recordLedger(List<LedgerEvent> ledgerEvents, UUID actorId) {
         List<UUID> ids = ledgerEvents.stream().map(LedgerEvent::equipmentId).toList();
-        Map<UUID, Equipment> byId = lock(ids);
+        Map<UUID, Equipment> byId = lockRows(ids);
         Set<UUID> withHistory = events.equipmentWithEvents(ids);
         List<EquipmentEvent> saved = new ArrayList<>();
         for (LedgerEvent event : ledgerEvents) {
@@ -129,7 +131,7 @@ class LedgerSerialEquipments implements SerialEquipments {
     @Override
     public void recordDelivery(List<DeliveryEvent> deliveryEvents, UUID actorId) {
         Map<UUID, Equipment> byId =
-                lock(deliveryEvents.stream().map(DeliveryEvent::equipmentId).toList());
+                lockRows(deliveryEvents.stream().map(DeliveryEvent::equipmentId).toList());
         List<EquipmentEvent> saved = new ArrayList<>();
         for (DeliveryEvent event : deliveryEvents) {
             Equipment e = byId.get(event.equipmentId());
@@ -151,6 +153,42 @@ class LedgerSerialEquipments implements SerialEquipments {
     }
 
     @Override
+    public void lock(Collection<UUID> equipmentIds) {
+        lockRows(Set.copyOf(equipmentIds));
+    }
+
+    @Override
+    public void recordReversal(List<ReversalEvent> reversalEvents, UUID actorId) {
+        Map<UUID, Equipment> byId =
+                lockRows(reversalEvents.stream().map(ReversalEvent::equipmentId).toList());
+        List<EquipmentEvent> saved = new ArrayList<>();
+        for (ReversalEvent event : reversalEvents) {
+            Equipment e = byId.get(event.equipmentId());
+            EquipmentStatus to = event.toLocationId() == null
+                    ? EquipmentStatus.RECEIPT_CANCELLED
+                    : EquipmentStatus.inStock(event.toCondition());
+            saved.add(EquipmentEvent.ledger(
+                    e.id(),
+                    REVERSAL,
+                    event.businessDate(),
+                    e.status(),
+                    to,
+                    e.currentLocationId(),
+                    event.toLocationId(),
+                    event.ledgerEntryId(),
+                    event.note(),
+                    actorId));
+            if (event.toLocationId() == null) {
+                e.cancelReceipt(event.businessDate(), actorId);
+            } else {
+                e.moveBack(event.toLocationId(), to, event.businessDate(), actorId);
+            }
+        }
+        equipment.saveAllAndFlush(byId.values());
+        events.saveAllAndFlush(saved);
+    }
+
+    @Override
     public boolean hasPreCutoverDelivery() {
         return equipment.existsByOriginType(OriginType.PRE_CUTOVER_DELIVERY);
     }
@@ -160,7 +198,7 @@ class LedgerSerialEquipments implements SerialEquipments {
         return queries.findSerials(equipmentIds);
     }
 
-    private Map<UUID, Equipment> lock(Collection<UUID> ids) {
+    private Map<UUID, Equipment> lockRows(Collection<UUID> ids) {
         return equipment.lockAll(Set.copyOf(ids)).stream()
                 .collect(Collectors.toMap(Equipment::id, Function.identity()));
     }

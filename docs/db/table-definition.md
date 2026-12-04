@@ -309,7 +309,7 @@ UNIQUE NULLS NOT DISTINCT (product_id, location_id, stock_condition, owner_type,
 | 정방향 (추가) | UNPLANNED_RECEIPT |
 | 역방향 | CUSTOMER_RETURN, INSPECTION_RESULT, SUPPLIER_RETURN, REPAIR_OUT, REPAIR_IN, EXCHANGE, DISPOSAL |
 | 대차 | LOAN_IN_RECEIPT, LOAN_IN_REPAY, LOAN_IN_RETURN, TEMP_INSTALL, LOAN_OUT_ISSUE, LOAN_OUT_RETURN, LOAN_OUT_SETTLE, OWNERSHIP_TRANSFER |
-| 보정 | REVERSAL, CORRECTION |
+| 보정 | REVERSAL (정정은 원래 유형으로 다시 기록하고 related_transaction_id로 원본을 가리킨다) |
 
 ## 5. 업무 테이블
 

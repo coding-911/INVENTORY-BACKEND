@@ -20,6 +20,14 @@ public interface TradeFulfillments {
     void record(UUID documentId, List<LineFulfillment> fulfillments, UUID actorId);
 
     /**
+     * 입고·출고 취소로 품목의 처리 수량을 되돌린다. 잔량이 마감된 품목은 되돌린 만큼 마감 수량에 더해 종결을 유지한다. 완료된 문서에 잔량이 생기면 확정으로 돌린다.
+     * {@link #lock} 뒤에 부른다.
+     *
+     * @param fulfillments 품목마다 되돌릴 수량(양수). 마감 사유는 쓰지 않는다
+     */
+    void revert(UUID documentId, List<LineFulfillment> fulfillments, UUID actorId);
+
+    /**
      * @param tradeType {@code PURCHASE}·{@code SALES}·{@code PRE_ORDER}
      * @param status {@code DRAFT}·{@code CONFIRMED}·{@code COMPLETED}·{@code CANCELLED}
      */
