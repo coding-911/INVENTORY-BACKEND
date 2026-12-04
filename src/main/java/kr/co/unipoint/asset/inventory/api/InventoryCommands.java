@@ -26,6 +26,19 @@ public interface InventoryCommands {
     UUID receive(Receipt receipt, String requestId, boolean canCorrectRecords, UUID actorId);
 
     /**
+     * 창고 출고 (유형 ISSUE). 자사 창고 위치의 정상 재고를 줄인다. 시리얼 제품은 고른 장비마다 −1 줄을 만들고 장비를 납품 완료로 바꾼다(납품처·프로젝트를
+     * 적는다). 원장 줄에 거래 품목을 적는다.
+     *
+     * <p>검사 순서: 업무 날짜 → 소유 칸(400) → 제품(없음 400) → 시리얼 장비 수({@code SERIAL_COUNT_MISMATCH}) → 위치(없음·자사 창고 아님 400) → 실사
+     * 잠금 → 현재 재고({@code STOCK_INSUFFICIENT}·{@code STOCK_NEGATIVE_ON_PAST_DATE}) → 장비({@code EQUIPMENT_STATE_INVALID}·{@code
+     * EQUIPMENT_DATE_ORDER}). 오류의 필드 이름은 {@code lines[i]}로 요청 줄 순서를 따른다.
+     *
+     * @param canCorrectRecords {@code RECORD_CORRECT}가 있으면 7일보다 지난 날짜와 실사 중 범위도 된다
+     * @return 만든 처리 묶음 id
+     */
+    UUID issue(Issue issue, String requestId, boolean canCorrectRecords, UUID actorId);
+
+    /**
      * @param sourceType 처리 묶음의 출처 유형(예: {@code TRADE_DOCUMENT})
      * @param counterpartyPartnerId 상대 거래처(공급사)
      * @param referenceNo 거래명세서 번호 같은 바깥 번호
@@ -41,6 +54,41 @@ public interface InventoryCommands {
 
         public Receipt {
             lines = List.copyOf(lines);
+        }
+    }
+
+    /**
+     * @param sourceType 처리 묶음의 출처 유형(예: {@code TRADE_DOCUMENT})
+     * @param customerPartnerId 납품처. 처리 묶음의 상대 거래처이고 장비의 납품처가 된다
+     * @param projectId 장비가 납품된 프로젝트
+     */
+    record Issue(
+            LocalDate businessDate,
+            String sourceType,
+            UUID sourceId,
+            UUID customerPartnerId,
+            UUID projectId,
+            String referenceNo,
+            String note,
+            List<IssueLine> lines) {
+
+        public Issue {
+            lines = List.copyOf(lines);
+        }
+    }
+
+    /** @param equipmentIds 시리얼 제품이면 내보낼 장비(수량만큼). 아니면 비운다 */
+    record IssueLine(
+            UUID tradeLineId,
+            UUID productId,
+            UUID locationId,
+            OwnerType ownerType,
+            UUID ownerPartnerId,
+            int quantity,
+            List<UUID> equipmentIds) {
+
+        public IssueLine {
+            equipmentIds = equipmentIds == null ? List.of() : List.copyOf(equipmentIds);
         }
     }
 

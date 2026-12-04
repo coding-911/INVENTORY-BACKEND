@@ -9,6 +9,8 @@ import java.util.UUID;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands;
+import kr.co.unipoint.asset.inventory.api.InventoryCommands.Receipt;
+import kr.co.unipoint.asset.inventory.api.InventoryCommands.ReceiptLine;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.LedgerEvent;
@@ -25,9 +27,9 @@ import kr.co.unipoint.asset.warehouse.api.LocationLookup;
 import kr.co.unipoint.asset.warehouse.api.LocationSnapshot;
 import org.springframework.stereotype.Component;
 
-/** {@link InventoryCommands} 구현. 검사 순서와 오류는 인터페이스를 본다. */
+/** 발주 입고({@link InventoryCommands#receive}). 검사 순서와 오류는 인터페이스를 본다. */
 @Component
-class InventoryReceipts implements InventoryCommands {
+class InventoryReceipts {
 
     private final StockLedger ledger;
     private final ProductLookup products;
@@ -42,8 +44,7 @@ class InventoryReceipts implements InventoryCommands {
         this.equipments = equipments;
     }
 
-    @Override
-    public UUID receive(Receipt receipt, String requestId, boolean canCorrectRecords, UUID actorId) {
+    UUID receive(Receipt receipt, String requestId, boolean canCorrectRecords, UUID actorId) {
         LocalDate date = receipt.businessDate();
         ledger.checkDate(date, canCorrectRecords);
         List<ReceiptLine> lines = receipt.lines();

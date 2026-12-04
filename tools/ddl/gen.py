@@ -642,6 +642,8 @@ T("delivery", "deliveries", "납품 회차", [
     C("note", "text", comment="비고"),
     *AUD()],
   uniques=[["delivery_no"]],
+  # 납품 번호 DL-납품일-번호의 번호 (Flyway V19)
+  pg_extra=["CREATE SEQUENCE delivery.sq_deliveries_no;"],
   checks=[inlist("route", ["WAREHOUSE", "DIRECT"]),
           inlist("status", ["DRAFT", "POSTED", "CANCELLED"]),
           "(bundle_id IS NULL AND bundle_set_quantity IS NULL) OR (bundle_id IS NOT NULL AND bundle_set_quantity > 0)"],
