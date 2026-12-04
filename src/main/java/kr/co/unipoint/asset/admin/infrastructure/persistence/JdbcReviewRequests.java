@@ -16,19 +16,28 @@ class JdbcReviewRequests implements ReviewRequests {
     }
 
     @Override
-    public void requestCheck(String requestType, String targetType, UUID targetId, String summary, UUID actorId) {
-        jdbc.sql("""
-                        INSERT INTO admin.review_requests (request_type, target_type, target_id, summary, requested_by)
-                        SELECT :requestType, :targetType, :targetId, :summary, :actorId
-                        WHERE NOT EXISTS (SELECT 1 FROM admin.review_requests
-                                          WHERE request_type = :requestType AND target_type = :targetType
-                                            AND target_id = :targetId AND status = 'PENDING')
+    public UUID requestCheck(String requestType, String targetType, UUID targetId, String summary, UUID actorId) {
+        return jdbc.sql("""
+                        SELECT id FROM admin.review_requests
+                        WHERE request_type = :requestType AND target_type = :targetType
+                          AND target_id = :targetId AND status = 'PENDING'
                         """)
                 .param("requestType", requestType)
                 .param("targetType", targetType)
                 .param("targetId", targetId)
-                .param("summary", summary)
-                .param("actorId", actorId)
-                .update();
+                .query(UUID.class)
+                .optional()
+                .orElseGet(() -> jdbc.sql("""
+                                INSERT INTO admin.review_requests (request_type, target_type, target_id, summary, requested_by)
+                                VALUES (:requestType, :targetType, :targetId, :summary, :actorId)
+                                RETURNING id
+                                """)
+                        .param("requestType", requestType)
+                        .param("targetType", targetType)
+                        .param("targetId", targetId)
+                        .param("summary", summary)
+                        .param("actorId", actorId)
+                        .query(UUID.class)
+                        .single());
     }
 }

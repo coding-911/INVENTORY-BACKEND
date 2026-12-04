@@ -4,7 +4,7 @@
             "product :: api",
             "warehouse :: api",
             "partner :: api",
-            "admin",
+            "admin :: api",
             "user :: api",
             "common :: api"
         })

@@ -1,0 +1,301 @@
+package kr.co.unipoint.asset.admin;
+
+import static kr.co.unipoint.asset.support.StockFixtures.read;
+import static kr.co.unipoint.asset.support.StockFixtures.today;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import jakarta.servlet.http.Cookie;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import kr.co.unipoint.asset.admin.api.ReviewDecided;
+import kr.co.unipoint.asset.common.api.BusinessException;
+import kr.co.unipoint.asset.common.api.ErrorCode;
+import kr.co.unipoint.asset.support.StockFixtures;
+import kr.co.unipoint.asset.support.TestLogins;
+import kr.co.unipoint.asset.support.TestcontainersConfiguration;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.event.EventListener;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+/**
+ * 승인·확인 대기함과 알림 (API 목록 "승인·확인 대기함 목록", "승인·확인 요청 상세", "승인", "반려", "확인 (사후 확인)", "내 알림 목록", "알림 읽음 표시",
+ * INV-77). 승인 종류 요청을 만드는 기능(실사 등)은 아직 없어 행을 직접 넣고, 대상 모듈은 {@link TargetModule}로 대신한다.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import({TestcontainersConfiguration.class, ReviewApiTest.TargetModule.class})
+class ReviewApiTest {
+
+    @Autowired
+    MockMvcTester mvc;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    PasswordEncoder passwordEncoder;
+
+    StockFixtures fixtures;
+    TestLogins logins;
+    Cookie operator;
+    Cookie approver;
+    UUID operatorId;
+
+    @BeforeEach
+    void setUp() {
+        fixtures = new StockFixtures(jdbc, mvc);
+        logins = new TestLogins(mvc, jdbc, passwordEncoder);
+        operator = logins.loginWithPermissions("STOCK_OPERATE");
+        approver = logins.loginWithPermissions("APPROVE");
+        operatorId = UUID.fromString(read(fixtures.get(operator, "/api/v1/user/me"), "$.data.id"));
+        fixtures.cutover();
+    }
+
+    @Test
+    void INV77_확인_요청은_확인으로만_끝나고_다시_처리할_수_없다() {
+        UUID review = unplannedReceipt();
+
+        MvcTestResult listed = fixtures.get(approver, "/api/v1/admin/review?requestedBy={id}", operatorId);
+        MvcTestResult approved = decide(approver, review, "approve", 0, "\"reason\":\"ok\"");
+        MvcTestResult confirmed = mvc.post()
+                .uri("/api/v1/admin/review/{id}/confirm", review)
+                .cookie(approver)
+                .with(TestLogins.xsrf())
+                .contentType("application/json")
+                .content("{\"version\":0,\"note\":\"봤음\"}")
+                .exchange();
+        MvcTestResult again = decide(approver, review, "reject", 1, "\"reason\":\"no\"");
+
+        assertThat(listed).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(listed).bodyJson().extractingPath("$.data.items[0].kind").isEqualTo("CONFIRM");
+        assertThat(listed)
+                .bodyJson()
+                .extractingPath("$.data.items[0].target.type")
+                .isEqualTo("STOCK_TRANSACTION");
+        assertThat(approved).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(approved).bodyJson().extractingPath("$.code").isEqualTo("REVIEW_KIND_MISMATCH");
+        assertThat(confirmed).hasStatus(HttpStatus.OK);
+        assertThat(confirmed).bodyJson().extractingPath("$.data.status").isEqualTo("CONFIRMED");
+        assertThat(confirmed).bodyJson().extractingPath("$.data.decisionReason").isEqualTo("봤음");
+        assertThat(confirmed).bodyJson().extractingPath("$.data.decidedBy.name").isNotNull();
+        assertThat(again).bodyJson().extractingPath("$.code").isEqualTo("REVIEW_KIND_MISMATCH");
+        MvcTestResult confirmAgain = mvc.post()
+                .uri("/api/v1/admin/review/{id}/confirm", review)
+                .cookie(approver)
+                .with(TestLogins.xsrf())
+                .contentType("application/json")
+                .content("{\"version\":1}")
+                .exchange();
+        assertThat(confirmAgain).bodyJson().extractingPath("$.code").isEqualTo("REVIEW_ALREADY_DECIDED");
+        assertThat(fixtures.get(approver, "/api/v1/admin/review?requestedBy={id}", operatorId))
+                .bodyJson()
+                .extractingPath("$.data.totalCount")
+                .isEqualTo(0);
+        assertThat(fixtures.get(approver, "/api/v1/admin/review?requestedBy={id}&status=CONFIRMED", operatorId))
+                .bodyJson()
+                .extractingPath("$.data.totalCount")
+                .isEqualTo(1);
+    }
+
+    @Test
+    void APPROVE가_없으면_자기가_올린_요청만_본다() {
+        UUID review = unplannedReceipt();
+        Cookie other = logins.loginWithPermissions("STOCK_OPERATE");
+
+        assertThat(fixtures.get(operator, "/api/v1/admin/review/{id}", review)).hasStatus(HttpStatus.OK);
+        assertThat(fixtures.get(operator, "/api/v1/admin/review?mine=true"))
+                .bodyJson()
+                .extractingPath("$.data.totalCount")
+                .isEqualTo(1);
+        assertThat(fixtures.get(other, "/api/v1/admin/review/{id}", review)).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(fixtures.get(other, "/api/v1/admin/review?requestedBy={id}", operatorId))
+                .bodyJson()
+                .extractingPath("$.data.totalCount")
+                .isEqualTo(0);
+    }
+
+    @Test
+    void 승인_반려_확인은_APPROVE만() {
+        UUID review = unplannedReceipt();
+
+        MvcTestResult result = mvc.post()
+                .uri("/api/v1/admin/review/{id}/confirm", review)
+                .cookie(operator)
+                .with(TestLogins.xsrf())
+                .contentType("application/json")
+                .content("{\"version\":0}")
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(decide(operator, review, "approve", 0, "\"reason\":\"ok\"")).hasStatus(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void 승인하면_대상_모듈이_같은_트랜잭션에서_받는다() {
+        UUID target = UUID.randomUUID();
+        UUID review = approvalRequest(target);
+
+        MvcTestResult result = decide(approver, review, "approve", 0, "\"reason\":\"차이 맞음\"");
+
+        assertThat(result).hasStatus(HttpStatus.OK);
+        assertThat(result).bodyJson().extractingPath("$.data.status").isEqualTo("APPROVED");
+        assertThat(result).bodyJson().extractingPath("$.data.kind").isEqualTo("APPROVAL");
+        assertThat(TargetModule.received)
+                .anyMatch(e -> e.targetId().equals(target)
+                        && e.approved()
+                        && e.reason().equals("차이 맞음"));
+    }
+
+    @Test
+    void 대상_모듈이_처리하지_못하면_승인도_저장되지_않는다() {
+        UUID target = UUID.randomUUID();
+        UUID review = approvalRequest(target);
+        TargetModule.failFor = target;
+
+        MvcTestResult result = decide(approver, review, "approve", 0, "\"reason\":\"ok\"");
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(status(review)).isEqualTo("PENDING");
+    }
+
+    @Test
+    void version이_다르면_409() {
+        UUID review = approvalRequest(UUID.randomUUID());
+
+        assertThat(decide(approver, review, "approve", 3, "\"reason\":\"ok\"")).hasStatus(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void 반려는_사유가_필요하고_요청한_사람에게_알림을_만든다() {
+        UUID target = UUID.randomUUID();
+        UUID review = approvalRequest(target);
+
+        MvcTestResult blank = decide(approver, review, "reject", 0, "\"reason\":\"\"");
+        MvcTestResult rejected = decide(approver, review, "reject", 0, "\"reason\":\"수량 다시 세기\"");
+
+        assertThat(blank).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(rejected).hasStatus(HttpStatus.OK);
+        assertThat(rejected).bodyJson().extractingPath("$.data.status").isEqualTo("REJECTED");
+        assertThat(TargetModule.received).anyMatch(e -> e.targetId().equals(target) && !e.approved());
+
+        MvcTestResult notifications = fixtures.get(operator, "/api/v1/admin/notification");
+        assertThat(notifications)
+                .bodyJson()
+                .extractingPath("$.data.unreadCount")
+                .isEqualTo(1);
+        assertThat(notifications)
+                .bodyJson()
+                .extractingPath("$.data.items[0].notificationType")
+                .isEqualTo("REVIEW_REJECTED");
+        assertThat(notifications)
+                .bodyJson()
+                .extractingPath("$.data.items[0].target.id")
+                .isEqualTo(review.toString());
+        assertThat((String) read(notifications, "$.data.items[0].message")).contains("수량 다시 세기");
+    }
+
+    @Test
+    void 알림은_내_것만_읽음으로_바꾼다() {
+        UUID mine = notification(operatorId);
+        UUID second = notification(operatorId);
+        UUID others = notification(UUID.randomUUID());
+
+        MvcTestResult none = markRead(operator, "{}");
+        MvcTestResult one = markRead(operator, "{\"ids\":[\"%s\",\"%s\"]}".formatted(mine, others));
+        MvcTestResult again = markRead(operator, "{\"ids\":[\"%s\"]}".formatted(mine));
+
+        assertThat(none).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(one).bodyJson().extractingPath("$.data.updatedCount").isEqualTo(1);
+        assertThat(again).bodyJson().extractingPath("$.data.updatedCount").isEqualTo(0);
+        MvcTestResult unread = fixtures.get(operator, "/api/v1/admin/notification?unreadOnly=true");
+        assertThat(unread).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(unread).bodyJson().extractingPath("$.data.items[0].id").isEqualTo(second.toString());
+        assertThat(markRead(operator, "{\"all\":true}"))
+                .bodyJson()
+                .extractingPath("$.data.updatedCount")
+                .isEqualTo(1);
+        assertThat(fixtures.get(operator, "/api/v1/admin/notification"))
+                .bodyJson()
+                .extractingPath("$.data.unreadCount")
+                .isEqualTo(0);
+        assertThat(fixtures.get(operator, "/api/v1/admin/notification"))
+                .bodyJson()
+                .extractingPath("$.data.totalCount")
+                .isEqualTo(2);
+    }
+
+    /** 운영자가 발주 없이 입고해 확인 요청을 만든다. */
+    private UUID unplannedReceipt() {
+        MvcTestResult result = fixtures.post(operator, "/api/v1/inventory/unplanned-receipt", """
+                {"businessDate":"%s","counterpartyPartnerId":"%s","reasonCode":"SAMPLE","reason":"샘플",
+                 "lines":[{"productId":"%s","locationId":"%s","quantity":1}]}
+                """.formatted(
+                        today(), fixtures.partner(), fixtures.product(false), fixtures.internalLocation()));
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        return UUID.fromString(read(result, "$.data.reviewRequestId"));
+    }
+
+    /** 승인 종류(실사 차이) 요청. 실사 기능 전이라 행을 넣는다. */
+    private UUID approvalRequest(UUID target) {
+        return jdbc.sql("""
+                        INSERT INTO admin.review_requests (request_type, target_type, target_id, summary, requested_by)
+                        VALUES ('COUNT_DIFFERENCE', 'STOCK_COUNT', :target, '실사 차이', :by) RETURNING id
+                        """)
+                .param("target", target)
+                .param("by", operatorId)
+                .query(UUID.class)
+                .single();
+    }
+
+    private UUID notification(UUID recipient) {
+        return jdbc.sql("""
+                        INSERT INTO admin.notifications (recipient_user_id, notification_type, title)
+                        VALUES (:recipient, 'INTEGRITY_ALERT', '점검') RETURNING id
+                        """).param("recipient", recipient).query(UUID.class).single();
+    }
+
+    private String status(UUID review) {
+        return jdbc.sql("SELECT status FROM admin.review_requests WHERE id = :id")
+                .param("id", review)
+                .query(String.class)
+                .single();
+    }
+
+    private MvcTestResult decide(Cookie session, UUID review, String action, int version, String reason) {
+        return fixtures.post(
+                session,
+                "/api/v1/admin/review/" + review + "/" + action,
+                "{\"version\":%d,%s}".formatted(version, reason));
+    }
+
+    private MvcTestResult markRead(Cookie session, String body) {
+        return fixtures.post(session, "/api/v1/admin/notification/read", body);
+    }
+
+    /** 승인 종류 요청의 대상 모듈 대신. {@link #failFor} 대상이면 처리하지 못한다. */
+    @TestConfiguration
+    static class TargetModule {
+
+        static final List<ReviewDecided> received = new CopyOnWriteArrayList<>();
+        static volatile UUID failFor;
+
+        @EventListener
+        void on(ReviewDecided event) {
+            if (event.targetId().equals(failFor)) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "대상을 처리하지 못했습니다", null, null);
+            }
+            received.add(event);
+        }
+    }
+}

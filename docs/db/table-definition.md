@@ -230,7 +230,7 @@
 | source_type | varchar(30) | Y |  | 요청한 업무 출처. TRADE_LINE, DELIVERY, LOAN, STOCK_COUNT 등. 재고 조정은 STOCK_COUNT(실사 건) 또는 STOCK_TRANSACTION(마감된 달의 원래 처리 묶음) 중 하나 (확정 사항 #63). inventory는 출처 모듈을 직접 참조하지 않는다 |
 | source_id | uuid | Y |  | 출처 행 ID |
 | counterparty_partner_id | uuid | Y | FK partners | 기존 counterparty(텍스트)를 거래처 참조로 변경 |
-| reason_code | varchar(30) | Y |  | OVER_RECEIPT, MIS_SHIPMENT, FREE_REPLACEMENT, SAMPLE, COUNT_DIFF, DISPOSAL 등. 해당 유형에서 필수 |
+| reason_code | varchar(30) | Y |  | 해당 유형에서 필수. 발주 외 입고: OVER_RECEIPT, MIS_SHIPMENT, FREE_REPLACEMENT, SAMPLE, PRE_CUTOVER_RETURN, OTHER. 그 밖: COUNT_DIFF, DISPOSAL 등 |
 | reason | text | Y |  | 상세 사유 |
 | reference_no | varchar(100) | Y |  | 외부 문서번호 |
 | approved_by / approved_at | uuid / timestamptz | Y |  | 승인(`APPROVE`)이 필요한 유형(폐기, 대여 출고, 실사 조정, 마감 예외) |

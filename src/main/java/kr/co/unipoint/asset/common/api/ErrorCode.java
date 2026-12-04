@@ -75,6 +75,8 @@ public enum ErrorCode {
     TRADE_LINE_MISMATCH(HttpStatus.BAD_REQUEST, "문서 품목과 맞지 않습니다"),
     REVERSAL_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "취소할 수 없는 처리입니다"),
     TRADE_LINE_CLOSED(HttpStatus.BAD_REQUEST, "마감된 품목이나 완료·취소된 문서에는 처리를 연결할 수 없습니다"),
+    REVIEW_ALREADY_DECIDED(HttpStatus.BAD_REQUEST, "이미 처리된 승인·확인 요청입니다"),
+    REVIEW_KIND_MISMATCH(HttpStatus.BAD_REQUEST, "승인 요청은 승인·반려로, 확인 요청은 확인으로 처리합니다"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다");
 
     private final HttpStatus status;

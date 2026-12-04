@@ -148,6 +148,17 @@ public class StockTransaction {
     }
 
     /**
+     * 사유가 필요한 처리(발주 외 입고 등)의 사유를 적는다. 저장 전에 부른다.
+     *
+     * @param reasonCode 사유 코드. 예: {@code OVER_RECEIPT}
+     * @param reason 사유. 비어 있지 않음
+     */
+    public void because(String reasonCode, String reason) {
+        this.reasonCode = reasonCode;
+        this.reason = reason.strip();
+    }
+
+    /**
      * 이 묶음의 원장 줄. 묶음을 먼저 저장해 id가 생긴 뒤 부른다.
      *
      * @param delta 0이 아님(INV-02). 시리얼 장비는 장비마다 ±1
