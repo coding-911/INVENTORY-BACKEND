@@ -46,7 +46,7 @@ class UnplannedReceiptController {
     }
 
     /**
-     * 발주에 연결하지 않고 자사 창고 위치에 검수 대기로 넣는다. 저장하면 확인 요청이 같이 생긴다(누가 하든). 오류는 발주 입고와 같고, 거래처가 없거나 사용 중지면 400
+     * 발주 잔량은 바꾸지 않고 자사 창고 위치에 검수 대기로 넣는다. 저장하면 확인 요청이 같이 생긴다(누가 하든). 오류는 발주 입고와 같고, 거래처가 없거나 사용 중지면, 관련 발주가 없거나 매입·선발주가 아니면 400
      * ({@code counterpartyPartnerId}). 201.
      */
     @PostMapping("/unplanned-receipt")
@@ -59,6 +59,7 @@ class UnplannedReceiptController {
         UnplannedReceiptCommand command = new UnplannedReceiptCommand(
                 request.businessDate(),
                 request.counterpartyPartnerId(),
+                request.tradeDocumentId(),
                 request.referenceNo(),
                 request.reasonCode(),
                 request.reason(),

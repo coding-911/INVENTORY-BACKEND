@@ -120,6 +120,64 @@ class UnplannedReceiptApiTest {
     }
 
     @Test
+    void 관련_발주는_출처로만_남기고_발주_잔량과_취소에_영향이_없다() {
+        UUID product = fixtures.product(false);
+        UUID location = fixtures.internalLocation();
+        UUID purchase = tradeDocument("PURCHASE", product);
+
+        MvcTestResult result = fixtures.post(operator, "/api/v1/inventory/unplanned-receipt", """
+                {"businessDate":"%s","counterpartyPartnerId":"%s","tradeDocumentId":"%s","reasonCode":"MIS_SHIPMENT",
+                 "reason":"다른 모델 도착","lines":[{"productId":"%s","locationId":"%s","quantity":2}]}
+                """.formatted(
+                        today(), fixtures.partner(), purchase, product, location));
+
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.data.transaction.source.type")
+                .isEqualTo("TRADE_DOCUMENT");
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.data.transaction.source.id")
+                .isEqualTo(purchase.toString());
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.data.transaction.lines[0].tradeLineId")
+                .isNull();
+        assertThat(fulfilled(purchase)).isZero();
+
+        String transaction = read(result, "$.data.transaction.id");
+        MvcTestResult reversal = fixtures.post(
+                operator,
+                "/api/v1/inventory/stock-transaction/%s/reversal".formatted(transaction),
+                "{\"reason\":\"잘못 넣음\"}");
+        assertThat(reversal).hasStatus(HttpStatus.CREATED);
+        assertThat(fulfilled(purchase)).isZero();
+        assertThat(fixtures.balance(product, location, "INSPECTION")).isZero();
+    }
+
+    @Test
+    void 매입_선발주가_아니거나_없는_문서면_400() {
+        UUID product = fixtures.product(false);
+        UUID location = fixtures.internalLocation();
+
+        for (UUID document : new UUID[] {tradeDocument("SALES", product), UUID.randomUUID()}) {
+            MvcTestResult result = fixtures.post(operator, "/api/v1/inventory/unplanned-receipt", """
+                    {"businessDate":"%s","counterpartyPartnerId":"%s","tradeDocumentId":"%s","reasonCode":"OTHER",
+                     "reason":"확인","lines":[{"productId":"%s","locationId":"%s","quantity":1}]}
+                    """.formatted(
+                            today(), fixtures.partner(), document, product, location));
+
+            assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+            assertThat(result)
+                    .bodyJson()
+                    .extractingPath("$.data.errors[0].field")
+                    .isEqualTo("tradeDocumentId");
+        }
+        assertThat(fixtures.balance(product, location, "INSPECTION")).isZero();
+    }
+
+    @Test
     void 사유가_없으면_400() {
         MvcTestResult result = receive(
                 operator,
@@ -165,6 +223,38 @@ class UnplannedReceiptApiTest {
                 "\"reason\":\"샘플\"");
 
         assertThat(result).hasStatus(HttpStatus.FORBIDDEN);
+    }
+
+    /** 품목 하나(수량 5)인 확정 거래 문서. 거래처는 보낸 거래처와 다르다(막지 않는다). */
+    private UUID tradeDocument(String tradeType, UUID product) {
+        UUID project = jdbc.sql("""
+                        INSERT INTO project.projects (project_code, project_name, created_by)
+                        VALUES (:code, :code, uuidv7()) RETURNING id
+                        """)
+                .param("code", StockFixtures.newCode("UP-"))
+                .query(UUID.class)
+                .single();
+        UUID document = jdbc.sql("""
+                        INSERT INTO project.trade_documents (project_id, trade_type, partner_id, document_date, status, created_by)
+                        VALUES (:project, :type, :partner, CURRENT_DATE, 'CONFIRMED', uuidv7()) RETURNING id
+                        """)
+                .param("project", project)
+                .param("type", tradeType)
+                .param("partner", fixtures.partner())
+                .query(UUID.class)
+                .single();
+        jdbc.sql("""
+                        INSERT INTO project.trade_lines (document_id, line_no, product_id, quantity, created_by)
+                        VALUES (:document, 1, :product, 5, uuidv7())
+                        """).param("document", document).param("product", product).update();
+        return document;
+    }
+
+    private int fulfilled(UUID document) {
+        return jdbc.sql("SELECT fulfilled_quantity FROM project.trade_lines WHERE document_id = :id")
+                .param("id", document)
+                .query(Integer.class)
+                .single();
     }
 
     private MvcTestResult receive(

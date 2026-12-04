@@ -7783,6 +7783,10 @@
             "type" : "string",
             "maxLength" : 100,
             "minLength" : 0
+          },
+          "tradeDocumentId" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         },
         "required" : [ "businessDate", "counterpartyPartnerId", "lines", "reason", "reasonCode" ]

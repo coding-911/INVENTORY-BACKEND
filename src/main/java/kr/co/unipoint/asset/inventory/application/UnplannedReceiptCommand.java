@@ -10,12 +10,14 @@ import java.util.UUID;
  * 발주 외 입고 (API 목록 "발주 없이 입고 (비정상 입고)").
  *
  * @param counterpartyPartnerId 보낸 거래처
- * @param referenceNo 관련 발주 번호·거래명세서 번호 같은 바깥 번호
+ * @param tradeDocumentId 관련 발주(매입·선발주). 없으면 null
+ * @param referenceNo 거래명세서 번호 같은 바깥 번호
  * @param reason 사유. 비어 있지 않음
  */
 public record UnplannedReceiptCommand(
         LocalDate businessDate,
         UUID counterpartyPartnerId,
+        UUID tradeDocumentId,
         String referenceNo,
         UnplannedReason reasonCode,
         String reason,
