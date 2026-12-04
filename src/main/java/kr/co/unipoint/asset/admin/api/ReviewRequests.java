@@ -21,11 +21,19 @@ public interface ReviewRequests {
     String TARGET_STOCK_TRANSACTION = "STOCK_TRANSACTION";
 
     /**
-     * 확인 요청을 만든다. 같은 종류·대상에 대기 중(PENDING)인 요청이 있으면 만들지 않고 그 요청을 그대로 둔다(INV-77). 호출하는 쪽 트랜잭션 안에서 부르고,
+     * 승인자를 확인한다. 비었으면 400 {@code reviewerId REQUIRED}, {@code APPROVE} 권한이 있는 사용 중인 계정이 아니면 400 {@code reviewerId
+     * NOT_APPROVER}. 요청자 본인도 고를 수 있다. 업무 처리 전에 불러 입력 오류를 먼저 알린다.
+     */
+    void checkReviewer(UUID reviewerId);
+
+    /**
+     * 확인 요청을 만든다. 새로 만들면 승인자에게 요청 알림({@code REVIEW_REQUESTED})을 만든다. 같은 종류·대상에 대기 중(PENDING)인 요청이 있으면 만들지 않고 그 요청을 그대로 둔다(INV-77). 호출하는 쪽 트랜잭션 안에서 부르고,
      * 같은 대상에 두 요청이 동시에 생기지 않게 대상 행을 먼저 잠가 둔다.
      *
      * @param summary 확인하는 사람이 볼 한 줄 요약
+     * @param reviewerId {@link #checkReviewer}로 확인한 승인자. 이미 대기 중인 요청이 있으면 쓰지 않는다
      * @return 만든 요청, 이미 대기 중인 요청이 있으면 그 요청
      */
-    UUID requestCheck(String requestType, String targetType, UUID targetId, String summary, UUID actorId);
+    UUID requestCheck(
+            String requestType, String targetType, UUID targetId, String summary, UUID reviewerId, UUID actorId);
 }

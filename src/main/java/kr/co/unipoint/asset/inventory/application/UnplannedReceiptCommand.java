@@ -13,6 +13,7 @@ import java.util.UUID;
  * @param tradeDocumentId 관련 발주(매입·선발주). 없으면 null
  * @param referenceNo 거래명세서 번호 같은 바깥 번호
  * @param reason 사유. 비어 있지 않음
+ * @param reviewerId 확인 요청을 받을 승인자
  */
 public record UnplannedReceiptCommand(
         LocalDate businessDate,
@@ -22,6 +23,7 @@ public record UnplannedReceiptCommand(
         UnplannedReason reasonCode,
         String reason,
         String note,
+        UUID reviewerId,
         List<Line> lines) {
 
     public UnplannedReceiptCommand {

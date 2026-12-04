@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 대기함의 {@code admin.review_requests} 읽기. 사람 이름은 의존이 허용된 user 모듈 테이블을 JOIN한다(삭제된 계정 이름도 보인다). 상태·종류 조건은
- * {@code ix_review_requests_status_request_type}를 쓴다.
+ * {@code ix_review_requests_status_request_type}, 승인자 조건은 {@code ix_review_requests_reviewer_id_status}를 쓴다.
  */
 @Component
 class JdbcReviewQueries implements ReviewQueries {
@@ -37,12 +37,14 @@ class JdbcReviewQueries implements ReviewQueries {
     private static final String SELECT = """
             SELECT r.id, r.request_type, r.target_type, r.target_id, r.status, r.summary,
                    r.requested_by, rq.name AS requested_by_name, r.requested_at,
+                   r.reviewer_id, rv.name AS reviewer_name,
                    r.decided_by, dc.name AS decided_by_name, r.decided_at, r.decision_reason, r.version
             """;
 
     private static final String FROM = """
             FROM admin.review_requests r
             LEFT JOIN auth.users rq ON rq.id = r.requested_by
+            LEFT JOIN auth.users rv ON rv.id = r.reviewer_id
             LEFT JOIN auth.users dc ON dc.id = r.decided_by
             WHERE TRUE
             """;
@@ -80,6 +82,10 @@ class JdbcReviewQueries implements ReviewQueries {
             conditions.add("r.requested_by = :requestedBy");
             params.put("requestedBy", filter.requestedBy());
         }
+        if (filter.reviewer() != null) {
+            conditions.add("r.reviewer_id = :reviewer");
+            params.put("reviewer", filter.reviewer());
+        }
         String where = conditions.stream().map(c -> "AND " + c + "\n").reduce("", String::concat);
         String orderBy = SORT.orderBy(pageable.getSort());
 
@@ -109,6 +115,7 @@ class JdbcReviewQueries implements ReviewQueries {
     private static ReviewView review(ResultSet rs, int rowNum) throws SQLException {
         String requestType = rs.getString("request_type");
         UUID decidedBy = rs.getObject("decided_by", UUID.class);
+        UUID reviewer = rs.getObject("reviewer_id", UUID.class);
         return new ReviewView(
                 rs.getObject("id", UUID.class),
                 requestType,
@@ -118,6 +125,7 @@ class JdbcReviewQueries implements ReviewQueries {
                 rs.getString("summary"),
                 new UserRef(rs.getObject("requested_by", UUID.class), rs.getString("requested_by_name")),
                 seoul(rs.getObject("requested_at", OffsetDateTime.class)),
+                reviewer == null ? null : new UserRef(reviewer, rs.getString("reviewer_name")),
                 decidedBy == null ? null : new UserRef(decidedBy, rs.getString("decided_by_name")),
                 seoul(rs.getObject("decided_at", OffsetDateTime.class)),
                 rs.getString("decision_reason"),

@@ -51,6 +51,7 @@ class ReviewApiTest {
     Cookie operator;
     Cookie approver;
     UUID operatorId;
+    UUID approverId;
 
     @BeforeEach
     void setUp() {
@@ -59,6 +60,7 @@ class ReviewApiTest {
         operator = logins.loginWithPermissions("STOCK_OPERATE");
         approver = logins.loginWithPermissions("APPROVE");
         operatorId = UUID.fromString(read(fixtures.get(operator, "/api/v1/user/me"), "$.data.id"));
+        approverId = logins.idOf(approver);
         fixtures.cutover();
     }
 
@@ -106,6 +108,74 @@ class ReviewApiTest {
                 .bodyJson()
                 .extractingPath("$.data.totalCount")
                 .isEqualTo(1);
+    }
+
+    @Test
+    void 지정한_승인자에게_요청_알림이_가고_다른_APPROVE_권한자도_처리할_수_있다() {
+        UUID review = unplannedReceipt();
+
+        MvcTestResult notifications = fixtures.get(approver, "/api/v1/admin/notification?unreadOnly=true");
+        MvcTestResult assigned = fixtures.get(approver, "/api/v1/admin/review?assignedToMe=true");
+        Cookie other = logins.loginWithPermissions("APPROVE");
+        MvcTestResult notAssigned = fixtures.get(other, "/api/v1/admin/review?assignedToMe=true");
+        MvcTestResult otherNotifications = fixtures.get(other, "/api/v1/admin/notification");
+        MvcTestResult confirmed = mvc.post()
+                .uri("/api/v1/admin/review/{id}/confirm", review)
+                .cookie(other)
+                .with(TestLogins.xsrf())
+                .contentType("application/json")
+                .content("{\"version\":0}")
+                .exchange();
+
+        assertThat(notifications)
+                .bodyJson()
+                .extractingPath("$.data.items[0].notificationType")
+                .isEqualTo("REVIEW_REQUESTED");
+        assertThat(notifications)
+                .bodyJson()
+                .extractingPath("$.data.items[0].title")
+                .isEqualTo("확인 요청이 왔습니다");
+        assertThat(notifications)
+                .bodyJson()
+                .extractingPath("$.data.items[0].target.id")
+                .isEqualTo(review.toString());
+        assertThat(assigned).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(assigned)
+                .bodyJson()
+                .extractingPath("$.data.items[0].reviewer.id")
+                .isEqualTo(approverId.toString());
+        assertThat(notAssigned).bodyJson().extractingPath("$.data.totalCount").isEqualTo(0);
+        assertThat(otherNotifications)
+                .bodyJson()
+                .extractingPath("$.data.totalCount")
+                .isEqualTo(0);
+        assertThat(confirmed).hasStatus(HttpStatus.OK);
+        assertThat(confirmed).bodyJson().extractingPath("$.data.status").isEqualTo("CONFIRMED");
+    }
+
+    @Test
+    void 승인자는_APPROVE_권한이_있는_사용_중인_계정이어야_한다() throws Exception {
+        Cookie stopped = logins.loginWithPermissions("APPROVE");
+        UUID stoppedId = logins.idOf(stopped);
+        jdbc.sql("UPDATE auth.users SET is_active = false WHERE id = :id")
+                .param("id", stoppedId)
+                .update();
+
+        MvcTestResult approvers = fixtures.get(operator, "/api/v1/user/approver");
+        MvcTestResult missing = receiptWithReviewer(null);
+        MvcTestResult notApprover = receiptWithReviewer(operatorId);
+        MvcTestResult inactive = receiptWithReviewer(stoppedId);
+
+        assertThat(approvers).hasStatus(HttpStatus.OK);
+        String body = approvers.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(body).contains(approverId.toString()).doesNotContain(operatorId.toString(), stoppedId.toString());
+        assertThat(missing).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(missing).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("REQUIRED");
+        assertThat(notApprover)
+                .bodyJson()
+                .extractingPath("$.data.errors[0].code")
+                .isEqualTo("NOT_APPROVER");
+        assertThat(inactive).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("reviewerId");
     }
 
     @Test
@@ -239,11 +309,23 @@ class ReviewApiTest {
     private UUID unplannedReceipt() {
         MvcTestResult result = fixtures.post(operator, "/api/v1/inventory/unplanned-receipt", """
                 {"businessDate":"%s","counterpartyPartnerId":"%s","reasonCode":"SAMPLE","reason":"샘플",
-                 "lines":[{"productId":"%s","locationId":"%s","quantity":1}]}
+                 "reviewerId":"%s","lines":[{"productId":"%s","locationId":"%s","quantity":1}]}
                 """.formatted(
-                        today(), fixtures.partner(), fixtures.product(false), fixtures.internalLocation()));
+                        today(), fixtures.partner(), approverId, fixtures.product(false), fixtures.internalLocation()));
         assertThat(result).hasStatus(HttpStatus.CREATED);
         return UUID.fromString(read(result, "$.data.reviewRequestId"));
+    }
+
+    private MvcTestResult receiptWithReviewer(UUID reviewer) {
+        return fixtures.post(operator, "/api/v1/inventory/unplanned-receipt", """
+                {"businessDate":"%s","counterpartyPartnerId":"%s","reasonCode":"SAMPLE","reason":"샘플",%s
+                 "lines":[{"productId":"%s","locationId":"%s","quantity":1}]}
+                """.formatted(
+                        today(),
+                        fixtures.partner(),
+                        reviewer == null ? "" : "\"reviewerId\":\"%s\",".formatted(reviewer),
+                        fixtures.product(false),
+                        fixtures.internalLocation()));
     }
 
     /** 승인 종류(실사 차이) 요청. 실사 기능 전이라 행을 넣는다. */

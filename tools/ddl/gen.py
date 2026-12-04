@@ -889,14 +889,15 @@ T("admin", "review_requests", "승인·확인 요청", [
     C("decided_by", "uuid", comment="처리자"),
     C("decided_at", "timestamptz", comment="처리 시각"),
     C("decision_reason", "text", comment="반려 사유"),
-    C("version", "integer", True, "0", "버전(낙관적 잠금)")],
+    C("version", "integer", True, "0", "버전(낙관적 잠금)"),
+    C("reviewer_id", "uuid", comment="승인자(요청할 때 지정)")],
   checks=[inlist("request_type", APPROVAL_TYPES + CONFIRM_TYPES),
           inlist("status", ["PENDING", "APPROVED", "REJECTED", "CONFIRMED"]),
           "status NOT IN ('APPROVED', 'REJECTED') OR " + inlist("request_type", APPROVAL_TYPES),
           "status <> 'CONFIRMED' OR " + inlist("request_type", CONFIRM_TYPES),
           "status = 'PENDING' OR (decided_by IS NOT NULL AND decided_at IS NOT NULL)",
           "status <> 'REJECTED' OR decision_reason IS NOT NULL"],
-  indexes=[["status", "request_type"]],
+  indexes=[["status", "request_type"], ["reviewer_id", "status"]],
   pg_extra=["CREATE UNIQUE INDEX ux_review_requests_pending ON admin.review_requests "
             "(request_type, target_type, target_id) WHERE status = 'PENDING';"])
 
@@ -910,7 +911,7 @@ T("admin", "notifications", "알림", [
     C("target_id", "uuid", comment="연결 대상 ID"),
     C("created_at", "timestamptz", True, "now()", "생성 시각"),
     C("read_at", "timestamptz", comment="읽은 시각")],
-  checks=[inlist("notification_type", ["REVIEW_REJECTED", "INTEGRITY_ALERT", "ALLOCATION_RELEASED", "WARRANTY_EXPIRING"])],
+  checks=[inlist("notification_type", ["REVIEW_REQUESTED", "REVIEW_REJECTED", "INTEGRITY_ALERT", "ALLOCATION_RELEASED", "WARRANTY_EXPIRING"])],
   indexes=[["recipient_user_id", "read_at"]])
 
 T("admin", "integrity_check_results", "정합성 점검 결과", [

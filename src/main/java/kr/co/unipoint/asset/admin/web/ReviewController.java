@@ -60,6 +60,7 @@ class ReviewController {
      * @param requestType 요청 종류. 예: {@code UNPLANNED_RECEIPT}, {@code SERIAL_CHANGE}
      * @param requestedBy 요청한 사람. {@code APPROVE}가 없으면 무시하고 자기 요청만 보인다
      * @param mine true면 내가 올린 요청만
+     * @param assignedToMe true면 나를 승인자로 지정한 요청만
      * @param pageable 정렬할 수 있는 항목: requestedAt, decidedAt. 기본 requestedAt 내림차순
      */
     @GetMapping
@@ -70,12 +71,14 @@ class ReviewController {
             @RequestParam(required = false) String requestType,
             @RequestParam(required = false) UUID requestedBy,
             @RequestParam(required = false) Boolean mine,
+            @RequestParam(required = false) Boolean assignedToMe,
             @ParameterObject @SortDefault(sort = "requestedAt", direction = Sort.Direction.DESC) Pageable pageable) {
         ReviewFilter filter = new ReviewFilter(
                 status == null || status.isEmpty() ? List.of(ReviewStatus.PENDING) : status,
                 kind,
                 requestType == null || requestType.isBlank() ? null : requestType,
-                Boolean.TRUE.equals(mine) ? user.id() : requestedBy);
+                Boolean.TRUE.equals(mine) ? user.id() : requestedBy,
+                Boolean.TRUE.equals(assignedToMe) ? user.id() : null);
         return ApiResponse.ok(PageResponse.from(reviewService
                 .list(filter, canApprove(user), user.id(), pageable)
                 .map(mapper::toResponse)));
