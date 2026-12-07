@@ -43,6 +43,8 @@ public class ReviewRequest {
 
     private Instant requestedAt;
 
+    private UUID alsoNotifyUserId;
+
     private UUID decidedBy;
 
     private Instant decidedAt;
@@ -128,5 +130,10 @@ public class ReviewRequest {
 
     public String decisionReason() {
         return decisionReason;
+    }
+
+    /** 반려 알림을 요청자와 함께 받을 사람(실사 차이는 실사 담당자). 없으면 null. */
+    public UUID alsoNotifyUserId() {
+        return alsoNotifyUserId;
     }
 }

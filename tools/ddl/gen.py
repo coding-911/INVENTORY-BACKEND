@@ -401,7 +401,10 @@ T("inventory", "stock_counts", "재고 실사", [
   uniques=[["count_no"]],
   checks=[inlist("scope_type", ["LOCATION", "PRODUCT"]),
           inlist("status", ["PREPARED", "IN_PROGRESS", "REVIEW", "APPROVED", "CANCELLED"])],
-  fks=[("adjustment_transaction_id", "stock_transactions")])
+  fks=[("adjustment_transaction_id", "stock_transactions")],
+  # 실사 목록의 기본 정렬(기준일)과 실사 번호 SC-기준일-번호의 번호 (Flyway V22)
+  indexes=[["base_date"]],
+  pg_extra=["CREATE SEQUENCE inventory.sq_stock_counts_no;"])
 
 T("inventory", "stock_count_scopes", "실사 잠금 범위", [
     ID(),
@@ -890,7 +893,8 @@ T("admin", "review_requests", "승인·확인 요청", [
     C("decided_at", "timestamptz", comment="처리 시각"),
     C("decision_reason", "text", comment="반려 사유"),
     C("version", "integer", True, "0", "버전(낙관적 잠금)"),
-    C("reviewer_id", "uuid", comment="승인자(요청할 때 지정)")],
+    C("reviewer_id", "uuid", comment="승인자(요청할 때 지정)"),
+    C("also_notify_user_id", "uuid", comment="반려 알림을 함께 받을 사람(실사 차이는 실사 담당자)")],
   checks=[inlist("request_type", APPROVAL_TYPES + CONFIRM_TYPES),
           inlist("status", ["PENDING", "APPROVED", "REJECTED", "CONFIRMED"]),
           "status NOT IN ('APPROVED', 'REJECTED') OR " + inlist("request_type", APPROVAL_TYPES),

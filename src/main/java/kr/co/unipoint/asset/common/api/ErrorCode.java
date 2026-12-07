@@ -52,6 +52,7 @@ public enum ErrorCode {
     BUSINESS_DATE_TOO_OLD(HttpStatus.BAD_REQUEST, "7일보다 지난 날짜는 기록 정정 권한이 있어야 처리할 수 있습니다"),
     PERIOD_CLOSED(HttpStatus.BAD_REQUEST, "마감된 기간입니다"),
     STOCK_COUNT_LOCKED(HttpStatus.BAD_REQUEST, "실사 중인 위치·제품입니다"),
+    STOCK_COUNT_STATE_INVALID(HttpStatus.BAD_REQUEST, "실사 단계에 맞지 않는 요청입니다"),
     STOCK_INSUFFICIENT(HttpStatus.BAD_REQUEST, "재고가 부족합니다"),
     STOCK_NEGATIVE_ON_PAST_DATE(HttpStatus.BAD_REQUEST, "지난 날짜 재고가 음수가 됩니다"),
     EQUIPMENT_STATE_INVALID(HttpStatus.BAD_REQUEST, "장비 상태가 맞지 않아 처리할 수 없습니다"),

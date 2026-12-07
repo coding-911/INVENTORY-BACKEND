@@ -1041,6 +1041,7 @@ CREATE TABLE `review_requests` (
     `decision_reason` TEXT NULL COMMENT '반려 사유',
     `version` INT NOT NULL DEFAULT 0 COMMENT '버전(낙관적 잠금)',
     `reviewer_id` CHAR(36) NULL COMMENT '승인자(요청할 때 지정)',
+    `also_notify_user_id` CHAR(36) NULL COMMENT '반려 알림을 함께 받을 사람(실사 차이는 실사 담당자)',
     PRIMARY KEY (`id`),
     CONSTRAINT `ck_review_requests_1` CHECK (request_type IN ('DISPOSAL', 'LOAN_OUT', 'EQUIVALENT_SETTLEMENT', 'COUNT_DIFFERENCE', 'UNPLANNED_RECEIPT', 'SERIAL_CHANGE', 'LOAN_DUE_CHANGE')),
     CONSTRAINT `ck_review_requests_2` CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'CONFIRMED')),

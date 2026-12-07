@@ -176,4 +176,8 @@ public class LedgerEntry {
     public String note() {
         return note;
     }
+
+    public UUID createdBy() {
+        return createdBy;
+    }
 }

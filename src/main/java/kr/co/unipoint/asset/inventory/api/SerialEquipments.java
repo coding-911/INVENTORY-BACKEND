@@ -54,6 +54,15 @@ public interface SerialEquipments {
     /** 장비 id → 시리얼(미확인이면 null). 처리 상세의 줄에 보인다. 없는 id는 결과에 없다. */
     Map<UUID, String> serialsOf(Collection<UUID> equipmentIds);
 
+    /** 지금 그 재고 자리에 있는 장비. 실사의 장부 시리얼과 미확인 장비 수에 쓴다. 장비 id 순서. */
+    List<Stocked> stockedAt(Collection<Place> places);
+
+    /** 분실(LOST) 장비 중 그 제품·시리얼인 것. 시리얼 → 장비 id. 실사에서 찾은 분실 장비를 되돌릴 때 쓴다(재고 원장 처리 규칙 12.3). */
+    Map<String, UUID> lostBySerial(UUID productId, Collection<String> serialNos);
+
+    /** 실사 조정(−1) 원장 줄을 저장한 뒤 부른다. 장비를 분실로 바꾸고 재고 자리를 비우고 이력을 남긴다. 장비는 {@link #lockAt}으로 먼저 본다. */
+    void recordLoss(List<LossEvent> events, UUID actorId);
+
     /**
      * 새 장비.
      *
@@ -68,6 +77,24 @@ public interface SerialEquipments {
             OwnerType ownerType,
             UUID ownerPartnerId,
             LocalDate businessDate) {}
+
+    /** 재고 자리(재고 키). */
+    record Place(
+            UUID productId, UUID locationId, StockCondition stockCondition, OwnerType ownerType, UUID ownerPartnerId) {}
+
+    /**
+     * 재고 자리에 있는 장비.
+     *
+     * @param serialNo 미확인 장비면 null
+     */
+    record Stocked(UUID equipmentId, String serialNo, Place place) {}
+
+    /**
+     * 실사 조정으로 분실 처리.
+     *
+     * @param ledgerEntryId 장비가 나간(−1) 원장 줄
+     */
+    record LossEvent(UUID equipmentId, String eventType, LocalDate businessDate, UUID ledgerEntryId, String note) {}
 
     /** 장비가 있어야 할 재고 자리. */
     record EquipmentAt(

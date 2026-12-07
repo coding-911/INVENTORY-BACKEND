@@ -14,6 +14,12 @@ public interface ReviewRequests {
     /** 발주 외 입고 사후 확인 (재고 원장 처리 규칙 #9). 대상은 처리 묶음. */
     String UNPLANNED_RECEIPT = "UNPLANNED_RECEIPT";
 
+    /** 실사 차이 승인 (재고 원장 처리 규칙 #36·#85). 대상은 실사. */
+    String COUNT_DIFFERENCE = "COUNT_DIFFERENCE";
+
+    /** 대상 유형: 실사. */
+    String TARGET_STOCK_COUNT = "STOCK_COUNT";
+
     /** 대상 유형: 장비. */
     String TARGET_EQUIPMENT = "EQUIPMENT";
 
@@ -36,4 +42,26 @@ public interface ReviewRequests {
      */
     UUID requestCheck(
             String requestType, String targetType, UUID targetId, String summary, UUID reviewerId, UUID actorId);
+
+    /**
+     * 승인 요청을 만들고 승인자에게 요청 알림({@code REVIEW_REQUESTED})을 만든다. 승인·반려는 {@link ReviewDecided}로 알린다. 호출하는 쪽 트랜잭션 안에서
+     * 부르고, 대상 행을 먼저 잠가 둔다. 같은 종류·대상에 대기 중인 요청이 있으면 만들 수 없다(v2 제약 {@code ux_review_requests_pending}).
+     *
+     * @param reviewerId {@link #checkReviewer}로 확인한 승인자
+     * @param alsoNotifyUserId 반려 알림을 요청자와 함께 받을 사람(실사 차이는 실사 담당자). 없으면 null
+     */
+    UUID requestApproval(
+            String requestType,
+            String targetType,
+            UUID targetId,
+            String summary,
+            UUID reviewerId,
+            UUID alsoNotifyUserId,
+            UUID actorId);
+
+    /**
+     * 대상이 취소되거나 다시 세야 해서 대기 중인 승인 요청을 닫는다(반려로 끝내고 사유를 남긴다). 알림과 {@link ReviewDecided}는 만들지 않는다. 대기 중인 요청이
+     * 없으면 아무것도 하지 않는다.
+     */
+    void withdraw(String requestType, String targetType, UUID targetId, String reason, UUID actorId);
 }

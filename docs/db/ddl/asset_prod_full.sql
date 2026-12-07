@@ -956,6 +956,7 @@ CREATE TABLE admin.review_requests (
     decision_reason text,
     version integer NOT NULL DEFAULT 0,
     reviewer_id uuid,
+    also_notify_user_id uuid,
     CONSTRAINT pk_review_requests PRIMARY KEY (id),
     CONSTRAINT ck_review_requests_1 CHECK (request_type IN ('DISPOSAL', 'LOAN_OUT', 'EQUIVALENT_SETTLEMENT', 'COUNT_DIFFERENCE', 'UNPLANNED_RECEIPT', 'SERIAL_CHANGE', 'LOAN_DUE_CHANGE')),
     CONSTRAINT ck_review_requests_2 CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'CONFIRMED')),
@@ -1127,6 +1128,7 @@ CREATE INDEX ix_period_closing_events_period ON inventory.period_closing_events 
 CREATE INDEX ix_monthly_stock_snapshots_product_id ON inventory.monthly_stock_snapshots (product_id);
 CREATE INDEX ix_monthly_stock_snapshots_location_id ON inventory.monthly_stock_snapshots (location_id);
 CREATE INDEX ix_monthly_stock_snapshots_owner_partner_id ON inventory.monthly_stock_snapshots (owner_partner_id);
+CREATE INDEX ix_stock_counts_base_date ON inventory.stock_counts (base_date);
 CREATE INDEX ix_stock_counts_adjustment_transaction_id ON inventory.stock_counts (adjustment_transaction_id);
 CREATE INDEX ix_stock_count_scopes_count_id ON inventory.stock_count_scopes (count_id);
 CREATE INDEX ix_stock_count_scopes_location_id ON inventory.stock_count_scopes (location_id);
@@ -1252,6 +1254,8 @@ CREATE TRIGGER trg_ledger_entries_append_only
 ALTER TABLE inventory.stock_balances ADD CONSTRAINT ux_stock_balances_key UNIQUE NULLS NOT DISTINCT (product_id, location_id, stock_condition, owner_type, owner_partner_id);
 -- 스냅샷 버전별 재고 키 1행
 ALTER TABLE inventory.monthly_stock_snapshots ADD CONSTRAINT ux_monthly_stock_snapshots_key UNIQUE NULLS NOT DISTINCT (period, snapshot_version, product_id, location_id, stock_condition, owner_type, owner_partner_id);
+-- 실사 번호 시퀀스(V22, 테이블 정의서 4.5)
+CREATE SEQUENCE inventory.sq_stock_counts_no;
 -- 같은 제품 안에서 시리얼은 입고 취소된 것을 빼고 하나(V13·V20, INV-17)
 CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment (product_id, serial_no) WHERE serial_no IS NOT NULL AND status <> 'RECEIPT_CANCELLED';
 -- 시리얼 부분 검색 인덱스(V16, pg_trgm)
@@ -1971,6 +1975,7 @@ COMMENT ON COLUMN admin.review_requests.decided_at IS '처리 시각';
 COMMENT ON COLUMN admin.review_requests.decision_reason IS '반려 사유';
 COMMENT ON COLUMN admin.review_requests.version IS '버전(낙관적 잠금)';
 COMMENT ON COLUMN admin.review_requests.reviewer_id IS '승인자(요청할 때 지정)';
+COMMENT ON COLUMN admin.review_requests.also_notify_user_id IS '반려 알림을 함께 받을 사람(실사 차이는 실사 담당자)';
 COMMENT ON TABLE admin.notifications IS '알림';
 COMMENT ON COLUMN admin.notifications.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN admin.notifications.recipient_user_id IS '받는 사람';

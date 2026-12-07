@@ -178,6 +178,14 @@ public class Equipment {
         moveTo(locationId, newStatus, businessDate, actorId);
     }
 
+    /** 실사에서 장부에만 있었다. 재고 자리를 비우고 분실로 바꾼다(재고 원장 처리 규칙 12.2). 찾으면 실사 조정으로 되돌린다. */
+    public void lose(LocalDate businessDate, UUID actorId) {
+        this.currentLocationId = null;
+        this.status = EquipmentStatus.LOST;
+        this.lastEventDate = businessDate;
+        touch(actorId);
+    }
+
     /** 들여온 처리(초기 재고·입고)를 취소했다. 재고 자리를 비우고 입고 취소로 끝낸다. 지우지 않는다(재고 원장 처리 규칙 10절). */
     public void cancelReceipt(LocalDate businessDate, UUID actorId) {
         this.currentLocationId = null;

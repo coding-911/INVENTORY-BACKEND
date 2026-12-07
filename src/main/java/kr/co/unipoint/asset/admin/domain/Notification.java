@@ -66,10 +66,10 @@ public class Notification {
     }
 
     /** 반려 알림. 요청 요약과 반려 사유를 보이고, 대상은 그 요청이다. */
-    public static Notification reviewRejected(ReviewRequest request) {
+    public static Notification reviewRejected(ReviewRequest request, UUID recipient) {
         String summary = request.summary() == null ? "" : request.summary() + "\n";
         return new Notification(
-                request.requestedBy(),
+                recipient,
                 REVIEW_REJECTED,
                 "승인 요청이 반려되었습니다",
                 summary + "반려 사유: " + request.decisionReason(),

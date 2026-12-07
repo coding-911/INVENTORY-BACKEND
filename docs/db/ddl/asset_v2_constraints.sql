@@ -2,7 +2,7 @@
 -- 재고관리 시스템 PostgreSQL DDL — ② 추후 수정용 (v2, 제약 추가)
 -- 생성: 2026-11-26 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
--- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V21이 적용된 DB)
+-- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V22이 적용된 DB)
 -- 내용: v1에서 뺀 CHECK·UNIQUE·부분 유니크 + 보강 제안 P1~P5
 -- 주의: ADD CONSTRAINT는 기존 데이터를 검사한다. 위반 데이터가 있으면 실패하고
 --       전체가 롤백되므로, 실패 메시지의 제약 이름으로 데이터를 정리한 뒤 다시 실행한다.
@@ -46,7 +46,6 @@ ALTER TABLE inventory.period_closings ADD CONSTRAINT ck_period_closings_1 CHECK 
 ALTER TABLE inventory.period_closing_events ADD CONSTRAINT ck_period_closing_events_1 CHECK (action IN ('CLOSE', 'REOPEN'));
 
 -- inventory.stock_counts — 재고 실사
-ALTER TABLE inventory.stock_counts ADD CONSTRAINT uq_stock_counts_count_no UNIQUE (count_no);
 ALTER TABLE inventory.stock_counts ADD CONSTRAINT ck_stock_counts_1 CHECK (scope_type IN ('LOCATION', 'PRODUCT'));
 ALTER TABLE inventory.stock_counts ADD CONSTRAINT ck_stock_counts_2 CHECK (status IN ('PREPARED', 'IN_PROGRESS', 'REVIEW', 'APPROVED', 'CANCELLED'));
 

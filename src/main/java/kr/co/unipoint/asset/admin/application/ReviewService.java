@@ -66,13 +66,19 @@ public class ReviewService {
         return reread(id);
     }
 
-    /** 승인 종류만. 요청한 사람에게 반려 알림을 만들고 대상 모듈이 되돌린다. 검사 순서는 승인과 같다. */
+    /**
+     * 승인 종류만. 요청한 사람(과 함께 받을 사람이 있으면 그 사람)에게 반려 알림을 만들고 대상 모듈이 되돌린다. 검사 순서는 승인과 같다.
+     */
     @Transactional
     public ReviewView reject(UUID id, int version, String reason, UUID actorId) {
         ReviewRequest request = lock(id);
         request.reject(version, reason, actorId);
         requests.saveAndFlush(request);
-        notifications.save(Notification.reviewRejected(request));
+        notifications.save(Notification.reviewRejected(request, request.requestedBy()));
+        UUID also = request.alsoNotifyUserId();
+        if (also != null && !also.equals(request.requestedBy())) {
+            notifications.save(Notification.reviewRejected(request, also));
+        }
         events.publishEvent(decided(request, false, actorId));
         return reread(id);
     }

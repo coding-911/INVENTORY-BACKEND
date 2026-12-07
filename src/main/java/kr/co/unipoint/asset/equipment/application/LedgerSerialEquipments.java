@@ -21,6 +21,7 @@ import kr.co.unipoint.asset.equipment.domain.EquipmentStatus;
 import kr.co.unipoint.asset.equipment.domain.OriginType;
 import kr.co.unipoint.asset.equipment.domain.ProductSerial;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
+import kr.co.unipoint.asset.inventory.api.StockCondition;
 import org.springframework.stereotype.Component;
 
 /** inventory가 부르는 시리얼 장비 쪽 일의 구현. 순서와 오류는 {@link SerialEquipments}를 본다. */
@@ -196,6 +197,67 @@ class LedgerSerialEquipments implements SerialEquipments {
     @Override
     public Map<UUID, String> serialsOf(Collection<UUID> equipmentIds) {
         return queries.findSerials(equipmentIds);
+    }
+
+    @Override
+    public List<Stocked> stockedAt(Collection<Place> places) {
+        Set<Place> wanted = Set.copyOf(places);
+        return queries
+                .findStocked(
+                        places.stream().map(Place::productId).distinct().toList(),
+                        places.stream().map(Place::locationId).distinct().toList())
+                .stream()
+                .map(row -> new Stocked(
+                        row.id(),
+                        row.serialNo(),
+                        new Place(
+                                row.productId(),
+                                row.locationId(),
+                                conditionOf(row.status()),
+                                row.ownerType(),
+                                row.ownerPartnerId())))
+                .filter(s -> wanted.contains(s.place()))
+                .toList();
+    }
+
+    @Override
+    public Map<String, UUID> lostBySerial(UUID productId, Collection<String> serialNos) {
+        return queries.findLost(productId, serialNos);
+    }
+
+    @Override
+    public void recordLoss(List<LossEvent> lossEvents, UUID actorId) {
+        Map<UUID, Equipment> byId =
+                lockRows(lossEvents.stream().map(LossEvent::equipmentId).toList());
+        List<EquipmentEvent> saved = new ArrayList<>();
+        for (LossEvent event : lossEvents) {
+            Equipment e = byId.get(event.equipmentId());
+            saved.add(EquipmentEvent.ledger(
+                    e.id(),
+                    event.eventType(),
+                    event.businessDate(),
+                    e.status(),
+                    EquipmentStatus.LOST,
+                    e.currentLocationId(),
+                    null,
+                    event.ledgerEntryId(),
+                    event.note(),
+                    actorId));
+            e.lose(event.businessDate(), actorId);
+        }
+        equipment.saveAllAndFlush(byId.values());
+        events.saveAllAndFlush(saved);
+    }
+
+    /** 재고에 있는 장비 상태 → 재고 상태 ({@link EquipmentStatus#inStock}의 반대). */
+    private static StockCondition conditionOf(EquipmentStatus status) {
+        return switch (status) {
+            case IN_STOCK -> StockCondition.AVAILABLE;
+            case INSPECTION -> StockCondition.INSPECTION;
+            case DEFECTIVE -> StockCondition.DEFECTIVE;
+            case IN_REPAIR -> StockCondition.IN_REPAIR;
+            default -> throw new IllegalArgumentException("재고에 있는 상태가 아닙니다: " + status);
+        };
     }
 
     private Map<UUID, Equipment> lockRows(Collection<UUID> ids) {
