@@ -13,6 +13,7 @@ import java.util.function.Consumer;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.domain.BusinessDateRule;
+import kr.co.unipoint.asset.inventory.domain.ClosingRecords;
 import kr.co.unipoint.asset.inventory.domain.InventoryRecords;
 import kr.co.unipoint.asset.inventory.domain.LedgerEntry;
 import kr.co.unipoint.asset.inventory.domain.LedgerEntryRepository;
@@ -35,6 +36,7 @@ class StockLedger {
 
     private final Clock clock;
     private final InventoryRecords records;
+    private final ClosingRecords closings;
     private final StockBalances balances;
     private final StockTransactionRepository transactions;
     private final LedgerEntryRepository entries;
@@ -43,12 +45,14 @@ class StockLedger {
     StockLedger(
             Clock clock,
             InventoryRecords records,
+            ClosingRecords closings,
             StockBalances balances,
             StockTransactionRepository transactions,
             LedgerEntryRepository entries,
             CountRecount recount) {
         this.clock = clock;
         this.records = records;
+        this.closings = closings;
         this.balances = balances;
         this.transactions = transactions;
         this.entries = entries;
@@ -61,12 +65,13 @@ class StockLedger {
 
     /**
      * 업무 날짜: 미래 → {@code BUSINESS_DATE_FUTURE}, 7일보다 지남 → {@code BUSINESS_DATE_TOO_OLD}, 마감된 달 → {@code PERIOD_CLOSED} (INV-15·16·46).
+     * 그 달을 공유 잠금해 이 처리가 끝날 때까지 그 달이 마감되지 않게 한다({@link ClosingRecords}).
      *
      * @param noDayLimit {@code RECORD_CORRECT} 권한자이거나 {@code STOCK_ADJUST} 동작이면 true
      */
     void checkDate(LocalDate businessDate, boolean noDayLimit) {
         BusinessDateRule.check(businessDate, today(), noDayLimit);
-        if (records.isClosed(YearMonth.from(businessDate))) {
+        if (closings.lockForPosting(YearMonth.from(businessDate))) {
             throw new BusinessException(ErrorCode.PERIOD_CLOSED, null, "INV-46", null);
         }
     }

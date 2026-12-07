@@ -1272,7 +1272,7 @@ CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents 
 CREATE SEQUENCE delivery.sq_deliveries_no;
 -- ux_review_requests_pending
 CREATE UNIQUE INDEX ux_review_requests_pending ON admin.review_requests (request_type, target_type, target_id) WHERE status = 'PENDING';
--- ux_integrity_check_results_open
+-- 같은 항목·대상의 열린 결과는 하나(V23, INV-78)
 CREATE UNIQUE INDEX ux_integrity_check_results_open ON admin.integrity_check_results (check_code, target_type, target_key) WHERE resolved_at IS NULL;
 
 -- ---------------------------------------------------------------- 보강 제안 P1~P5 (불변 조건 목록 9절)
@@ -1312,8 +1312,8 @@ CREATE TRIGGER trg_ledger_entries_closed_period
 -- P5 자기 자신 취소 금지(INV-11)
 ALTER TABLE inventory.ledger_entries ADD CONSTRAINT ck_ledger_entries_reversal_self CHECK (reversal_of_entry_id IS NULL OR reversal_of_entry_id <> id);
 
--- P4 주의: 마감 작업은 해당 월 period_closings 행을 FOR UPDATE로 잠그고,
---          원장 입력 트랜잭션은 같은 행을 FOR SHARE로 읽어 순서를 보장한다.
+-- P4 주의: 원장 입력 트랜잭션은 그달의 advisory lock을 공유로, 마감은 배타로 잡아
+--          순서를 보장한다(마감 행이 아직 없는 달도 잠글 수 있다).
 
 -- ---------------------------------------------------------------- 주석
 COMMENT ON TABLE auth.users IS '사용자';

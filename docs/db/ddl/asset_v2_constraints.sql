@@ -2,7 +2,7 @@
 -- 재고관리 시스템 PostgreSQL DDL — ② 추후 수정용 (v2, 제약 추가)
 -- 생성: 2026-11-26 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
--- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V22이 적용된 DB)
+-- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V23이 적용된 DB)
 -- 내용: v1에서 뺀 CHECK·UNIQUE·부분 유니크 + 보강 제안 P1~P5
 -- 주의: ADD CONSTRAINT는 기존 데이터를 검사한다. 위반 데이터가 있으면 실패하고
 --       전체가 롤백되므로, 실패 메시지의 제약 이름으로 데이터를 정리한 뒤 다시 실행한다.
@@ -38,12 +38,6 @@ ALTER TABLE inventory.ledger_entries ADD CONSTRAINT ck_ledger_entries_2 CHECK (o
 -- inventory.stock_balances — 현재 재고(잠금 대상)
 ALTER TABLE inventory.stock_balances ADD CONSTRAINT ck_stock_balances_1 CHECK (stock_condition IN ('AVAILABLE', 'INSPECTION', 'DEFECTIVE', 'IN_REPAIR'));
 ALTER TABLE inventory.stock_balances ADD CONSTRAINT ck_stock_balances_2 CHECK (owner_type IN ('OWN', 'THIRD_PARTY'));
-
--- inventory.period_closings — 월 마감
-ALTER TABLE inventory.period_closings ADD CONSTRAINT ck_period_closings_1 CHECK (status IN ('OPEN', 'CLOSED'));
-
--- inventory.period_closing_events — 마감·해제 이력
-ALTER TABLE inventory.period_closing_events ADD CONSTRAINT ck_period_closing_events_1 CHECK (action IN ('CLOSE', 'REOPEN'));
 
 -- inventory.stock_counts — 재고 실사
 ALTER TABLE inventory.stock_counts ADD CONSTRAINT ck_stock_counts_1 CHECK (status IN ('PREPARED', 'IN_PROGRESS', 'REVIEW', 'APPROVED', 'CANCELLED'));
@@ -178,10 +172,6 @@ CREATE UNIQUE INDEX ux_review_requests_pending ON admin.review_requests (request
 -- admin.notifications — 알림
 ALTER TABLE admin.notifications ADD CONSTRAINT ck_notifications_1 CHECK (notification_type IN ('REVIEW_REQUESTED', 'REVIEW_REJECTED', 'INTEGRITY_ALERT', 'ALLOCATION_RELEASED', 'WARRANTY_EXPIRING'));
 
--- admin.integrity_check_results — 정합성 점검 결과
-ALTER TABLE admin.integrity_check_results ADD CONSTRAINT ck_integrity_check_results_1 CHECK (resolved_at IS NULL OR resolved_at >= first_found_at);
-CREATE UNIQUE INDEX ux_integrity_check_results_open ON admin.integrity_check_results (check_code, target_type, target_key) WHERE resolved_at IS NULL;
-
 -- ---------------------------------------------------------------- 보강 제안 P1~P5 (불변 조건 목록 9절)
 -- P1 장비 1대에 활성 배정 1건(INV-24)
 CREATE UNIQUE INDEX ux_allocations_active_equipment
@@ -219,7 +209,7 @@ CREATE TRIGGER trg_ledger_entries_closed_period
 -- P5 자기 자신 취소 금지(INV-11)
 ALTER TABLE inventory.ledger_entries ADD CONSTRAINT ck_ledger_entries_reversal_self CHECK (reversal_of_entry_id IS NULL OR reversal_of_entry_id <> id);
 
--- P4 주의: 마감 작업은 해당 월 period_closings 행을 FOR UPDATE로 잠그고,
---          원장 입력 트랜잭션은 같은 행을 FOR SHARE로 읽어 순서를 보장한다.
+-- P4 주의: 원장 입력 트랜잭션은 그달의 advisory lock을 공유로, 마감은 배타로 잡아
+--          순서를 보장한다(마감 행이 아직 없는 달도 잠글 수 있다).
 
 COMMIT;

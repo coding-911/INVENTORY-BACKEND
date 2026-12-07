@@ -52,8 +52,8 @@ CORE = {
 }
 
 # ---------------------------------------------------------------- 나중 Flyway 마이그레이션이 처음부터 건 제약 (v1에 포함)
-# 개발을 시작한 뒤 DB 구조의 원본은 Flyway다. 아래는 V3·V5·V9–V22가 이미 걸었으므로 v2로 미루지 않는다.
-# 그래서 v1 파일 = Flyway V1~V22을 적용한 DB와 같은 구조다 (verify.sh가 비교).
+# 개발을 시작한 뒤 DB 구조의 원본은 Flyway다. 아래는 V3·V5·V9–V23이 이미 걸었으므로 v2로 미루지 않는다.
+# 그래서 v1 파일 = Flyway V1~V23을 적용한 DB와 같은 구조다 (verify.sh가 비교).
 APPLIED = {
     "ux_spring_session_session_id": "세션 ID로 세션 1개를 찾는다(V3, Spring Session JDBC)",
     "ck_roles_code": "역할 코드는 대문자·숫자·밑줄(V5, #106)",
@@ -75,6 +75,10 @@ APPLIED = {
     "sq_deliveries_no": "납품 번호 시퀀스(V19, 테이블 정의서 5.8)",
     "uq_stock_counts_count_no": "실사 번호는 하나(V22, 테이블 정의서 4.5)",
     "sq_stock_counts_no": "실사 번호 시퀀스(V22, 테이블 정의서 4.5)",
+    "ck_period_closings_1": "월 마감 상태 값(V23, 테이블 정의서 4.4)",
+    "ck_period_closing_events_1": "마감·해제 동작 값(V23, 테이블 정의서 4.4)",
+    "ck_integrity_check_results_1": "해결 시각은 처음 발견 뒤(V23, INV-78)",
+    "ux_integrity_check_results_open": "같은 항목·대상의 열린 결과는 하나(V23, INV-78)",
 }
 
 # ---------------------------------------------------------------- 보강 제안 P1~P5 (v2·운영본에만)
@@ -262,8 +266,8 @@ def proposals():
         out.append(f"-- {pid} {desc}")
         out.append(stmt)
     out.append("")
-    out.append("-- P4 주의: 마감 작업은 해당 월 period_closings 행을 FOR UPDATE로 잠그고,")
-    out.append("--          원장 입력 트랜잭션은 같은 행을 FOR SHARE로 읽어 순서를 보장한다.")
+    out.append("-- P4 주의: 원장 입력 트랜잭션은 그달의 advisory lock을 공유로, 마감은 배타로 잡아")
+    out.append("--          순서를 보장한다(마감 행이 아직 없는 달도 잠글 수 있다).")
     out.append("")
     return out
 
@@ -277,7 +281,7 @@ def gen_v1():
     out = header("① 처음 생성용 (v1)", [
         "포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터",
         "      + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고",
-        "구조: Flyway V1~V22을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다",
+        "구조: Flyway V1~V23을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다",
         "제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5",
         "      → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다"])
     out += ["BEGIN;", ""]
@@ -301,7 +305,7 @@ def gen_v1():
 
 def gen_v2():
     out = header("② 추후 수정용 (v2, 제약 추가)", [
-        "전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V22이 적용된 DB)",
+        "전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V23이 적용된 DB)",
         "내용: v1에서 뺀 CHECK·UNIQUE·부분 유니크 + 보강 제안 P1~P5",
         "주의: ADD CONSTRAINT는 기존 데이터를 검사한다. 위반 데이터가 있으면 실패하고",
         "      전체가 롤백되므로, 실패 메시지의 제약 이름으로 데이터를 정리한 뒤 다시 실행한다.",

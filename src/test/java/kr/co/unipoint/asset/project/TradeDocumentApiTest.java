@@ -6,6 +6,7 @@ import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -13,6 +14,7 @@ import java.util.stream.Collectors;
 import kr.co.unipoint.asset.product.api.ProductUsage;
 import kr.co.unipoint.asset.support.TestLogins;
 import kr.co.unipoint.asset.support.TestcontainersConfiguration;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,6 +53,18 @@ class TradeDocumentApiTest {
     UUID project;
     UUID partner;
     UUID product;
+
+    /** 원장 없이 처리 수량만 넣은 품목. 정합성 점검(C9)에 걸리므로 테스트가 끝나면 되돌린다 */
+    final List<UUID> faked = new ArrayList<>();
+
+    @AfterEach
+    void resetFaked() {
+        if (!faked.isEmpty()) {
+            jdbc.sql("UPDATE project.trade_lines SET fulfilled_quantity = 0 WHERE id IN (:ids)")
+                    .param("ids", faked)
+                    .update();
+        }
+    }
 
     @BeforeEach
     void setUp() {
@@ -225,7 +239,7 @@ class TradeDocumentApiTest {
     void 처리된_수량보다_적게_줄이거나_처리된_품목의_제품을_바꾸면_400() {
         UUID id = fixtures.document(project, partner, "CONFIRMED", null);
         UUID line = fixtures.line(id, 1, product, 10);
-        fixtures.set("trade_lines", line, "fulfilled_quantity = 4");
+        fakeFulfilled(line, 4);
         String body = """
                 {"version":0,"lines":[{"id":"%s","productId":"%s","quantity":%d}]}
                 """;
@@ -254,7 +268,7 @@ class TradeDocumentApiTest {
         UUID id = fixtures.document(project, partner, "CONFIRMED", null);
         fixtures.line(id, 1, product, 3);
         UUID processed = fixtures.document(project, partner, "CONFIRMED", null);
-        fixtures.set("trade_lines", fixtures.line(processed, 1, product, 3), "fulfilled_quantity = 1");
+        fakeFulfilled(fixtures.line(processed, 1, product, 3), 1);
         UUID other = fixtures.partner(true);
         String body = "{\"version\":0,\"partnerId\":\"" + other + "\"}";
 
@@ -426,7 +440,7 @@ class TradeDocumentApiTest {
     void 처리가_없는_작성_중_확정_문서만_지우고_삭제된_문서도_상세로_본다() {
         UUID draft = fixtures.document(project, partner, "CONFIRMED", null);
         UUID processed = fixtures.document(project, partner, "CONFIRMED", null);
-        fixtures.set("trade_lines", fixtures.line(processed, 1, product, 3), "fulfilled_quantity = 1");
+        fakeFulfilled(fixtures.line(processed, 1, product, 3), 1);
         UUID completed = fixtures.document(project, partner, "COMPLETED", null);
 
         assertThat(fixtures.delete(manager, BASE + "/{id}", 0, draft)).hasStatus(HttpStatus.OK);
@@ -533,5 +547,10 @@ class TradeDocumentApiTest {
         } catch (UnsupportedEncodingException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private void fakeFulfilled(UUID line, int quantity) {
+        fixtures.set("trade_lines", line, "fulfilled_quantity = " + quantity);
+        faked.add(line);
     }
 }

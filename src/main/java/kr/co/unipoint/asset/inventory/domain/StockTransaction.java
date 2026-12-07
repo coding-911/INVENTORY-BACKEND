@@ -183,6 +183,15 @@ public class StockTransaction {
         return id;
     }
 
+    public String transactionNo() {
+        return transactionNo;
+    }
+
+    /** {@code DRAFT}·{@code POSTED}. */
+    public String status() {
+        return status;
+    }
+
     public TransactionType transactionType() {
         return transactionType;
     }

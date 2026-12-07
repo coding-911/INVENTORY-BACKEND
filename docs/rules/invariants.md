@@ -113,11 +113,11 @@
 |---|---|---|---|
 | INV-45 | 한 달에 마감 기록은 하나다 | DB | `uq_period_closings_period` |
 | INV-46 | 마감된 달에는 원장 행을 추가할 수 없다. 마감된 달 처리의 취소도 막히며, 열린 기간의 조정으로 처리한다 | TX (+ DB 제안 P4) | 9.3, 확정 사항 #16·#24 |
-| INV-47 | 마감 스냅샷 = 그달 말일까지의 원장 합계 | 점검 | 다시 마감하면 새 버전을 만들고 이전 버전은 보관 |
+| INV-47 | 마감 스냅샷 = 그달 말일까지의 원장 합계 | 점검 (C16) | 다시 마감하면 새 버전을 만들고 이전 버전은 보관. 점검은 마감된 달의 마지막 버전만 본다 |
 | INV-48 | 실사가 진행 중인 범위에는 일반 처리를 확정할 수 없다. `RECORD_CORRECT` 예외로 처리한 제품은 재실사 대상으로 표시한다 | TX | 확정 사항 #29–31. 현재 재고 잠금과 같은 경로에서 확인 |
-| INV-49 | 실사 조정의 업무 날짜 = 실사 기준일 | TX | 확정 사항 #37 |
+| INV-49 | 실사 조정의 업무 날짜 = 실사 기준일. 그래서 그달 말일까지가 기준일인 실사가 끝나지 않으면 그달을 마감할 수 없다 | TX | 확정 사항 #37 |
 | INV-78 | 해결되지 않은 정합성 점검 결과가 있으면 월 마감을 할 수 없다. 같은 항목·대상의 열린 점검 결과는 하나다 | TX + DB | 정합성 점검 알림 대응(O5), `admin.integrity_check_results`, `ux_integrity_check_results_open` (2026-11-23) |
-| INV-63 | 재고 조정은 실사 건 또는 마감된 달의 원래 처리 중 정확히 하나를 근거로 갖고 사유가 있다. 오류 조정은 `STOCK_ADJUST` 권한자만 할 수 있다 | TX | 확정 사항 #63 |
+| INV-63 | 재고 조정은 실사 건 또는 마감된 달의 확정된 원래 처리 중 정확히 하나를 근거로 갖고 사유가 있다. 오류 조정은 `STOCK_ADJUST` 권한자만 열린 달 날짜로 할 수 있다 | TX | 확정 사항 #63 |
 | INV-64 | 오류 조정에 발주 품목을 연결하면 같은 트랜잭션에서 그 품목의 처리 수량을 같은 만큼 바꾼다. 처리 수량은 0 이상이고 INV-26을 지킨다 | TX (+ DB 범위) | 확정 사항 #62, `ck_trade_lines_2`·`ck_trade_lines_4` |
 
 ## 8. 금액·권한·이력
@@ -198,12 +198,12 @@ ALTER TABLE inventory.ledger_entries
     ADD CONSTRAINT ck_ledger_entries_reversal_self CHECK (reversal_of_entry_id IS NULL OR reversal_of_entry_id <> id);
 ```
 
-- P4만으로는 마감 처리와 원장 입력이 같은 순간에 겹치는 경우까지 막지 못한다. 마감 작업은 그달의 마감 행을 FOR UPDATE로 잠그고, 원장 입력 트랜잭션은 같은 행을 FOR SHARE로 읽어 순서를 보장한다.
+- P4만으로는 마감 처리와 원장 입력이 같은 순간에 겹치는 경우까지 막지 못한다. 원장 입력 트랜잭션은 그달의 advisory lock을 공유로, 마감은 배타로 잡아 순서를 보장한다(마감 행이 아직 없는 달도 잠글 수 있다).
 - P2의 납품·배정 쪽 조건은 시리얼 장비를 한 줄에 1대씩 기록한다는 전제에서만 맞다. 반영하기 전에 테이블 정의서와 맞는지 다시 확인한다.
 
 ## 10. 정합성 점검 쿼리
 
-- 매일 새벽과 월 마감 직전에 실행한다. 한 행이라도 나오면 `AUDIT_VIEW` 권한자에게 알리고 마감을 진행하지 않는다. 결과는 `admin.integrity_check_results`에, 알림은 `admin.notifications`에 남긴다(INV-78, 2026-11-23).
+- 매일 04:00(Asia/Seoul)과 월 마감 직전에 실행하고, `AUDIT_VIEW` 권한자가 바로 돌릴 수도 있다. 한 행이라도 나오면 `AUDIT_VIEW` 권한자에게 알리고 마감을 진행하지 않는다. 결과는 `admin.integrity_check_results`에, 알림은 `admin.notifications`에 남긴다(INV-78, 2026-11-23).
 - 모든 통합 테스트의 마지막에도 실행해 0행인지 확인한다.
 
 ```sql
@@ -413,9 +413,29 @@ WHERE r.q > COALESCE(i.q, 0);
 SELECT id, moved_quantity, settled_quantity
 FROM loan.loan_lines
 WHERE settled_quantity > moved_quantity;
+
+-- C16 마감된 달의 마지막 스냅샷 = 그달 말일까지의 원장 합계 (INV-47)
+WITH p AS (
+    SELECT period, snapshot_version, (to_date(period, 'YYYY-MM') + interval '1 month' - interval '1 day')::date AS last_day
+    FROM inventory.period_closings WHERE status = 'CLOSED'
+), s AS (
+    SELECT ms.* FROM inventory.monthly_stock_snapshots ms
+    JOIN p ON p.period = ms.period AND p.snapshot_version = ms.snapshot_version
+), l AS (
+    SELECT p.period, e.product_id, e.location_id, e.stock_condition, e.owner_type, e.owner_partner_id, SUM(e.quantity_delta) AS qty
+    FROM p JOIN inventory.ledger_entries e ON e.business_date <= p.last_day
+    GROUP BY p.period, e.product_id, e.location_id, e.stock_condition, e.owner_type, e.owner_partner_id
+    HAVING SUM(e.quantity_delta) <> 0
+)
+SELECT COALESCE(s.period, l.period) AS period, COALESCE(s.product_id, l.product_id) AS product_id,
+       COALESCE(s.quantity, 0) AS snapshot_qty, COALESCE(l.qty, 0) AS ledger_qty
+FROM s FULL JOIN l ON l.period = s.period AND l.product_id = s.product_id AND l.location_id = s.location_id
+                  AND l.stock_condition = s.stock_condition AND l.owner_type = s.owner_type
+                  AND l.owner_partner_id IS NOT DISTINCT FROM s.owner_partner_id
+WHERE COALESCE(s.quantity, 0) <> COALESCE(l.qty, 0);
 ```
 
-테스트 DB에서 현재 재고 갱신을 일부러 빠뜨려 보니 C1이 이를 잡아냈다. C9–C12는 2026-11-09에 추가했다. 시험 데이터(입고·공급사 반품·입고 취소·창고 출고·직납·고객 반품·수리 출고·배정 소진과 되돌림·대차 전환)에서는 0행이었고, 처리 수량·전환 문서 수량·소진 수량·반품 수량·반품 취소·장비 상태·장비 현재 위치를 하나씩 일부러 틀어 놓은 7가지 경우를 모두 잡아냈다. INV-47(마감 스냅샷)의 점검 쿼리는 스냅샷 생성 방식이 확정되면 추가한다. 2026-11-23 대차 정산 기록(`loan_settlements`)을 추가하면서 C9의 전환 문서 부분을 정산 기록 기준으로 바꾸고 C13을 추가했다. 시험 데이터는 0행이었고, 기존 7가지에 대차 정산 수량과 정산 기록 반려를 더한 9가지 경우를 모두 잡아냈다.
+테스트 DB에서 현재 재고 갱신을 일부러 빠뜨려 보니 C1이 이를 잡아냈다. C9–C12는 2026-11-09에 추가했다. 시험 데이터(입고·공급사 반품·입고 취소·창고 출고·직납·고객 반품·수리 출고·배정 소진과 되돌림·대차 전환)에서는 0행이었고, 처리 수량·전환 문서 수량·소진 수량·반품 수량·반품 취소·장비 상태·장비 현재 위치를 하나씩 일부러 틀어 놓은 7가지 경우를 모두 잡아냈다. 2026-11-23 대차 정산 기록(`loan_settlements`)을 추가하면서 C9의 전환 문서 부분을 정산 기록 기준으로 바꾸고 C13을 추가했다. 시험 데이터는 0행이었고, 기존 7가지에 대차 정산 수량과 정산 기록 반려를 더한 9가지 경우를 모두 잡아냈다.
 
 ## 11. 테스트 작성 규칙
 
@@ -425,7 +445,7 @@ WHERE settled_quantity > moved_quantity;
 | TX | 서비스를 호출해 위반을 시도하고, 정해진 에러 코드가 나오면서 원장·현재 재고·배정이 그대로인지 확인 |
 | 동시성 (INV-03, INV-24, INV-35) | 여러 스레드로 같은 요청을 동시에 보내 한 건만 확정되는지 확인 (AT-06, AT-10) |
 | ARCH | ModularityTest의 `modules.verify()` |
-| 점검 | 통합 테스트 공통 후처리에서 C1–C15를 실행해 0행인지 확인 |
+| 점검 | 통합 테스트 공통 후처리에서 C1–C16을 실행해 0행인지 확인 |
 
 - 테스트 이름 앞에 ID를 붙인다. 예: `INV03_동시_출고_시_음수_재고_불가`
 - 새 규칙을 확정하면 이 목록에 ID를 추가하고, 강제 위치와 테스트를 함께 정한다.

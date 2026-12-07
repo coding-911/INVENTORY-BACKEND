@@ -382,7 +382,6 @@ CREATE TABLE `monthly_stock_snapshots` (
 CREATE TABLE `stock_counts` (
     `id` CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)',
     `count_no` VARCHAR(30) NOT NULL COMMENT '실사 번호',
-    `scope_type` VARCHAR(20) NOT NULL COMMENT '범위 유형',
     `base_date` DATE NOT NULL COMMENT '실사 기준일',
     `assignee_id` CHAR(36) NOT NULL COMMENT '담당자',
     `status` VARCHAR(20) NOT NULL DEFAULT 'PREPARED' COMMENT '상태',
@@ -399,8 +398,7 @@ CREATE TABLE `stock_counts` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_stock_counts_count_no` (`count_no`),
     CONSTRAINT `fk_stock_counts_adjustment_transaction_id` FOREIGN KEY (`adjustment_transaction_id`) REFERENCES `stock_transactions` (`id`),
-    CONSTRAINT `ck_stock_counts_1` CHECK (scope_type IN ('LOCATION', 'PRODUCT')),
-    CONSTRAINT `ck_stock_counts_2` CHECK (status IN ('PREPARED', 'IN_PROGRESS', 'REVIEW', 'APPROVED', 'CANCELLED'))
+    CONSTRAINT `ck_stock_counts_1` CHECK (status IN ('PREPARED', 'IN_PROGRESS', 'REVIEW', 'APPROVED', 'CANCELLED'))
 ) COMMENT = '[inventory] 재고 실사';
 
 CREATE TABLE `stock_count_scopes` (
@@ -408,11 +406,17 @@ CREATE TABLE `stock_count_scopes` (
     `count_id` CHAR(36) NOT NULL COMMENT '실사',
     `location_id` CHAR(36) NULL COMMENT '위치',
     `product_id` CHAR(36) NULL COMMENT '제품',
+    `warehouse_id` CHAR(36) NULL COMMENT '창고(그 창고의 모든 위치)',
+    `category_id` CHAR(36) NULL COMMENT '품목군(그 품목군의 모든 제품)',
     PRIMARY KEY (`id`),
     CONSTRAINT `fk_stock_count_scopes_count_id` FOREIGN KEY (`count_id`) REFERENCES `stock_counts` (`id`),
     CONSTRAINT `fk_stock_count_scopes_location_id` FOREIGN KEY (`location_id`) REFERENCES `locations` (`id`),
     CONSTRAINT `fk_stock_count_scopes_product_id` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`),
-    CONSTRAINT `ck_stock_count_scopes_1` CHECK (location_id IS NOT NULL OR product_id IS NOT NULL)
+    CONSTRAINT `fk_stock_count_scopes_warehouse_id` FOREIGN KEY (`warehouse_id`) REFERENCES `warehouses` (`id`),
+    CONSTRAINT `fk_stock_count_scopes_category_id` FOREIGN KEY (`category_id`) REFERENCES `product_categories` (`id`),
+    CONSTRAINT `ck_stock_count_scopes_1` CHECK (warehouse_id IS NULL OR location_id IS NULL),
+    CONSTRAINT `ck_stock_count_scopes_2` CHECK (category_id IS NULL OR product_id IS NULL),
+    CONSTRAINT `ck_stock_count_scopes_3` CHECK (num_nonnulls(warehouse_id, location_id, category_id, product_id) > 0)
 ) COMMENT = '[inventory] 실사 잠금 범위';
 
 CREATE TABLE `stock_count_lines` (

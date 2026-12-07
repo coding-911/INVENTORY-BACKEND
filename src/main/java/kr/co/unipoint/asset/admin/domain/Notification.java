@@ -18,6 +18,9 @@ public class Notification {
     /** 승인 요청이 반려됐다. 요청한 사람에게 간다. */
     public static final String REVIEW_REJECTED = "REVIEW_REJECTED";
 
+    /** 정합성 점검에서 새로 어긋난 것이 나왔다. {@code AUDIT_VIEW} 권한자마다 간다. */
+    public static final String INTEGRITY_ALERT = "INTEGRITY_ALERT";
+
     /** 대상 유형: 승인·확인 요청. */
     public static final String TARGET_REVIEW_REQUEST = "REVIEW_REQUEST";
 
@@ -63,6 +66,17 @@ public class Notification {
     public static Notification reviewRequested(UUID requestId, String requestType, String summary, UUID reviewerId) {
         String title = ReviewRequest.kindOf(requestType) == ReviewKind.APPROVAL ? "승인 요청이 왔습니다" : "확인 요청이 왔습니다";
         return new Notification(reviewerId, REVIEW_REQUESTED, title, summary, TARGET_REVIEW_REQUEST, requestId);
+    }
+
+    /** 정합성 점검 알림. 대상은 없고 화면은 점검 결과 목록을 연다. */
+    public static Notification integrityAlert(UUID recipient, long newCount, long openCount) {
+        return new Notification(
+                recipient,
+                INTEGRITY_ALERT,
+                "정합성 점검에서 어긋난 것이 나왔습니다",
+                "새로 걸린 것 " + newCount + "건, 해결되지 않은 것 " + openCount + "건",
+                null,
+                null);
     }
 
     /** 반려 알림. 요청 요약과 반려 사유를 보이고, 대상은 그 요청이다. */

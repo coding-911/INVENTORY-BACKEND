@@ -3,6 +3,7 @@ package kr.co.unipoint.asset.user.infrastructure.persistence;
 import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.user.api.Approvers;
+import kr.co.unipoint.asset.user.api.Auditors;
 import kr.co.unipoint.asset.user.api.StockOperators;
 import kr.co.unipoint.asset.user.application.UserOption;
 import kr.co.unipoint.asset.user.application.UserOptionQueries;
@@ -10,10 +11,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * 지워지지 않은 사용 중인 계정 중 역할에 어떤 권한이 있는 사람. 확인({@link Approvers}, {@link StockOperators})과 고르기 목록이 같은 조건을 쓴다.
+ * 지워지지 않은 사용 중인 계정 중 역할에 어떤 권한이 있는 사람. 확인({@link Approvers}, {@link StockOperators}), 고르기 목록, 알림 받을 사람({@link
+ * Auditors})이 같은 조건을 쓴다.
  */
 @Component
-class JdbcPermissionHolders implements Approvers, StockOperators, UserOptionQueries {
+class JdbcPermissionHolders implements Approvers, StockOperators, Auditors, UserOptionQueries {
 
     private static final String HOLDERS = """
             FROM auth.users u
@@ -45,6 +47,14 @@ class JdbcPermissionHolders implements Approvers, StockOperators, UserOptionQuer
     @Override
     public List<UserOption> stockOperators() {
         return holders("STOCK_OPERATE");
+    }
+
+    @Override
+    public List<UUID> auditorIds() {
+        return jdbc.sql("SELECT u.id " + HOLDERS + "ORDER BY u.id")
+                .param("permission", "AUDIT_VIEW")
+                .query(UUID.class)
+                .list();
     }
 
     private boolean holds(String permission, UUID userId) {

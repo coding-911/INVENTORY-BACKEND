@@ -1,0 +1,122 @@
+package kr.co.unipoint.asset.admin;
+
+import static kr.co.unipoint.asset.support.StockFixtures.read;
+import static kr.co.unipoint.asset.support.TestLogins.xsrf;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import jakarta.servlet.http.Cookie;
+import java.util.List;
+import java.util.UUID;
+import kr.co.unipoint.asset.support.StockFixtures;
+import kr.co.unipoint.asset.support.TestLogins;
+import kr.co.unipoint.asset.support.TestcontainersConfiguration;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+/**
+ * 정합성 점검 (API 목록 "정합성 점검 목록", "정합성 점검 실행", INV-78, 불변 조건 10절 C1~C16). 점검 쿼리 16개를 모두 실제 스키마에서 돌린다.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class IntegrityCheckApiTest {
+
+    static final String RUN = "/api/v1/admin/integrity-check/run";
+
+    @Autowired
+    MockMvcTester mvc;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    PasswordEncoder passwordEncoder;
+
+    StockFixtures fixtures;
+    TestLogins logins;
+    Cookie auditor;
+
+    @BeforeEach
+    void setUp() {
+        fixtures = new StockFixtures(jdbc, mvc);
+        logins = new TestLogins(mvc, jdbc, passwordEncoder);
+        auditor = logins.loginWithPermissions("AUDIT_VIEW");
+    }
+
+    @Test
+    void INV78_현재_재고가_원장_합과_다르면_걸리고_바로잡으면_다음_점검에서_해결된다() {
+        UUID product = fixtures.product(false);
+        UUID location = fixtures.internalLocation();
+        fixtures.open(logins.loginWithPermissions("STOCK_ADJUST"), product, location, 5, null);
+        UUID before = logins.idOf(auditor);
+        try {
+            setBalance(product, 4);
+
+            MvcTestResult run = run(auditor);
+            assertThat(run).hasStatus(HttpStatus.OK);
+            assertThat((Integer) read(run, "$.data.newCount")).isPositive();
+            List<Object> found = read(
+                    fixtures.get(auditor, "/api/v1/admin/integrity-check?checkCode=C1&size=100"),
+                    "$.data.items[?(@.detail.productId=='%s')]".formatted(product));
+            assertThat(found).hasSize(1);
+            assertThat(read(
+                                    fixtures.get(auditor, "/api/v1/admin/integrity-check?checkCode=C1&size=100"),
+                                    "$.data.items[?(@.detail.productId=='%s')].checkName".formatted(product))
+                            .toString())
+                    .contains("원장");
+            assertThat(jdbc.sql("""
+                            SELECT count(*) FROM admin.notifications
+                            WHERE recipient_user_id = :user AND notification_type = 'INTEGRITY_ALERT'
+                            """).param("user", before).query(Integer.class).single())
+                    .isPositive();
+
+            // 같은 문제는 다시 돌려도 새로 세지 않는다
+            run(auditor);
+            assertThat((List<Object>) read(
+                            fixtures.get(auditor, "/api/v1/admin/integrity-check?checkCode=C1&size=100"),
+                            "$.data.items[?(@.detail.productId=='%s')]".formatted(product)))
+                    .hasSize(1);
+        } finally {
+            setBalance(product, 5);
+        }
+
+        MvcTestResult fixed = run(auditor);
+        assertThat((Integer) read(fixed, "$.data.resolvedCount")).isPositive();
+        assertThat((List<Object>) read(
+                        fixtures.get(auditor, "/api/v1/admin/integrity-check?checkCode=C1&size=100"),
+                        "$.data.items[?(@.detail.productId=='%s')]".formatted(product)))
+                .isEmpty();
+        List<Object> resolved = read(
+                fixtures.get(auditor, "/api/v1/admin/integrity-check?openOnly=false&checkCode=C1&size=100"),
+                "$.data.items[?(@.detail.productId=='%s')].resolvedAt".formatted(product));
+        assertThat(resolved).hasSize(1).doesNotContainNull();
+    }
+
+    @Test
+    void 감사_조회_권한이_있어야_점검을_보고_돌린다() {
+        Cookie other = logins.loginWithPermissions("STOCK_ADJUST");
+
+        assertThat(fixtures.get(other, "/api/v1/admin/integrity-check")).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(run(other)).hasStatus(HttpStatus.FORBIDDEN);
+    }
+
+    private MvcTestResult run(Cookie session) {
+        return mvc.post().uri(RUN).cookie(session).with(xsrf()).exchange();
+    }
+
+    private void setBalance(UUID product, int quantity) {
+        jdbc.sql("UPDATE inventory.stock_balances SET quantity = :q WHERE product_id = :p")
+                .param("q", quantity)
+                .param("p", product)
+                .update();
+    }
+}
