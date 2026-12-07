@@ -47,6 +47,8 @@ public class TradeDocument {
     @Enumerated(EnumType.STRING)
     private TradeDocumentStatus status;
 
+    private UUID copiedFromDocumentId;
+
     private String note;
 
     @OneToMany(cascade = CascadeType.ALL)
@@ -83,6 +85,13 @@ public class TradeDocument {
         document.status = TradeDocumentStatus.DRAFT;
         document.createdAt = Instant.now();
         document.createdBy = actorId;
+        return document;
+    }
+
+    /** 매입·선발주 문서를 복사한 작성 중 매출 문서. 출처만 남기고 이후 두 문서는 독립이다(PRJ-04). 품목은 서비스가 더한다. */
+    public static TradeDocument copyToSales(TradeDocumentFields fields, UUID sourceDocumentId, UUID actorId) {
+        TradeDocument document = create(TradeType.SALES, fields, actorId);
+        document.copiedFromDocumentId = sourceDocumentId;
         return document;
     }
 
@@ -143,6 +152,18 @@ public class TradeDocument {
         touch(actorId);
     }
 
+    /** 확정 → 취소. 처리·배정이 없는지는 서비스가 본다. 취소 문서는 아무것도 고칠 수 없다. */
+    public void cancel(UUID actorId) {
+        this.status = TradeDocumentStatus.CANCELLED;
+        touch(actorId);
+    }
+
+    /** 품목의 남은 잔량을 마감한다(재고 원장 처리 규칙 8.1). 모든 품목이 끝나면 완료는 서비스가 {@link #completeIfDone}으로. */
+    public void closeLine(TradeLine line, String reason, UUID actorId) {
+        line.closeRemaining(reason, actorId);
+        touch(actorId);
+    }
+
     /** 입고·출고 수량을 품목에 더하고, 마감 사유가 있으면 남은 잔량을 마감한다. */
     public void fulfill(TradeLine line, int quantity, String closeReason, UUID actorId) {
         line.fulfill(quantity, actorId);
@@ -176,7 +197,7 @@ public class TradeDocument {
         }
     }
 
-    /** 소프트 삭제. 복구할 수 있다(PRJ-05, 3단계). 지울 수 있는지는 서비스가 본다. */
+    /** 소프트 삭제. 복구는 저장소의 {@code restore}(삭제된 행은 엔티티로 읽지 않는다, PRJ-05). 지울 수 있는지는 서비스가 본다. */
     public void delete(UUID actorId) {
         this.deletedAt = Instant.now();
         this.deletedBy = actorId;

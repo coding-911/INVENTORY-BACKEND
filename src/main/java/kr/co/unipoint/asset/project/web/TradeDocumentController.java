@@ -14,6 +14,8 @@ import kr.co.unipoint.asset.project.domain.TradeDocumentFields;
 import kr.co.unipoint.asset.project.domain.TradeDocumentStatus;
 import kr.co.unipoint.asset.project.domain.TradeLineFields;
 import kr.co.unipoint.asset.project.domain.TradeType;
+import kr.co.unipoint.asset.project.web.request.CopyToSalesRequest;
+import kr.co.unipoint.asset.project.web.request.ReasonRequest;
 import kr.co.unipoint.asset.project.web.request.TradeDocumentCreateRequest;
 import kr.co.unipoint.asset.project.web.request.TradeDocumentUpdateRequest;
 import kr.co.unipoint.asset.project.web.request.VersionRequest;
@@ -42,8 +44,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 거래 문서 목록·상세·등록·수정·삭제·확정 (API 목록 "거래 문서 …"). 조회는 로그인한 누구나, 나머지는 {@code DOCUMENT_MANAGE}(권한 매트릭스 2절). 기준일
- * 이전 처리 수량은 {@code STOCK_ADJUST}도 있어야 바꿀 수 있다. 확정은 {@code Idempotency-Key}가 필수다. 금액(단가)은 cost 묶음에서 더한다.
+ * 거래 문서 목록·상세·등록·수정·삭제·확정·취소·잔량 마감·매출로 복사·복구 (API 목록 "거래 문서 …"). 조회는 로그인한 누구나, 잔량 마감은 {@code
+ * CLOSING}, 나머지는 {@code DOCUMENT_MANAGE}(권한 매트릭스 2절). 기준일 이전 처리 수량은 {@code STOCK_ADJUST}도 있어야 바꿀 수 있다. 확정·취소·잔량
+ * 마감은 {@code Idempotency-Key}가 필수다. 금액(단가)은 cost 묶음에서 더한다.
  */
 @RestController
 @RequestMapping("/api/v1/project/trade-document")
@@ -64,7 +67,7 @@ class TradeDocumentController {
     }
 
     /**
-     * 삭제된 문서는 나오지 않는다. 품목은 넣지 않는다.
+     * 품목은 넣지 않는다.
      *
      * @param status 상태, 여러 개 가능
      * @param documentNo 문서번호에 들어 있는 글자
@@ -72,7 +75,8 @@ class TradeDocumentController {
      * @param documentDateTo 문서일 끝(포함)
      * @param productId 이 제품의 품목이 있는 문서
      * @param hasRemaining true면 잔량이 남은 품목이 있는 문서, false면 없는 문서
-     * @param pageable 정렬할 수 있는 항목: documentDate, documentNo, createdAt. 기본 documentDate 내림차순
+     * @param deleted true면 삭제된 문서만(복구 화면), 아니면 삭제되지 않은 문서만
+     * @param pageable 정렬할 수 있는 항목: documentDate, documentNo, createdAt, deletedAt. 기본 documentDate 내림차순
      */
     @GetMapping
     ApiResponse<PageResponse<TradeDocumentResponse>> list(
@@ -85,6 +89,7 @@ class TradeDocumentController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate documentDateTo,
             @RequestParam(required = false) UUID productId,
             @RequestParam(required = false) Boolean hasRemaining,
+            @RequestParam(defaultValue = "false") boolean deleted,
             @ParameterObject @SortDefault(sort = "documentDate", direction = Sort.Direction.DESC) Pageable pageable) {
         TradeDocumentFilter filter = new TradeDocumentFilter(
                 projectId,
@@ -95,7 +100,8 @@ class TradeDocumentController {
                 documentDateFrom,
                 documentDateTo,
                 productId,
-                hasRemaining);
+                hasRemaining,
+                deleted);
         return ApiResponse.ok(
                 PageResponse.from(documentService.list(filter, pageable).map(mapper::toResponse)));
     }
@@ -182,6 +188,81 @@ class TradeDocumentController {
                         ApiResponse.ok(mapper.toResponse(documentService.confirm(id, request.version(), user.id())))));
     }
 
+    /**
+     * 확정 → 취소. 확정이 아니면 400 {@code TRADE_DOCUMENT_STATE_INVALID}(작성 중은 삭제한다), 처리(잔량 마감·기준일 이전 처리 포함)나 이 문서를 출처로 한
+     * 배정이 있으면 400 {@code TRADE_DOCUMENT_HAS_PROCESSING}. 사유는 변경 이력에 남는다.
+     */
+    @PostMapping("/{id}/cancel")
+    @PreAuthorize("hasAuthority('DOCUMENT_MANAGE')")
+    @SuppressWarnings("unchecked")
+    ResponseEntity<ApiResponse<TradeDocumentResponse>> cancel(
+            @AuthenticationPrincipal LoginUser user,
+            @PathVariable UUID id,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @Valid @RequestBody ReasonRequest request) {
+        return (ResponseEntity<ApiResponse<TradeDocumentResponse>>) idempotency.execute(
+                key,
+                user.id(),
+                "project.tradeDocument.cancel",
+                new ReasonKeyRequest(id, null, request.reason(), request.version()),
+                () -> ResponseEntity.ok(ApiResponse.ok(mapper.toResponse(
+                        documentService.cancel(id, request.version(), request.reason(), user.id())))));
+    }
+
+    /**
+     * 품목의 남은 잔량을 마감한다(INV-28). {@code version}은 문서의 값이다. 확정 문서가 아니면 400 {@code TRADE_DOCUMENT_STATE_INVALID}, 남은 잔량이
+     * 없으면(이미 마감한 품목 포함) 400 {@code TRADE_LINE_CLOSED}. 모든 품목 잔량이 0이 되면 문서는 완료가 되고, 이 품목을 출처로 한 발주 예정 배정은
+     * 풀린다.
+     */
+    @PostMapping("/{id}/line/{lineId}/close")
+    @PreAuthorize("hasAuthority('CLOSING')")
+    @SuppressWarnings("unchecked")
+    ResponseEntity<ApiResponse<TradeDocumentResponse>> closeLine(
+            @AuthenticationPrincipal LoginUser user,
+            @PathVariable UUID id,
+            @PathVariable UUID lineId,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @Valid @RequestBody ReasonRequest request) {
+        return (ResponseEntity<ApiResponse<TradeDocumentResponse>>) idempotency.execute(
+                key,
+                user.id(),
+                "project.tradeDocument.closeLine",
+                new ReasonKeyRequest(id, lineId, request.reason(), request.version()),
+                () -> ResponseEntity.ok(ApiResponse.ok(mapper.toResponse(
+                        documentService.closeLine(id, lineId, request.version(), request.reason(), user.id())))));
+    }
+
+    /**
+     * 매입·선발주 문서를 같은 프로젝트의 작성 중 매출 문서로 복사한다. 품목의 제품·경로와 잔량 마감한 수량을 뺀 수량을 가져온다. 매출 문서면 400 {@code
+     * TRADE_DOCUMENT_STATE_INVALID}, 취소된 문서도 같다. 그 밖의 검사는 등록과 같다.
+     */
+    @PostMapping("/{id}/copy-to-sales")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('DOCUMENT_MANAGE')")
+    ApiResponse<TradeDocumentResponse> copyToSales(
+            @AuthenticationPrincipal LoginUser user,
+            @PathVariable UUID id,
+            @Valid @RequestBody CopyToSalesRequest request) {
+        return ApiResponse.created(mapper.toResponse(documentService.copyToSales(
+                id, request.partnerId(), request.documentNo(), request.documentDate(), user.id())));
+    }
+
+    /**
+     * 삭제된 문서를 되살린다. 삭제되지 않은 문서면 404, 프로젝트가 진행 중이 아니면 400 {@code TRADE_DOCUMENT_STATE_INVALID}. {@code version}은
+     * 삭제된 문서 목록의 값이다.
+     */
+    @PostMapping("/{id}/restore")
+    @PreAuthorize("hasAuthority('DOCUMENT_MANAGE')")
+    ApiResponse<TradeDocumentResponse> restore(
+            @AuthenticationPrincipal LoginUser user,
+            @PathVariable UUID id,
+            @Valid @RequestBody VersionRequest request) {
+        return ApiResponse.ok(mapper.toResponse(documentService.restore(id, request.version(), user.id())));
+    }
+
     /** 중복 요청 키 비교용(경로의 id 포함). */
     private record ConfirmRequest(UUID id, int version) {}
+
+    /** 중복 요청 키 비교용(경로의 id 포함). */
+    private record ReasonKeyRequest(UUID id, UUID lineId, String reason, int version) {}
 }

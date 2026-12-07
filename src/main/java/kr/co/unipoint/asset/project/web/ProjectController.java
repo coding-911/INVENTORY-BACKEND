@@ -52,6 +52,7 @@ class ProjectController {
      *
      * @param keyword 프로젝트명·코드에 들어 있는 글자
      * @param customerId 고객사
+     * @param partnerId 고객사가 이 거래처이거나 이 거래처의 문서가 있는 프로젝트
      * @param tradeType 이 구분의 문서가 있는 프로젝트
      * @param status 상태, 여러 개 가능
      * @param includeStock 스탁 프로젝트를 넣을지. 기본 true
@@ -61,11 +62,12 @@ class ProjectController {
     ApiResponse<PageResponse<ProjectResponse>> list(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) UUID customerId,
+            @RequestParam(required = false) UUID partnerId,
             @RequestParam(required = false) TradeType tradeType,
             @RequestParam(required = false) List<ProjectStatus> status,
             @RequestParam(required = false) Boolean includeStock,
             @ParameterObject @SortDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        ProjectFilter filter = new ProjectFilter(keyword, customerId, tradeType, status, includeStock);
+        ProjectFilter filter = new ProjectFilter(keyword, customerId, partnerId, tradeType, status, includeStock);
         return ApiResponse.ok(
                 PageResponse.from(projectService.list(filter, pageable).map(mapper::toResponse)));
     }

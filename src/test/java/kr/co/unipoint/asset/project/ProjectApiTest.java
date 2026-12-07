@@ -168,6 +168,26 @@ class ProjectApiTest {
     }
 
     @Test
+    void 거래처로_찾으면_고객사이거나_그_거래처의_문서가_있는_프로젝트가_나온다() {
+        UUID partner = fixtures.partner(true);
+        UUID asCustomer = fixtures.project("ACTIVE");
+        UUID withDocument = fixtures.project("ACTIVE");
+        UUID deletedOnly = fixtures.project("ACTIVE");
+        fixtures.set("projects", asCustomer, "customer_partner_id = '" + partner + "'");
+        fixtures.document(withDocument, partner, "DRAFT", null);
+        UUID gone = fixtures.document(deletedOnly, partner, "DRAFT", null);
+        fixtures.set("trade_documents", gone, "deleted_at = now(), deleted_by = uuidv7()");
+
+        MvcTestResult result = fixtures.get(manager, BASE + "?partnerId=" + partner + "&size=50");
+
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.data.items[*].id")
+                .asArray()
+                .containsExactlyInAnyOrder(asCustomer.toString(), withDocument.toString());
+    }
+
+    @Test
     void 상세에_삭제되지_않은_문서가_나온다() {
         UUID id = fixtures.project("ACTIVE");
         UUID partner = fixtures.partner(true);
