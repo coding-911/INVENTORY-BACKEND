@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V22을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V23을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -332,7 +332,8 @@ CREATE TABLE inventory.period_closings (
     closed_by uuid,
     snapshot_version integer NOT NULL DEFAULT 0,
     CONSTRAINT pk_period_closings PRIMARY KEY (id),
-    CONSTRAINT uq_period_closings_period UNIQUE (period)
+    CONSTRAINT uq_period_closings_period UNIQUE (period),
+    CONSTRAINT ck_period_closings_1 CHECK (status IN ('OPEN', 'CLOSED'))
 );
 
 CREATE TABLE inventory.period_closing_events (
@@ -342,7 +343,8 @@ CREATE TABLE inventory.period_closing_events (
     reason text,
     acted_by uuid NOT NULL,
     acted_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT pk_period_closing_events PRIMARY KEY (id)
+    CONSTRAINT pk_period_closing_events PRIMARY KEY (id),
+    CONSTRAINT ck_period_closing_events_1 CHECK (action IN ('CLOSE', 'REOPEN'))
 );
 
 CREATE TABLE inventory.monthly_stock_snapshots (
@@ -901,7 +903,8 @@ CREATE TABLE admin.integrity_check_results (
     first_found_at timestamptz NOT NULL DEFAULT now(),
     last_found_at timestamptz NOT NULL DEFAULT now(),
     resolved_at timestamptz,
-    CONSTRAINT pk_integrity_check_results PRIMARY KEY (id)
+    CONSTRAINT pk_integrity_check_results PRIMARY KEY (id),
+    CONSTRAINT ck_integrity_check_results_1 CHECK (resolved_at IS NULL OR resolved_at >= first_found_at)
 );
 
 -- ---------------------------------------------------------------- 외래 키
@@ -1177,6 +1180,8 @@ CREATE INDEX ix_equipment_serial_no_trgm ON equipment.equipment USING gin (seria
 CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents (partner_id, document_no) WHERE document_no IS NOT NULL;
 -- 납품 번호 시퀀스(V19, 테이블 정의서 5.8)
 CREATE SEQUENCE delivery.sq_deliveries_no;
+-- 같은 항목·대상의 열린 결과는 하나(V23, INV-78)
+CREATE UNIQUE INDEX ux_integrity_check_results_open ON admin.integrity_check_results (check_code, target_type, target_key) WHERE resolved_at IS NULL;
 
 -- ---------------------------------------------------------------- 주석
 COMMENT ON TABLE auth.users IS '사용자';
@@ -1966,6 +1971,10 @@ COMMIT;
 --   sq_deliveries_no                           납품 번호 시퀀스(V19, 테이블 정의서 5.8)
 --   uq_stock_counts_count_no                   실사 번호는 하나(V22, 테이블 정의서 4.5)
 --   sq_stock_counts_no                         실사 번호 시퀀스(V22, 테이블 정의서 4.5)
+--   ck_period_closings_1                       월 마감 상태 값(V23, 테이블 정의서 4.4)
+--   ck_period_closing_events_1                 마감·해제 동작 값(V23, 테이블 정의서 4.4)
+--   ck_integrity_check_results_1               해결 시각은 처음 발견 뒤(V23, INV-78)
+--   ux_integrity_check_results_open            같은 항목·대상의 열린 결과는 하나(V23, INV-78)
 
 -- 운영 계정 권한 (원장 보호, INV-01):
 -- REVOKE UPDATE, DELETE ON inventory.ledger_entries FROM app_user;

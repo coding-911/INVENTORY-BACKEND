@@ -36,10 +36,12 @@ public interface TradeFulfillments {
 
     /**
      * @param direct 직납 품목
+     * @param fulfilled 처리 수량(기준일 이전 처리는 빼고)
      * @param remaining 수량 − 기준일 이전 처리 − 처리 − 마감
      * @param closed 잔량 마감된 품목
      */
-    record FulfillmentLine(UUID id, int lineNo, UUID productId, boolean direct, int remaining, boolean closed) {}
+    record FulfillmentLine(
+            UUID id, int lineNo, UUID productId, boolean direct, int fulfilled, int remaining, boolean closed) {}
 
     /** @param closeReason 있으면 이 처리 뒤 남은 잔량을 마감한다 */
     record LineFulfillment(UUID tradeLineId, int quantity, String closeReason) {}

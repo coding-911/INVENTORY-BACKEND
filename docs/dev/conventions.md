@@ -122,7 +122,7 @@ interface ProductResponseMapper {
 
 - 불변 조건 테스트 이름은 ID로 시작한다. 예: `INV03_동시_출고_시_음수_재고_불가` (불변 조건 목록 11절).
 - DB가 필요한 테스트는 Testcontainers PostgreSQL 18. 컨테이너는 테스트 전체에서 하나를 같이 쓴다.
-- 통합 테스트 끝에 정합성 점검 쿼리(C1–C15)를 돌려 0행인지 확인한다.
+- 통합 테스트 끝에 정합성 점검 쿼리(C1–C16)를 돌려 0행인지 확인한다.
 - 모듈 하나만 띄우는 테스트는 `@ApplicationModuleTest`를 쓴다.
 - 애그리거트·값 객체·도메인 서비스의 규칙은 DB 없는 단위 테스트로 먼저 확인한다(도메인 서비스는 저장소 인터페이스를 가짜로 넣는다). 잠금·제약·동시성은 Testcontainers 통합 테스트로 확인한다.
 - 계층 규칙은 `LayerRulesTest`(ArchUnit, Spring Modulith에 포함)로 검사한다(디렉토리 구조 7절).

@@ -249,24 +249,28 @@ class LedgerSerialEquipments implements SerialEquipments {
             EquipmentStatus.IN_STOCK, EquipmentStatus.INSPECTION, EquipmentStatus.DEFECTIVE, EquipmentStatus.IN_REPAIR);
 
     @Override
-    public void recordLoss(List<LossEvent> lossEvents, UUID actorId) {
+    public void recordRemoval(List<RemovalEvent> removalEvents, UUID actorId) {
         Map<UUID, Equipment> byId =
-                lockRows(lossEvents.stream().map(LossEvent::equipmentId).toList());
+                lockRows(removalEvents.stream().map(RemovalEvent::equipmentId).toList());
         List<EquipmentEvent> saved = new ArrayList<>();
-        for (LossEvent event : lossEvents) {
+        for (RemovalEvent event : removalEvents) {
             Equipment e = byId.get(event.equipmentId());
             saved.add(EquipmentEvent.ledger(
                     e.id(),
                     event.eventType(),
                     event.businessDate(),
                     e.status(),
-                    EquipmentStatus.LOST,
+                    event.neverReceived() ? EquipmentStatus.RECEIPT_CANCELLED : EquipmentStatus.LOST,
                     e.currentLocationId(),
                     null,
                     event.ledgerEntryId(),
                     event.note(),
                     actorId));
-            e.lose(event.businessDate(), actorId);
+            if (event.neverReceived()) {
+                e.cancelReceipt(event.businessDate(), actorId);
+            } else {
+                e.lose(event.businessDate(), actorId);
+            }
         }
         equipment.saveAllAndFlush(byId.values());
         events.saveAllAndFlush(saved);

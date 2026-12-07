@@ -1,7 +1,6 @@
 package kr.co.unipoint.asset.inventory.infrastructure.persistence;
 
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -27,16 +26,6 @@ class JdbcInventoryRecords implements InventoryRecords {
 
     JdbcInventoryRecords(JdbcClient jdbc) {
         this.jdbc = jdbc;
-    }
-
-    @Override
-    public boolean isClosed(YearMonth period) {
-        return jdbc.sql("""
-                        SELECT EXISTS (SELECT 1 FROM inventory.period_closings WHERE period = :period AND status = 'CLOSED')
-                        """)
-                .param("period", period.toString())
-                .query(Boolean.class)
-                .single();
     }
 
     @Override

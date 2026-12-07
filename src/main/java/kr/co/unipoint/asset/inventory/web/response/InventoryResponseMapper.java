@@ -3,6 +3,8 @@ package kr.co.unipoint.asset.inventory.web.response;
 import kr.co.unipoint.asset.common.api.CommonMapperConfig;
 import kr.co.unipoint.asset.inventory.application.CutoverView;
 import kr.co.unipoint.asset.inventory.application.LedgerLineView;
+import kr.co.unipoint.asset.inventory.application.PeriodClosingOverview;
+import kr.co.unipoint.asset.inventory.application.PeriodClosingView;
 import kr.co.unipoint.asset.inventory.application.StockBalanceView;
 import kr.co.unipoint.asset.inventory.application.StockCountView;
 import kr.co.unipoint.asset.inventory.application.StockTransactionLineView;
@@ -24,4 +26,8 @@ public interface InventoryResponseMapper {
     StockTransactionLineResponse toResponse(StockTransactionLineView line);
 
     StockCountResponse toResponse(StockCountView count);
+
+    PeriodClosingResponse toResponse(PeriodClosingView closing);
+
+    PeriodClosingListResponse toResponse(PeriodClosingOverview overview);
 }

@@ -62,8 +62,11 @@ public interface SerialEquipments {
      */
     Map<String, Known> bySerial(UUID productId, Collection<String> serialNos);
 
-    /** 실사 조정(−1) 원장 줄을 저장한 뒤 부른다. 장비를 분실로 바꾸고 재고 자리를 비우고 이력을 남긴다. 장비는 {@link #lockAt}으로 먼저 본다. */
-    void recordLoss(List<LossEvent> events, UUID actorId);
+    /**
+     * 재고 조정(−1) 원장 줄을 저장한 뒤 부른다. 장비를 분실(실제로 들어오지 않았으면 입고 취소)로 바꾸고 재고 자리를 비우고 이력을 남긴다. 장비는 {@link #lockAt}으로
+     * 먼저 본다.
+     */
+    void recordRemoval(List<RemovalEvent> events, UUID actorId);
 
     /**
      * 시리얼로 찾은 장비.
@@ -100,11 +103,18 @@ public interface SerialEquipments {
     record Stocked(UUID equipmentId, String serialNo, Place place) {}
 
     /**
-     * 실사 조정으로 분실 처리.
+     * 재고 조정으로 재고에서 뺀 장비.
      *
      * @param ledgerEntryId 장비가 나간(−1) 원장 줄
+     * @param neverReceived 실제로 들어오지 않았던 장비면 true(입고 취소로 끝냄, #62), 아니면 분실
      */
-    record LossEvent(UUID equipmentId, String eventType, LocalDate businessDate, UUID ledgerEntryId, String note) {}
+    record RemovalEvent(
+            UUID equipmentId,
+            String eventType,
+            LocalDate businessDate,
+            UUID ledgerEntryId,
+            String note,
+            boolean neverReceived) {}
 
     /** 장비가 있어야 할 재고 자리. */
     record EquipmentAt(

@@ -1,7 +1,6 @@
 package kr.co.unipoint.asset.inventory.domain;
 
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -11,9 +10,6 @@ import kr.co.unipoint.asset.inventory.domain.StockPosting.DailyDelta;
 
 /** 처리 검사가 읽는 inventory 기록(마감·실사·원장·기준일). 구현은 {@code infrastructure/persistence}. */
 public interface InventoryRecords {
-
-    /** 이 달이 마감됐는지 (INV-15·46). */
-    boolean isClosed(YearMonth period);
 
     /** 마감된 달이 하나라도 있는지. 있으면 초기 재고를 넣을 수 없고 기준일을 바꿀 수 없다(INV-58). */
     boolean anyClosed();

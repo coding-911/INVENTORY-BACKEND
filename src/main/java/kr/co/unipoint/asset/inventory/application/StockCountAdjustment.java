@@ -14,8 +14,8 @@ import kr.co.unipoint.asset.inventory.api.SerialEquipments;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.EquipmentAt;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.Known;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.LedgerEvent;
-import kr.co.unipoint.asset.inventory.api.SerialEquipments.LossEvent;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.NewEquipment;
+import kr.co.unipoint.asset.inventory.api.SerialEquipments.RemovalEvent;
 import kr.co.unipoint.asset.inventory.domain.LedgerEntry;
 import kr.co.unipoint.asset.inventory.domain.StockCount;
 import kr.co.unipoint.asset.inventory.domain.StockCountItems;
@@ -148,13 +148,13 @@ class StockCountAdjustment {
         if (!out.isEmpty()) {
             List<LedgerEntry> saved = ledger.write(out);
             written = saved.size();
-            List<LossEvent> losses = saved.stream()
+            List<RemovalEvent> losses = saved.stream()
                     .filter(entry -> entry.equipmentId() != null)
-                    .map(entry -> new LossEvent(
-                            entry.equipmentId(), TransactionType.ADJUSTMENT.name(), date, entry.id(), null))
+                    .map(entry -> new RemovalEvent(
+                            entry.equipmentId(), TransactionType.ADJUSTMENT.name(), date, entry.id(), null, false))
                     .toList();
             if (!losses.isEmpty()) {
-                equipments.recordLoss(losses, actorId);
+                equipments.recordRemoval(losses, actorId);
             }
         }
 

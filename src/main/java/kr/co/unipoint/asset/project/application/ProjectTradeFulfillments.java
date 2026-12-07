@@ -39,6 +39,7 @@ class ProjectTradeFulfillments implements TradeFulfillments {
                                         line.lineNo(),
                                         line.productId(),
                                         line.route() == TradeRoute.DIRECT,
+                                        line.fulfilledQuantity(),
                                         line.remainingQuantity(),
                                         line.closed()))
                                 .toList()));
