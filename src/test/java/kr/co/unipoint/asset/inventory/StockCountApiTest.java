@@ -360,6 +360,10 @@ class StockCountApiTest {
         MvcTestResult noAssignee = prepare("""
                 {"scopes":[{"locationId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
                 """.formatted(location, today(), UUID.randomUUID()));
+        MvcTestResult notOperator = prepare("""
+                {"scopes":[{"locationId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
+                """.formatted(location, today(), approverId));
+        MvcTestResult operators = fixtures.get(approver, "/api/v1/user/stock-operator");
         UUID tomorrow =
                 UUID.fromString(read(prepare("""
                         {"scopes":[{"locationId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
@@ -373,6 +377,14 @@ class StockCountApiTest {
                 .bodyJson()
                 .extractingPath("$.data.errors[0].field")
                 .isEqualTo("assigneeId");
+        assertThat(notOperator)
+                .bodyJson()
+                .extractingPath("$.data.errors[0].code")
+                .isEqualTo("NOT_STOCK_OPERATOR");
+        assertThat(operators).hasStatus(HttpStatus.OK);
+        assertThat(read(operators, "$.data[*].id").toString())
+                .contains(operatorId.toString())
+                .doesNotContain(approverId.toString());
         assertThat(early).bodyJson().extractingPath("$.code").isEqualTo("STOCK_COUNT_STATE_INVALID");
     }
 
