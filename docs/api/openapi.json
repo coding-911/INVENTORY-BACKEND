@@ -7827,11 +7827,19 @@
       "Scope" : {
         "type" : "object",
         "properties" : {
+          "categoryId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "locationId" : {
             "type" : "string",
             "format" : "uuid"
           },
           "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "warehouseId" : {
             "type" : "string",
             "format" : "uuid"
           }

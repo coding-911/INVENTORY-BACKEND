@@ -297,7 +297,7 @@ UNIQUE NULLS NOT DISTINCT (product_id, location_id, stock_condition, owner_type,
 | 테이블 | 컬럼 | 설명 |
 |---|---|---|
 | stock_counts | id, count_no UNIQUE (`SC-기준일(yyyyMMdd)-번호`, 번호는 시퀀스 `sq_stock_counts_no`, V22), scope_type CHECK IN ('LOCATION','PRODUCT'), base_date date, assignee_id (담당자, 준비 때 지정, 2026-11-23 추가), status CHECK IN ('PREPARED','IN_PROGRESS','REVIEW','APPROVED','CANCELLED'), started_at, approved_by, approved_at, adjustment_transaction_id FK stock_transactions, note, [AUD]. INDEX (base_date) | 실사 건. IN_PROGRESS·REVIEW 동안 범위 잠금 |
-| stock_count_scopes | id, count_id FK, location_id Y, product_id Y | 잠금 범위. 입출고·배정 처리 시 진행 중 실사 범위와 겹치는지 검사 |
+| stock_count_scopes | id, count_id FK, location_id Y, product_id Y | 잠금 범위. 창고·품목군 범위는 준비할 때 위치·제품으로 펼쳐 저장한다. 입출고·배정 처리 시 진행 중 실사 범위와 겹치는지 검사 |
 | stock_count_lines | id, count_id FK, product_id, location_id, stock_condition, owner_type, owner_partner_id, book_quantity (시작 시점 장부. 실사 중 예외 처리(#31)는 그만큼 더한다), counted_quantity Y, recounted boolean, note | 품목별 장부·실물 수량. 차이 = counted − book |
 | stock_count_serials | id, count_id FK, line_id FK, serial_no (미확인 장비·읽지 못한 시리얼은 빈 문자열), equipment_id Y (장부에 있던 장비), result CHECK IN ('MATCHED','MISSING','UNEXPECTED') | 시리얼 대조 결과. 승인하면 MISSING → 분실, UNEXPECTED → 같은 시리얼의 분실 장비면 되돌리고 아니면 신규 등록 |
 

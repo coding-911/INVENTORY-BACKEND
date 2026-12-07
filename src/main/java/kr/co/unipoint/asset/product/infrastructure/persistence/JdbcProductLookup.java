@@ -2,7 +2,9 @@ package kr.co.unipoint.asset.product.infrastructure.persistence;
 
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import kr.co.unipoint.asset.product.api.ProductLookup;
 import kr.co.unipoint.asset.product.api.ProductSnapshot;
@@ -41,5 +43,22 @@ class JdbcProductLookup implements ProductLookup {
                 .list()
                 .forEach(p -> result.put(p.id(), p));
         return result;
+    }
+
+    @Override
+    public Optional<List<UUID>> productsOf(UUID id) {
+        boolean exists = jdbc.sql(
+                        "SELECT EXISTS (SELECT 1 FROM product.product_categories WHERE id = :id AND deleted_at IS NULL)")
+                .param("id", id)
+                .query(Boolean.class)
+                .single();
+        if (!exists) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                jdbc.sql("SELECT id FROM product.products WHERE category_id = :id AND deleted_at IS NULL ORDER BY id")
+                        .param("id", id)
+                        .query(UUID.class)
+                        .list());
     }
 }

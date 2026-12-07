@@ -2,12 +2,15 @@ package kr.co.unipoint.asset.inventory.application;
 
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import kr.co.unipoint.asset.admin.api.ReviewDecided;
@@ -98,7 +101,8 @@ public class StockCountService {
     }
 
     /**
-     * 준비. 검사 순서: 범위(위치 범위에 위치, 제품 범위에 제품 → 없는 위치·제품 → 자사 창고 위치가 아님) → 기준일(지난 날짜) → 담당자(사용 중인 계정) → 진행 중
+     * 준비. 검사 순서: 범위(창고와 위치·품목군과 제품을 함께 넣음 → 위치 범위에 창고·위치, 제품 범위에 품목군·제품 → 없는 창고·품목군, 위치·제품이 없는 창고·품목군 → 없는
+     * 위치·제품 → 자사 창고 위치가 아님) → 기준일(지난 날짜) → 담당자(사용 중인 계정) → 진행 중
      * 실사와 범위가 겹침(400 {@code STOCK_COUNT_LOCKED}).
      */
     @Transactional
@@ -323,46 +327,85 @@ public class StockCountService {
         return counts.findForUpdate(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 
-    /** 범위 칸을 보고, 쓰는 위치·제품이 있는지와 위치가 자사 창고인지 본다. 겹치는 범위는 하나로 둔다. */
+    /**
+     * 범위 칸을 보고 창고는 그 위치로, 품목군은 그 제품으로 펼친 뒤 쓰는 위치·제품이 있는지와 위치가 자사 창고인지 본다. 한 줄의 위치 × 제품이 범위 행이 되고, 겹치는
+     * 범위는 하나로 둔다. 펼친 뒤 생긴 위치·제품은 범위에 들지 않는다.
+     */
     private List<Scope> checkScopes(StockCountScopeType type, List<StockCountCommand.Scope> requested) {
+        List<List<UUID>> locationsByRow = new ArrayList<>();
+        List<List<UUID>> productsByRow = new ArrayList<>();
         for (int i = 0; i < requested.size(); i++) {
             StockCountCommand.Scope s = requested.get(i);
-            if (type == StockCountScopeType.LOCATION && s.locationId() == null) {
-                throw BusinessException.invalidField("scopes[" + i + "].locationId", "REQUIRED", "위치 범위에는 위치가 필요합니다");
+            String at = "scopes[" + i + "].";
+            if (s.warehouseId() != null && s.locationId() != null) {
+                throw BusinessException.invalidField(at + "locationId", "INVALID", "창고와 위치 중 하나만 고릅니다");
             }
-            if (type == StockCountScopeType.PRODUCT && s.productId() == null) {
-                throw BusinessException.invalidField("scopes[" + i + "].productId", "REQUIRED", "제품 범위에는 제품이 필요합니다");
+            if (s.categoryId() != null && s.productId() != null) {
+                throw BusinessException.invalidField(at + "productId", "INVALID", "품목군과 제품 중 하나만 고릅니다");
             }
+            if (type == StockCountScopeType.LOCATION && s.warehouseId() == null && s.locationId() == null) {
+                throw BusinessException.invalidField(at + "locationId", "REQUIRED", "위치 범위에는 창고나 위치가 필요합니다");
+            }
+            if (type == StockCountScopeType.PRODUCT && s.categoryId() == null && s.productId() == null) {
+                throw BusinessException.invalidField(at + "productId", "REQUIRED", "제품 범위에는 품목군이나 제품이 필요합니다");
+            }
+            locationsByRow.add(
+                    s.warehouseId() == null
+                            ? Collections.singletonList(s.locationId())
+                            : expand(locations.locationsOf(s.warehouseId()), at + "warehouseId", "창고"));
+            productsByRow.add(
+                    s.categoryId() == null
+                            ? Collections.singletonList(s.productId())
+                            : expand(products.productsOf(s.categoryId()), at + "categoryId", "품목군"));
         }
-        Map<UUID, LocationSnapshot> locationById = locations.lockForStock(requested.stream()
-                .map(StockCountCommand.Scope::locationId)
-                .filter(java.util.Objects::nonNull)
+        Map<UUID, LocationSnapshot> locationById = locations.lockForStock(locationsByRow.stream()
+                .flatMap(List::stream)
+                .filter(Objects::nonNull)
                 .distinct()
                 .toList());
-        Map<UUID, ProductSnapshot> productById = products.lockForStock(requested.stream()
-                .map(StockCountCommand.Scope::productId)
-                .filter(java.util.Objects::nonNull)
+        Map<UUID, ProductSnapshot> productById = products.lockForStock(productsByRow.stream()
+                .flatMap(List::stream)
+                .filter(Objects::nonNull)
                 .distinct()
                 .toList());
         Set<Scope> scopes = new LinkedHashSet<>();
         for (int i = 0; i < requested.size(); i++) {
-            StockCountCommand.Scope s = requested.get(i);
-            if (s.locationId() != null) {
-                LocationSnapshot location = locationById.get(s.locationId());
+            String at = "scopes[" + i + "].";
+            for (UUID locationId : locationsByRow.get(i)) {
+                if (locationId == null) {
+                    continue;
+                }
+                LocationSnapshot location = locationById.get(locationId);
                 if (location == null) {
-                    throw BusinessException.invalidField("scopes[" + i + "].locationId", "NOT_FOUND", "없는 위치입니다");
+                    throw BusinessException.invalidField(at + "locationId", "NOT_FOUND", "없는 위치입니다");
                 }
                 if (!location.internal()) {
-                    throw BusinessException.invalidField(
-                            "scopes[" + i + "].locationId", "NOT_INTERNAL", "자사 창고 위치만 실사합니다");
+                    throw BusinessException.invalidField(at + "locationId", "NOT_INTERNAL", "자사 창고 위치만 실사합니다");
                 }
             }
-            if (s.productId() != null && !productById.containsKey(s.productId())) {
-                throw BusinessException.invalidField("scopes[" + i + "].productId", "NOT_FOUND", "없는 제품입니다");
+            for (UUID productId : productsByRow.get(i)) {
+                if (productId != null && !productById.containsKey(productId)) {
+                    throw BusinessException.invalidField(at + "productId", "NOT_FOUND", "없는 제품입니다");
+                }
             }
-            scopes.add(new Scope(s.locationId(), s.productId()));
+            for (UUID locationId : locationsByRow.get(i)) {
+                for (UUID productId : productsByRow.get(i)) {
+                    scopes.add(new Scope(locationId, productId));
+                }
+            }
         }
         return List.copyOf(scopes);
+    }
+
+    /** 창고의 위치나 품목군의 제품. 없으면 {@code NOT_FOUND}, 비어 있으면 {@code EMPTY}. */
+    private static List<UUID> expand(Optional<List<UUID>> ids, String field, String what) {
+        List<UUID> found =
+                ids.orElseThrow(() -> BusinessException.invalidField(field, "NOT_FOUND", "없는 " + what + "입니다"));
+        if (found.isEmpty()) {
+            throw BusinessException.invalidField(
+                    field, "EMPTY", ("창고".equals(what) ? "위치" : "제품") + "가 없는 " + what + "입니다");
+        }
+        return found;
     }
 
     private void checkNotCounting(List<Scope> scopes, UUID exceptCountId) {

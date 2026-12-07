@@ -380,6 +380,79 @@ class StockCountApiTest {
     }
 
     @Test
+    void 창고와_품목군_범위는_그_위치와_제품으로_펼친다() {
+        UUID product = fixtures.product(false);
+        UUID category = jdbc.sql("SELECT category_id FROM product.products WHERE id = :id")
+                .param("id", product)
+                .query(UUID.class)
+                .single();
+        UUID sibling = jdbc.sql("""
+                        INSERT INTO product.products (item_code, product_name, category_id, serial_managed, created_by)
+                        VALUES (:code, :code, :category, false, uuidv7()) RETURNING id
+                        """)
+                .param("code", StockFixtures.newCode("S"))
+                .param("category", category)
+                .query(UUID.class)
+                .single();
+        UUID location = fixtures.internalLocation();
+        UUID warehouse = jdbc.sql("SELECT warehouse_id FROM warehouse.locations WHERE id = :id")
+                .param("id", location)
+                .query(UUID.class)
+                .single();
+        UUID next = jdbc.sql("""
+                        INSERT INTO warehouse.locations (location_code, location_name, location_type, warehouse_id, created_by)
+                        VALUES (:code, :code, 'INTERNAL', :warehouse, uuidv7()) RETURNING id
+                        """)
+                .param("code", StockFixtures.newCode("L"))
+                .param("warehouse", warehouse)
+                .query(UUID.class)
+                .single();
+        UUID emptyCategory = jdbc.sql("""
+                        INSERT INTO product.product_categories (code, name, sort_order, is_active)
+                        VALUES (:code, :code, 90, true) RETURNING id
+                        """)
+                .param("code", StockFixtures.newCode("PC_"))
+                .query(UUID.class)
+                .single();
+
+        MvcTestResult prepared = prepare("""
+                {"scopeType":"LOCATION","scopes":[{"warehouseId":"%s","categoryId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
+                """.formatted(warehouse, category, today(), operatorId));
+        MvcTestResult both = prepare("""
+                {"scopeType":"LOCATION","scopes":[{"warehouseId":"%s","locationId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
+                """.formatted(warehouse, location, today(), operatorId));
+        MvcTestResult empty = prepare("""
+                {"scopeType":"PRODUCT","scopes":[{"categoryId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
+                """.formatted(emptyCategory, today(), operatorId));
+        MvcTestResult unknown = prepare("""
+                {"scopeType":"LOCATION","scopes":[{"warehouseId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
+                """.formatted(UUID.randomUUID(), today(), operatorId));
+
+        assertThat(prepared).hasStatus(HttpStatus.CREATED);
+        assertThat(prepared)
+                .bodyJson()
+                .extractingPath("$.data.scopes")
+                .asArray()
+                .hasSize(4);
+        assertThat(jdbc.sql("""
+                        SELECT count(*) FROM inventory.stock_count_scopes
+                        WHERE count_id = :id AND location_id IN (:locations) AND product_id IN (:products)
+                        """)
+                        .param("id", UUID.fromString(read(prepared, "$.data.id")))
+                        .param("locations", List.of(location, next))
+                        .param("products", List.of(product, sibling))
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(4);
+        assertThat(both).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("scopes[0].locationId");
+        assertThat(both).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("INVALID");
+        assertThat(empty).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("scopes[0].categoryId");
+        assertThat(empty).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("EMPTY");
+        assertThat(unknown).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("scopes[0].warehouseId");
+        assertThat(unknown).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("NOT_FOUND");
+    }
+
+    @Test
     void 목록은_누구나_보고_STOCK_OPERATE가_없으면_준비할_수_없다() {
         UUID location = fixtures.internalLocation();
         UUID id = prepareAt(location, null, operatorId);

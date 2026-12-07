@@ -94,7 +94,8 @@ class StockCountController {
         StockCountCommand.Prepare command = new StockCountCommand.Prepare(
                 request.scopeType(),
                 request.scopes().stream()
-                        .map(s -> new StockCountCommand.Scope(s.locationId(), s.productId()))
+                        .map(s -> new StockCountCommand.Scope(
+                                s.warehouseId(), s.locationId(), s.categoryId(), s.productId()))
                         .toList(),
                 request.baseDate(),
                 request.assigneeId(),
