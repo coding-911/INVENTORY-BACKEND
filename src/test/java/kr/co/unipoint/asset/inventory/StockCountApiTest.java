@@ -152,6 +152,7 @@ class StockCountApiTest {
                 .isEqualTo("ADJUSTMENT");
         assertThat(adjustment).bodyJson().extractingPath("$.data.businessDate").isEqualTo(today().toString());
         assertThat(adjustment).bodyJson().extractingPath("$.data.source.type").isEqualTo("STOCK_COUNT");
+        assertThat(adjustment).bodyJson().extractingPath("$.data.reasonCode").isEqualTo("COUNT_DIFF");
         assertThat(adjustment)
                 .bodyJson()
                 .extractingPath("$.data.lines[0].quantityDelta")
