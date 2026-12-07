@@ -3298,7 +3298,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponseListApproverResponse"
+                  "$ref" : "#/components/schemas/ApiResponseListUserOptionResponse"
                 }
               }
             },
@@ -3583,6 +3583,24 @@
           }
         },
         "tags" : [ "role-controller" ]
+      }
+    },
+    "/api/v1/user/stock-operator" : {
+      "get" : {
+        "operationId" : "stockOperatorList",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListUserOptionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "stock-operator-controller" ]
       }
     },
     "/api/v1/user/{id}" : {
@@ -4317,33 +4335,6 @@
           }
         }
       },
-      "ApiResponseListApproverResponse" : {
-        "type" : "object",
-        "properties" : {
-          "code" : {
-            "type" : "string"
-          },
-          "data" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/ApproverResponse"
-            }
-          },
-          "message" : {
-            "type" : "string"
-          },
-          "status" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "warnings" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/Warning"
-            }
-          }
-        }
-      },
       "ApiResponseListCategoryResponse" : {
         "type" : "object",
         "properties" : {
@@ -4462,6 +4453,33 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/RoleResponse"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
+      "ApiResponseListUserOptionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/UserOptionResponse"
             }
           },
           "message" : {
@@ -5218,18 +5236,6 @@
             "items" : {
               "$ref" : "#/components/schemas/Warning"
             }
-          }
-        }
-      },
-      "ApproverResponse" : {
-        "type" : "object",
-        "properties" : {
-          "id" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "name" : {
-            "type" : "string"
           }
         }
       },
@@ -8680,6 +8686,18 @@
           }
         },
         "required" : [ "version" ]
+      },
+      "UserOptionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
       },
       "UserRef" : {
         "type" : "object",

@@ -32,7 +32,7 @@ import kr.co.unipoint.asset.inventory.domain.StockCountStatus;
 import kr.co.unipoint.asset.inventory.domain.StockKey;
 import kr.co.unipoint.asset.product.api.ProductLookup;
 import kr.co.unipoint.asset.product.api.ProductSnapshot;
-import kr.co.unipoint.asset.user.api.ActiveUsers;
+import kr.co.unipoint.asset.user.api.StockOperators;
 import kr.co.unipoint.asset.warehouse.api.LocationLookup;
 import kr.co.unipoint.asset.warehouse.api.LocationSnapshot;
 import org.springframework.context.event.EventListener;
@@ -60,7 +60,7 @@ public class StockCountService {
     private final ProductLookup products;
     private final LocationLookup locations;
     private final SerialEquipments equipments;
-    private final ActiveUsers users;
+    private final StockOperators operators;
     private final ReviewRequests reviews;
     private final StockCountQueries queries;
 
@@ -72,7 +72,7 @@ public class StockCountService {
             ProductLookup products,
             LocationLookup locations,
             SerialEquipments equipments,
-            ActiveUsers users,
+            StockOperators operators,
             ReviewRequests reviews,
             StockCountQueries queries) {
         this.ledger = ledger;
@@ -82,7 +82,7 @@ public class StockCountService {
         this.products = products;
         this.locations = locations;
         this.equipments = equipments;
-        this.users = users;
+        this.operators = operators;
         this.reviews = reviews;
         this.queries = queries;
     }
@@ -99,7 +99,7 @@ public class StockCountService {
     }
 
     /**
-     * 준비. 검사 순서: 범위(창고와 위치·품목군과 제품을 함께 넣음 → 네 칸이 다 빔 → 없는 창고·위치·품목군·제품 → 자사 창고 위치가 아님) → 기준일(지난 날짜) → 담당자(사용 중인 계정) → 진행 중
+     * 준비. 검사 순서: 범위(창고와 위치·품목군과 제품을 함께 넣음 → 네 칸이 다 빔 → 없는 창고·위치·품목군·제품 → 자사 창고 위치가 아님) → 기준일(지난 날짜) → 담당자({@code STOCK_OPERATE}가 있는 사용 중인 계정) → 진행 중
      * 실사와 범위가 겹침(400 {@code STOCK_COUNT_LOCKED}).
      */
     @Transactional
@@ -108,8 +108,9 @@ public class StockCountService {
         if (command.baseDate().isBefore(ledger.today())) {
             throw BusinessException.invalidField("baseDate", "PAST", "지난 날짜로는 실사를 준비할 수 없습니다");
         }
-        if (!users.isActive(command.assigneeId())) {
-            throw BusinessException.invalidField("assigneeId", "NOT_FOUND", "사용 중인 계정이 아닙니다");
+        if (!operators.isStockOperator(command.assigneeId())) {
+            throw BusinessException.invalidField(
+                    "assigneeId", "NOT_STOCK_OPERATOR", "재고 처리 권한(STOCK_OPERATE)이 있는 사용 중인 계정이 아닙니다");
         }
         checkNotCounting(scopes, null);
         String countNo = "SC-%s-%06d".formatted(command.baseDate().format(NUMBER_DATE), counts.nextNumber());
