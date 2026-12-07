@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.project.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.project.application.Refs.ProjectRef;
+import kr.co.unipoint.asset.project.application.Refs.TradeDocumentRef;
 import kr.co.unipoint.asset.project.application.Refs.UserRef;
 import kr.co.unipoint.asset.project.domain.TradeDocumentStatus;
 import kr.co.unipoint.asset.project.domain.TradeType;
@@ -15,6 +16,7 @@ import kr.co.unipoint.asset.project.domain.TradeType;
  *
  * @param lines 상세 조회에서만 채운다(줄 번호 순). 목록에서는 null
  * @param updatedAt 고친 적이 없으면 null
+ * @param copiedFromDocument 매입·선발주를 복사한 매출 문서만(PRJ-04)
  * @param deletedAt 삭제된 문서만
  * @param deletedBy 삭제된 문서만
  */
@@ -27,6 +29,7 @@ public record TradeDocumentView(
         LocalDate documentDate,
         TradeDocumentStatus status,
         String note,
+        TradeDocumentRef copiedFromDocument,
         List<TradeLineView> lines,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,
@@ -44,6 +47,7 @@ public record TradeDocumentView(
                 documentDate,
                 status,
                 note,
+                copiedFromDocument,
                 value,
                 createdAt,
                 updatedAt,

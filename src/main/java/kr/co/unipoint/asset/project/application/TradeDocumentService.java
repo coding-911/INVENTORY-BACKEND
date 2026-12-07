@@ -1,6 +1,9 @@
 package kr.co.unipoint.asset.project.application;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -17,7 +20,9 @@ import kr.co.unipoint.asset.inventory.api.PeriodClosings;
 import kr.co.unipoint.asset.partner.api.PartnerLookup;
 import kr.co.unipoint.asset.product.api.ProductLookup;
 import kr.co.unipoint.asset.product.api.ProductSnapshot;
+import kr.co.unipoint.asset.project.api.TradeLineAllocations;
 import kr.co.unipoint.asset.project.application.TradeDocumentUpdate.LineUpdate;
+import kr.co.unipoint.asset.project.domain.DeletedDocument;
 import kr.co.unipoint.asset.project.domain.DuplicateDocument;
 import kr.co.unipoint.asset.project.domain.ProjectRepository;
 import kr.co.unipoint.asset.project.domain.ProjectStatus;
@@ -31,6 +36,7 @@ import kr.co.unipoint.asset.project.domain.TradeLine;
 import kr.co.unipoint.asset.project.domain.TradeLineFields;
 import kr.co.unipoint.asset.project.domain.TradeRoute;
 import kr.co.unipoint.asset.project.domain.TradeType;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -38,7 +44,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 거래 문서 목록·상세·등록·수정·삭제·확정 (API 목록 "거래 문서 …"). 권한은 컨트롤러가 보고, 기준일 이전 처리 수량을 바꿀 권한({@code STOCK_ADJUST})은
+ * 거래 문서 목록·상세·등록·수정·삭제·확정·취소·잔량 마감·매출로 복사·복구 (API 목록 "거래 문서 …"). 권한은 컨트롤러가 보고, 기준일 이전 처리 수량을 바꿀 권한({@code STOCK_ADJUST})은
  * 컨트롤러가 넘긴다. 확정 문서의 거래처·프로젝트를 바꿀 권한({@code RECORD_CORRECT})도 컨트롤러가 넘긴다. 재고는 바뀌지 않는다(PO-04).
  */
 @Service
@@ -53,6 +59,8 @@ public class TradeDocumentService {
     private final PartnerLookup partners;
     private final ProductLookup products;
     private final PeriodClosings periodClosings;
+    private final ObjectProvider<TradeLineAllocations> allocations;
+    private final Clock clock;
 
     TradeDocumentService(
             TradeDocumentRepository documents,
@@ -61,7 +69,9 @@ public class TradeDocumentService {
             TradeDocumentQueries queries,
             PartnerLookup partners,
             ProductLookup products,
-            PeriodClosings periodClosings) {
+            PeriodClosings periodClosings,
+            ObjectProvider<TradeLineAllocations> allocations,
+            Clock clock) {
         this.documents = documents;
         this.changes = changes;
         this.projects = projects;
@@ -69,6 +79,8 @@ public class TradeDocumentService {
         this.partners = partners;
         this.products = products;
         this.periodClosings = periodClosings;
+        this.allocations = allocations;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -251,6 +263,128 @@ public class TradeDocumentService {
         return read(id);
     }
 
+    /**
+     * 확정 → 취소. 작성 중인 문서는 삭제한다. 검사 순서: 없음 404 → version → 상태({@code TRADE_DOCUMENT_STATE_INVALID}) → 처리(잔량 마감·기준일
+     * 이전 처리 포함)나 이 문서 품목을 출처로 한 활성 배정({@code TRADE_DOCUMENT_HAS_PROCESSING}). 사유와 함께 변경 이력에 남긴다.
+     */
+    @Transactional
+    public TradeDocumentView cancel(UUID id, int version, String reason, UUID actorId) {
+        TradeDocument document = find(id);
+        document.checkVersion(version);
+        if (document.status() != TradeDocumentStatus.CONFIRMED) {
+            throw new BusinessException(
+                    ErrorCode.TRADE_DOCUMENT_STATE_INVALID, "확정된 문서만 취소할 수 있습니다. 작성 중인 문서는 삭제해 주세요", null, null);
+        }
+        List<UUID> lineIds = document.lines().stream().map(TradeLine::id).toList();
+        if (document.hasProcessing() || hasActiveAllocation(lineIds)) {
+            throw new BusinessException(ErrorCode.TRADE_DOCUMENT_HAS_PROCESSING);
+        }
+        document.cancel(actorId);
+        documents.saveAndFlush(document);
+        changes.saveAll(List.of(TradeDocumentChange.of(
+                id, null, "status", TradeDocumentStatus.CONFIRMED, TradeDocumentStatus.CANCELLED, reason, actorId)));
+        return read(id);
+    }
+
+    /**
+     * 품목의 남은 잔량을 마감한다(재고 원장 처리 규칙 8.1, INV-28). 모든 품목 잔량이 0이 되면 문서는 완료다. 이 품목을 출처로 한 발주 예정 배정은 풀린다(#88).
+     * 검사 순서: 없음 404 → version(문서) → 상태(확정만 {@code TRADE_DOCUMENT_STATE_INVALID}) → 품목 없음 404 → 남은 잔량 없음(이미 마감 포함,
+     * {@code TRADE_LINE_CLOSED}).
+     */
+    @Transactional
+    public TradeDocumentView closeLine(UUID id, UUID lineId, int version, String reason, UUID actorId) {
+        TradeDocument document = find(id);
+        document.checkVersion(version);
+        if (document.status() != TradeDocumentStatus.CONFIRMED) {
+            throw new BusinessException(
+                    ErrorCode.TRADE_DOCUMENT_STATE_INVALID, "확정된 문서의 품목만 잔량을 마감할 수 있습니다", null, null);
+        }
+        TradeLine line = document.lines().stream()
+                .filter(l -> l.id().equals(lineId))
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        if (line.remainingQuantity() == 0) {
+            String message = line.closed() ? "이미 잔량을 마감한 품목입니다" : "남은 잔량이 없습니다";
+            throw new BusinessException(ErrorCode.TRADE_LINE_CLOSED, message, "INV-28", null);
+        }
+        int before = line.closedQuantity();
+        document.closeLine(line, reason, actorId);
+        document.completeIfDone(actorId);
+        documents.saveAndFlush(document);
+        changes.saveAll(List.of(
+                TradeDocumentChange.of(id, lineId, "closedQuantity", before, line.closedQuantity(), reason, actorId)));
+        allocations.ifAvailable(a -> a.releaseForClosedLine(lineId, actorId));
+        return read(id);
+    }
+
+    /**
+     * 매입·선발주 문서를 같은 프로젝트의 작성 중 매출 문서로 복사한다(PRJ-04). 품목의 제품·경로와 잔량 마감한 수량을 뺀 수량을 가져온다. 검사 순서: 없음 404 →
+     * 원본 종류·상태({@code TRADE_DOCUMENT_STATE_INVALID}) → 프로젝트 → 거래처 → 제품({@code PRODUCT_INACTIVE}, INV-70) → 문서번호 겹침(INV-31).
+     *
+     * @param documentDate null이면 오늘
+     */
+    @Transactional
+    public TradeDocumentView copyToSales(
+            UUID sourceId, UUID partnerId, String documentNo, LocalDate documentDate, UUID actorId) {
+        TradeDocument source =
+                documents.findById(sourceId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        if (source.tradeType() == TradeType.SALES) {
+            throw new BusinessException(
+                    ErrorCode.TRADE_DOCUMENT_STATE_INVALID, "매입·선발주 문서만 매출로 복사할 수 있습니다", null, null);
+        }
+        if (source.status() == TradeDocumentStatus.CANCELLED) {
+            throw new BusinessException(ErrorCode.TRADE_DOCUMENT_STATE_INVALID, "취소된 문서는 복사할 수 없습니다", null, null);
+        }
+        List<TradeLine> lines = source.lines().stream()
+                .filter(line -> line.quantity() - line.closedQuantity() > 0)
+                .sorted(Comparator.comparingInt(TradeLine::lineNo))
+                .toList();
+        if (lines.isEmpty()) {
+            throw BusinessException.invalidField("lines", "EMPTY", "복사할 품목이 없습니다");
+        }
+        checkProject(source.projectId());
+        checkPartner(partnerId);
+        Map<UUID, ProductSnapshot> found = products.lockForStock(
+                lines.stream().map(TradeLine::productId).collect(Collectors.toCollection(LinkedHashSet::new)));
+        for (int i = 0; i < lines.size(); i++) {
+            checkProduct(found, lines.get(i).productId(), i);
+        }
+        checkDocumentNo(partnerId, documentNo, null);
+        LocalDate date = documentDate == null ? LocalDate.now(clock) : documentDate;
+        TradeDocument document = TradeDocument.copyToSales(
+                new TradeDocumentFields(source.projectId(), partnerId, documentNo, date, null), sourceId, actorId);
+        for (int i = 0; i < lines.size(); i++) {
+            TradeLine line = lines.get(i);
+            document.addLine(
+                    i + 1,
+                    new TradeLineFields(line.productId(), line.quantity() - line.closedQuantity(), line.route(), null),
+                    actorId);
+        }
+        save(document);
+        return read(document.id());
+    }
+
+    /**
+     * 삭제된 문서를 되살린다(PRJ-05). 삭제할 때 처리가 없었으므로 다시 생기는 처리는 없다(INV-54). 문서번호는 삭제된 동안에도 다른 문서가 쓸 수 없었다(INV-31).
+     * 검사 순서: 없음·삭제되지 않음 404 → version → 프로젝트가 진행 중이 아님({@code TRADE_DOCUMENT_STATE_INVALID}, INV-66).
+     */
+    @Transactional
+    public TradeDocumentView restore(UUID id, int version, UUID actorId) {
+        DeletedDocument deleted =
+                documents.lockDeleted(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        if (deleted.version() != version) {
+            throw new BusinessException(ErrorCode.VERSION_CONFLICT);
+        }
+        ProjectStatus projectStatus = projects.lockStatus(deleted.projectId()).orElse(null);
+        if (projectStatus != ProjectStatus.ACTIVE) {
+            throw new BusinessException(
+                    ErrorCode.TRADE_DOCUMENT_STATE_INVALID, "진행 중인 프로젝트의 문서만 복구할 수 있습니다", "INV-66", null);
+        }
+        documents.restore(id, actorId);
+        changes.saveAll(List.of(TradeDocumentChange.of(id, null, "deleted", "true", "false", actorId)));
+        return read(id);
+    }
+
     /** 완료는 메모만, 취소는 아무것도 못 고친다. 작성 중·확정에서 무엇을 고칠 수 있는지는 각 검사가 본다(11.2). */
     private static void checkEditable(TradeDocumentStatus status, boolean contentChanged, boolean openingChanged) {
         String message = switch (status) {
@@ -413,6 +547,11 @@ public class TradeDocumentService {
             }
             throw e;
         }
+    }
+
+    private boolean hasActiveAllocation(List<UUID> lineIds) {
+        TradeLineAllocations found = allocations.getIfAvailable();
+        return found != null && !lineIds.isEmpty() && found.anyActive(lineIds);
     }
 
     private TradeDocument find(UUID id) {

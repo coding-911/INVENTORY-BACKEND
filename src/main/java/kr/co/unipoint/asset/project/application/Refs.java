@@ -1,6 +1,8 @@
 package kr.co.unipoint.asset.project.application;
 
 import java.util.UUID;
+import kr.co.unipoint.asset.project.domain.TradeDocumentStatus;
+import kr.co.unipoint.asset.project.domain.TradeType;
 
 /**
  * 응답 객체가 다른 기록을 가리키는 모양 (API 명세서 3절). 응답에서도 그대로 쓴다. OpenAPI 스키마 이름이 클래스 이름이라 다른 모듈의 같은 이름 참조와 필드를
@@ -18,4 +20,6 @@ public final class Refs {
     public record ProductRef(UUID id, String itemCode, String productName) {}
 
     public record UserRef(UUID id, String name) {}
+
+    public record TradeDocumentRef(UUID id, String documentNo, TradeType tradeType, TradeDocumentStatus status) {}
 }

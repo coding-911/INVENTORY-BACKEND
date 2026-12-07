@@ -71,13 +71,18 @@ final class ProjectFixtures {
     }
 
     UUID document(UUID projectId, UUID partnerId, String status, String documentNo) {
+        return document(projectId, "PURCHASE", partnerId, status, documentNo);
+    }
+
+    UUID document(UUID projectId, String tradeType, UUID partnerId, String status, String documentNo) {
         return jdbc.sql("""
                         INSERT INTO project.trade_documents
                             (project_id, trade_type, partner_id, document_no, document_date, status, created_by)
-                        VALUES (:projectId, 'PURCHASE', :partnerId, :documentNo, DATE '2026-11-01', :status, uuidv7())
+                        VALUES (:projectId, :tradeType, :partnerId, :documentNo, DATE '2026-11-01', :status, uuidv7())
                         RETURNING id
                         """)
                 .param("projectId", projectId)
+                .param("tradeType", tradeType)
                 .param("partnerId", partnerId)
                 .param("documentNo", documentNo)
                 .param("status", status)

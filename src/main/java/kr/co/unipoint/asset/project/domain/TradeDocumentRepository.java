@@ -1,6 +1,7 @@
 package kr.co.unipoint.asset.project.domain;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,4 +27,13 @@ public interface TradeDocumentRepository {
 
     /** 프로젝트에 문서가 있는지(삭제된 것 포함). 프로젝트 삭제 검사에 쓴다. */
     boolean existsAnyInProject(UUID projectId);
+
+    /** 삭제된 문서를 잠근다(FOR UPDATE). 없거나 삭제되지 않았으면 빈 값. */
+    Optional<DeletedDocument> lockDeleted(UUID id);
+
+    /** 삭제 표시를 지우고 version을 올린다. {@link #lockDeleted} 뒤에 부른다. */
+    void restore(UUID id, UUID actorId);
+
+    /** 빼지 않은 줄 중 삭제되지 않은 문서의 것만 준다. 순서는 정하지 않는다. */
+    List<CopySourceLine> findCopySources(Collection<UUID> lineIds);
 }

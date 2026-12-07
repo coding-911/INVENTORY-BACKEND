@@ -69,6 +69,11 @@ class JdbcProjectQueries implements ProjectQueries {
             conditions.add("p.customer_partner_id = :customerId");
             params.put("customerId", filter.customerId());
         }
+        if (filter.partnerId() != null) {
+            conditions.add("(p.customer_partner_id = :partnerId OR EXISTS (SELECT 1 FROM project.trade_documents d"
+                    + " WHERE d.project_id = p.id AND d.deleted_at IS NULL AND d.partner_id = :partnerId))");
+            params.put("partnerId", filter.partnerId());
+        }
         if (filter.tradeType() != null) {
             conditions.add("EXISTS (SELECT 1 FROM project.trade_documents d WHERE d.project_id = p.id"
                     + " AND d.deleted_at IS NULL AND d.trade_type = :tradeType)");

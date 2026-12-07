@@ -12,9 +12,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.SortColumns;
+import kr.co.unipoint.asset.project.application.ComparisonSourceLine;
+import kr.co.unipoint.asset.project.application.PurchaseSalesComparisonView.ComparisonLine;
 import kr.co.unipoint.asset.project.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.project.application.Refs.ProductRef;
 import kr.co.unipoint.asset.project.application.Refs.ProjectRef;
+import kr.co.unipoint.asset.project.application.Refs.TradeDocumentRef;
 import kr.co.unipoint.asset.project.application.Refs.UserRef;
 import kr.co.unipoint.asset.project.application.TradeDocumentFilter;
 import kr.co.unipoint.asset.project.application.TradeDocumentQueries;
@@ -32,7 +35,8 @@ import org.springframework.stereotype.Component;
 /**
  * 거래 문서 화면의 {@code project.trade_documents}·{@code trade_lines} 읽기 (테이블 정의서 5.4·5.5). 프로젝트·거래처·제품·사람 이름은 JOIN한다.
  * 프로젝트·거래처 조건은 {@code ix_trade_documents_project_id}·{@code ix_trade_documents_partner_id}, 제품 조건은 {@code
- * ix_trade_lines_product_id}, 품목은 {@code ix_trade_lines_document_id}로 찾는다.
+ * ix_trade_lines_product_id}, 품목은 {@code ix_trade_lines_document_id}로 찾는다. 매입·매출 비교는 프로젝트 하나의 문서·품목이라
+ * {@code ix_trade_documents_project_id} → {@code ix_trade_lines_document_id}로 찾는다.
  */
 @Component
 class JdbcTradeDocumentQueries implements TradeDocumentQueries {
@@ -44,12 +48,15 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
             JOIN project.projects p ON p.id = d.project_id
             JOIN partner.partners pa ON pa.id = d.partner_id
             LEFT JOIN auth.users du ON du.id = d.deleted_by
+            LEFT JOIN project.trade_documents src ON src.id = d.copied_from_document_id
             """;
 
     private static final String COLUMNS = """
             SELECT d.id, d.project_id, p.project_code, p.project_name, d.trade_type, d.partner_id, pa.partner_name,
                    d.document_no, d.document_date, d.status, d.note, d.created_at, d.updated_at,
-                   d.deleted_at, d.deleted_by, du.name AS deleted_by_name, d.version
+                   d.deleted_at, d.deleted_by, du.name AS deleted_by_name, d.version,
+                   d.copied_from_document_id, src.document_no AS src_document_no, src.trade_type AS src_trade_type,
+                   src.status AS src_status
             """;
 
     private static final String REMAINING =
@@ -60,7 +67,8 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
             Map.of(
                     "documentDate", "d.document_date",
                     "documentNo", "d.document_no",
-                    "createdAt", "d.created_at"),
+                    "createdAt", "d.created_at",
+                    "deletedAt", "d.deleted_at"),
             "d.id");
 
     private final JdbcClient jdbc;
@@ -114,17 +122,17 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
                     + REMAINING
                     + " > 0)");
         }
-        String where = conditions.stream().map(c -> "AND " + c + "\n").reduce("", String::concat);
+        String where = (filter.deleted() ? "d.deleted_at IS NOT NULL\n" : "d.deleted_at IS NULL\n")
+                + conditions.stream().map(c -> "AND " + c + "\n").reduce("", String::concat);
         String orderBy = SORT.orderBy(pageable.getSort());
 
-        long total = jdbc.sql("SELECT count(*) FROM project.trade_documents d WHERE d.deleted_at IS NULL\n" + where)
+        long total = jdbc.sql("SELECT count(*) FROM project.trade_documents d WHERE " + where)
                 .params(params)
                 .query(Long.class)
                 .single();
         List<TradeDocumentView> items = total == 0
                 ? List.of()
-                : jdbc.sql(COLUMNS + FROM + "WHERE d.deleted_at IS NULL\n" + where + orderBy
-                                + " LIMIT :limit OFFSET :offset")
+                : jdbc.sql(COLUMNS + FROM + "WHERE " + where + orderBy + " LIMIT :limit OFFSET :offset")
                         .params(params)
                         .param("limit", pageable.getPageSize())
                         .param("offset", pageable.getOffset())
@@ -146,7 +154,7 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
         return jdbc.sql("""
                         SELECT l.id, l.line_no, l.product_id, pr.item_code, pr.product_name, l.quantity,
                                l.opening_fulfilled_quantity, l.fulfilled_quantity, l.closed_quantity,
-                               %s AS remaining_quantity, l.route, l.note, l.version
+                               %s AS remaining_quantity, l.closed_reason, l.route, l.note, l.version
                         FROM project.trade_lines l
                         JOIN product.products pr ON pr.id = l.product_id
                         WHERE l.document_id = :documentId AND l.deleted_at IS NULL
@@ -165,9 +173,53 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
                         rs.getInt("fulfilled_quantity"),
                         rs.getInt("closed_quantity"),
                         rs.getInt("remaining_quantity"),
+                        rs.getString("closed_reason"),
                         TradeRoute.valueOf(rs.getString("route")),
                         rs.getString("note"),
                         rs.getInt("version")))
+                .list();
+    }
+
+    @Override
+    public List<ComparisonSourceLine> findComparisonLines(
+            UUID projectId, UUID purchaseDocumentId, UUID salesDocumentId) {
+        StringBuilder sql = new StringBuilder("""
+                SELECT l.id, l.line_no, l.quantity - l.closed_quantity AS quantity,
+                       l.product_id, pr.item_code, pr.product_name,
+                       d.id AS document_id, d.document_no, d.trade_type, d.status
+                FROM project.trade_documents d
+                JOIN project.trade_lines l ON l.document_id = d.id AND l.deleted_at IS NULL
+                JOIN product.products pr ON pr.id = l.product_id
+                WHERE d.project_id = :projectId AND d.deleted_at IS NULL AND d.status <> 'CANCELLED'
+                  AND l.quantity - l.closed_quantity > 0
+                """);
+        Map<String, Object> params = new HashMap<>();
+        params.put("projectId", projectId);
+        if (purchaseDocumentId != null) {
+            sql.append("  AND (d.trade_type = 'SALES' OR d.id = :purchaseDocumentId) ");
+            params.put("purchaseDocumentId", purchaseDocumentId);
+        }
+        if (salesDocumentId != null) {
+            sql.append("  AND (d.trade_type <> 'SALES' OR d.id = :salesDocumentId) ");
+            params.put("salesDocumentId", salesDocumentId);
+        }
+        sql.append("ORDER BY pr.item_code, d.document_no NULLS LAST, d.id, l.line_no");
+        return jdbc.sql(sql.toString())
+                .params(params)
+                .query((rs, rowNum) -> new ComparisonSourceLine(
+                        new ProductRef(
+                                rs.getObject("product_id", UUID.class),
+                                rs.getString("item_code"),
+                                rs.getString("product_name")),
+                        new ComparisonLine(
+                                rs.getObject("id", UUID.class),
+                                rs.getInt("line_no"),
+                                new TradeDocumentRef(
+                                        rs.getObject("document_id", UUID.class),
+                                        rs.getString("document_no"),
+                                        TradeType.valueOf(rs.getString("trade_type")),
+                                        TradeDocumentStatus.valueOf(rs.getString("status"))),
+                                rs.getInt("quantity"))))
                 .list();
     }
 
@@ -177,6 +229,7 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
 
     private static TradeDocumentView document(ResultSet rs, int rowNum) throws SQLException {
         UUID deletedBy = rs.getObject("deleted_by", UUID.class);
+        UUID copiedFrom = rs.getObject("copied_from_document_id", UUID.class);
         return new TradeDocumentView(
                 rs.getObject("id", UUID.class),
                 new ProjectRef(
@@ -189,6 +242,13 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
                 rs.getObject("document_date", LocalDate.class),
                 TradeDocumentStatus.valueOf(rs.getString("status")),
                 rs.getString("note"),
+                copiedFrom == null
+                        ? null
+                        : new TradeDocumentRef(
+                                copiedFrom,
+                                rs.getString("src_document_no"),
+                                TradeType.valueOf(rs.getString("src_trade_type")),
+                                TradeDocumentStatus.valueOf(rs.getString("src_status"))),
                 null,
                 seoul(rs.getObject("created_at", OffsetDateTime.class)),
                 seoul(rs.getObject("updated_at", OffsetDateTime.class)),

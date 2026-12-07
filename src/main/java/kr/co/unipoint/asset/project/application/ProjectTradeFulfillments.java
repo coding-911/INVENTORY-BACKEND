@@ -7,10 +7,12 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import kr.co.unipoint.asset.project.api.TradeFulfillments;
+import kr.co.unipoint.asset.project.api.TradeLineAllocations;
 import kr.co.unipoint.asset.project.domain.TradeDocument;
 import kr.co.unipoint.asset.project.domain.TradeDocumentRepository;
 import kr.co.unipoint.asset.project.domain.TradeLine;
 import kr.co.unipoint.asset.project.domain.TradeRoute;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /** {@link TradeFulfillments} 구현. */
@@ -18,9 +20,11 @@ import org.springframework.stereotype.Component;
 class ProjectTradeFulfillments implements TradeFulfillments {
 
     private final TradeDocumentRepository documents;
+    private final ObjectProvider<TradeLineAllocations> allocations;
 
-    ProjectTradeFulfillments(TradeDocumentRepository documents) {
+    ProjectTradeFulfillments(TradeDocumentRepository documents, ObjectProvider<TradeLineAllocations> allocations) {
         this.documents = documents;
+        this.allocations = allocations;
     }
 
     @Override
@@ -57,6 +61,10 @@ class ProjectTradeFulfillments implements TradeFulfillments {
         }
         document.completeIfDone(actorId);
         documents.saveAndFlush(document);
+        // 입고 중 잔량 마감도 발주 예정 배정을 푼다(#88).
+        fulfillments.stream()
+                .filter(f -> f.closeReason() != null)
+                .forEach(f -> allocations.ifAvailable(a -> a.releaseForClosedLine(f.tradeLineId(), actorId)));
     }
 
     @Override

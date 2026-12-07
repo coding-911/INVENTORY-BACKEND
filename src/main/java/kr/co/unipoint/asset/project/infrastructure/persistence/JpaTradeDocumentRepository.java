@@ -2,13 +2,20 @@ package kr.co.unipoint.asset.project.infrastructure.persistence;
 
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import kr.co.unipoint.asset.project.domain.CopySourceLine;
+import kr.co.unipoint.asset.project.domain.DeletedDocument;
 import kr.co.unipoint.asset.project.domain.DuplicateDocument;
 import kr.co.unipoint.asset.project.domain.TradeDocument;
 import kr.co.unipoint.asset.project.domain.TradeDocumentRepository;
+import kr.co.unipoint.asset.project.domain.TradeDocumentStatus;
+import kr.co.unipoint.asset.project.domain.TradeRoute;
+import kr.co.unipoint.asset.project.domain.TradeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 /** {@link TradeDocumentRepository}의 Spring Data 구현. 겹침·존재 검사는 삭제된 문서도 보도록 native SQL로 한다. */
@@ -62,4 +69,75 @@ interface JpaTradeDocumentRepository extends JpaRepository<TradeDocument, UUID>,
             value = "SELECT EXISTS (SELECT 1 FROM project.trade_documents WHERE project_id = :projectId)",
             nativeQuery = true)
     boolean existsAnyInProject(UUID projectId);
+
+    @Override
+    default Optional<DeletedDocument> lockDeleted(UUID id) {
+        return lockDeletedRow(id).map(row -> new DeletedDocument(row.getProjectId(), row.getVersion()));
+    }
+
+    @Query(value = """
+                    SELECT project_id AS projectId, version
+                    FROM project.trade_documents
+                    WHERE id = :id AND deleted_at IS NOT NULL
+                    FOR UPDATE
+                    """, nativeQuery = true)
+    Optional<DeletedRow> lockDeletedRow(UUID id);
+
+    interface DeletedRow {
+        UUID getProjectId();
+
+        int getVersion();
+    }
+
+    @Override
+    @Modifying
+    @Query(value = """
+                    UPDATE project.trade_documents
+                    SET deleted_at = NULL, deleted_by = NULL, updated_at = now(), updated_by = :actorId,
+                        version = version + 1
+                    WHERE id = :id AND deleted_at IS NOT NULL
+                    """, nativeQuery = true)
+    void restore(UUID id, UUID actorId);
+
+    @Override
+    default List<CopySourceLine> findCopySources(Collection<UUID> lineIds) {
+        return findCopySourceRows(lineIds).stream()
+                .map(row -> new CopySourceLine(
+                        row.getId(),
+                        row.getDocumentId(),
+                        row.getProjectId(),
+                        TradeType.valueOf(row.getTradeType()),
+                        TradeDocumentStatus.valueOf(row.getStatus()),
+                        row.getProductId(),
+                        row.getQuantity(),
+                        TradeRoute.valueOf(row.getRoute())))
+                .toList();
+    }
+
+    @Query(value = """
+                    SELECT l.id, l.document_id AS documentId, d.project_id AS projectId, d.trade_type AS tradeType,
+                           d.status, l.product_id AS productId, l.quantity - l.closed_quantity AS quantity, l.route
+                    FROM project.trade_lines l
+                    JOIN project.trade_documents d ON d.id = l.document_id
+                    WHERE l.id IN (:lineIds) AND l.deleted_at IS NULL AND d.deleted_at IS NULL
+                    """, nativeQuery = true)
+    List<CopySourceRow> findCopySourceRows(Collection<UUID> lineIds);
+
+    interface CopySourceRow {
+        UUID getId();
+
+        UUID getDocumentId();
+
+        UUID getProjectId();
+
+        String getTradeType();
+
+        String getStatus();
+
+        UUID getProductId();
+
+        int getQuantity();
+
+        String getRoute();
+    }
 }
