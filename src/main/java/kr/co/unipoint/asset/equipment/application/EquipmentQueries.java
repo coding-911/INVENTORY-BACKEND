@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import kr.co.unipoint.asset.equipment.domain.EquipmentStatus;
+import kr.co.unipoint.asset.inventory.api.OwnerType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -25,4 +27,20 @@ public interface EquipmentQueries {
 
     /** 장비 id → 시리얼(미확인이면 null). 없는 id는 결과에 없다. */
     Map<UUID, String> findSerials(Collection<UUID> ids);
+
+    /** 그 제품들·위치들에 재고로 있는 장비(입고·검수 대기·불량·수리 중). 장비 id 순서. */
+    List<StockedRow> findStocked(Collection<UUID> productIds, Collection<UUID> locationIds);
+
+    /** 그 제품·시리얼의 장비(입고 취소된 것 빼고). 재고에 없으면 위치가 비어 있을 수 있다. */
+    List<StockedRow> findBySerial(UUID productId, Collection<String> serialNos);
+
+    /** 장비 한 대의 상태·자리·소유. */
+    record StockedRow(
+            UUID id,
+            String serialNo,
+            UUID productId,
+            UUID locationId,
+            EquipmentStatus status,
+            OwnerType ownerType,
+            UUID ownerPartnerId) {}
 }

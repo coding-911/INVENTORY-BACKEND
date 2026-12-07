@@ -1,8 +1,10 @@
 package kr.co.unipoint.asset.product.infrastructure.persistence;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import kr.co.unipoint.asset.product.api.ProductLookup;
 import kr.co.unipoint.asset.product.api.ProductSnapshot;
@@ -41,5 +43,15 @@ class JdbcProductLookup implements ProductLookup {
                 .list()
                 .forEach(p -> result.put(p.id(), p));
         return result;
+    }
+
+    @Override
+    public Set<UUID> lockCategories(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(jdbc.sql("""
+                        SELECT id FROM product.product_categories WHERE id IN (:ids) AND deleted_at IS NULL ORDER BY id FOR SHARE
+                        """).param("ids", ids).query(UUID.class).list());
     }
 }

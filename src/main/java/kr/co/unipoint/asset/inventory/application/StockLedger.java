@@ -38,18 +38,21 @@ class StockLedger {
     private final StockBalances balances;
     private final StockTransactionRepository transactions;
     private final LedgerEntryRepository entries;
+    private final CountRecount recount;
 
     StockLedger(
             Clock clock,
             InventoryRecords records,
             StockBalances balances,
             StockTransactionRepository transactions,
-            LedgerEntryRepository entries) {
+            LedgerEntryRepository entries,
+            CountRecount recount) {
         this.clock = clock;
         this.records = records;
         this.balances = balances;
         this.transactions = transactions;
         this.entries = entries;
+        this.recount = recount;
     }
 
     LocalDate today() {
@@ -69,8 +72,8 @@ class StockLedger {
     }
 
     /**
-     * 진행 중 실사 범위면 400 {@code STOCK_COUNT_LOCKED}, {@code details.countNos}에 실사 번호 (INV-48). {@code RECORD_CORRECT} 권한자는 통과한다(재실사
-     * 표시는 실사 기능에서 더한다).
+     * 진행 중 실사 범위면 400 {@code STOCK_COUNT_LOCKED}, {@code details.countNos}에 실사 번호 (INV-48). {@code RECORD_CORRECT} 권한자는 통과하고, 그
+     * 처리의 원장 줄을 쓸 때({@link #write}) 실사의 장부 수량을 고치고 그 제품을 다시 세게 한다(#31·#85).
      */
     void checkCounting(Collection<StockKey> keys, boolean canCorrectRecords) {
         if (canCorrectRecords) {
@@ -126,8 +129,13 @@ class StockLedger {
         return transactions.save(StockTransaction.reversalOf(original, number, requestId, reason, actorId));
     }
 
-    /** 원장 줄을 묶어 넣고 DB에 쓴다. 장비 이력이 원장 줄을 가리키므로 이력보다 먼저 부른다. */
+    /**
+     * 원장 줄을 묶어 넣고 DB에 쓴다. 장비 이력이 원장 줄을 가리키므로 이력보다 먼저 부른다. 줄이 진행 중·승인 대기 실사의 범위에 들면(실사 잠금 예외) 그 실사를
+     * 맞춘다({@link CountRecount}).
+     */
     List<LedgerEntry> write(List<LedgerEntry> lines) {
-        return entries.saveAllAndFlush(lines);
+        List<LedgerEntry> saved = entries.saveAllAndFlush(lines);
+        recount.afterWrite(saved);
+        return saved;
     }
 }

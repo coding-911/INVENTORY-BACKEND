@@ -237,8 +237,8 @@ class TransferApiTest {
         fixtures.open(adjuster, product, from, 2, null);
         String countNo = StockFixtures.newCode("SC-");
         UUID countId = jdbc.sql("""
-                        INSERT INTO inventory.stock_counts (count_no, scope_type, base_date, assignee_id, status, created_by)
-                        VALUES (:no, 'LOCATION', :date, uuidv7(), 'IN_PROGRESS', uuidv7()) RETURNING id
+                        INSERT INTO inventory.stock_counts (count_no, base_date, assignee_id, status, created_by)
+                        VALUES (:no, :date, uuidv7(), 'IN_PROGRESS', uuidv7()) RETURNING id
                         """)
                 .param("no", countNo)
                 .param("date", today())

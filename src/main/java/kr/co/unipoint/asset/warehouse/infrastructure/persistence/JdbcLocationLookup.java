@@ -1,8 +1,10 @@
 package kr.co.unipoint.asset.warehouse.infrastructure.persistence;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import kr.co.unipoint.asset.warehouse.api.LocationLookup;
 import kr.co.unipoint.asset.warehouse.api.LocationSnapshot;
@@ -37,5 +39,15 @@ class JdbcLocationLookup implements LocationLookup {
                 .list()
                 .forEach(l -> result.put(l.id(), l));
         return result;
+    }
+
+    @Override
+    public Set<UUID> lockWarehouses(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(jdbc.sql("""
+                        SELECT id FROM warehouse.warehouses WHERE id IN (:ids) AND deleted_at IS NULL ORDER BY id FOR SHARE
+                        """).param("ids", ids).query(UUID.class).list());
     }
 }

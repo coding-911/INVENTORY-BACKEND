@@ -65,16 +65,17 @@ class JdbcInventoryRecords implements InventoryRecords {
         if (keys.isEmpty()) {
             return List.of();
         }
-        return StockKeyParams.bind(jdbc.sql("""
+        return StockKeyParams.bind(
+                        jdbc.sql("""
                                 SELECT DISTINCT sc.count_no
                                 FROM inventory.stock_counts sc
                                 JOIN inventory.stock_count_scopes s ON s.count_id = sc.id
-                                JOIN %s AS k(p, l, c, o, op)
-                                  ON (s.location_id IS NULL OR s.location_id = k.l)
-                                 AND (s.product_id IS NULL OR s.product_id = k.p)
+                                JOIN %s AS k(p, l, c, o, op) ON %s
+                                JOIN warehouse.locations loc ON loc.id = k.l AND loc.location_type = 'INTERNAL'
                                 WHERE sc.status IN ('IN_PROGRESS', 'REVIEW')
                                 ORDER BY sc.count_no
-                                """.formatted(StockKeyParams.UNNEST)), keys)
+                                """.formatted(StockKeyParams.UNNEST, StockCountScopeSql.covers("s", "k.p", "k.l"))),
+                        keys)
                 .query(String.class)
                 .list();
     }

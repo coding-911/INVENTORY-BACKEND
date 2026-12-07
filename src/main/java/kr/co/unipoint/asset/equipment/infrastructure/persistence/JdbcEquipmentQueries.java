@@ -19,6 +19,7 @@ import kr.co.unipoint.asset.equipment.application.EquipmentEventView.SourceRef;
 import kr.co.unipoint.asset.equipment.application.EquipmentEventView.UserRef;
 import kr.co.unipoint.asset.equipment.application.EquipmentFilter;
 import kr.co.unipoint.asset.equipment.application.EquipmentQueries;
+import kr.co.unipoint.asset.equipment.application.EquipmentQueries.StockedRow;
 import kr.co.unipoint.asset.equipment.application.EquipmentView;
 import kr.co.unipoint.asset.equipment.application.EquipmentView.LocationRef;
 import kr.co.unipoint.asset.equipment.application.EquipmentView.PartnerRef;
@@ -204,6 +205,54 @@ class JdbcEquipmentQueries implements EquipmentQueries {
                     result.put(rs.getObject("id", UUID.class), rs.getString("serial_no"));
                 });
         return result;
+    }
+
+    @Override
+    public List<StockedRow> findStocked(Collection<UUID> productIds, Collection<UUID> locationIds) {
+        if (productIds.isEmpty() || locationIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        SELECT id, serial_no, product_id, current_location_id, status, owner_type, owner_partner_id
+                        FROM equipment.equipment
+                        WHERE product_id IN (:products) AND current_location_id IN (:locations)
+                          AND status IN ('IN_STOCK', 'INSPECTION', 'DEFECTIVE', 'IN_REPAIR')
+                        ORDER BY id
+                        """)
+                .param("products", productIds)
+                .param("locations", locationIds)
+                .query((rs, n) -> new StockedRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("serial_no"),
+                        rs.getObject("product_id", UUID.class),
+                        rs.getObject("current_location_id", UUID.class),
+                        EquipmentStatus.valueOf(rs.getString("status")),
+                        OwnerType.valueOf(rs.getString("owner_type")),
+                        rs.getObject("owner_partner_id", UUID.class)))
+                .list();
+    }
+
+    @Override
+    public List<StockedRow> findBySerial(UUID productId, Collection<String> serialNos) {
+        if (serialNos.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        SELECT id, serial_no, product_id, current_location_id, status, owner_type, owner_partner_id
+                        FROM equipment.equipment
+                        WHERE product_id = :productId AND serial_no IN (:serials) AND status <> 'RECEIPT_CANCELLED'
+                        """)
+                .param("productId", productId)
+                .param("serials", serialNos)
+                .query((rs, n) -> new StockedRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("serial_no"),
+                        rs.getObject("product_id", UUID.class),
+                        rs.getObject("current_location_id", UUID.class),
+                        EquipmentStatus.valueOf(rs.getString("status")),
+                        OwnerType.valueOf(rs.getString("owner_type")),
+                        rs.getObject("owner_partner_id", UUID.class)))
+                .list();
     }
 
     private static EquipmentView equipment(ResultSet rs) throws SQLException {

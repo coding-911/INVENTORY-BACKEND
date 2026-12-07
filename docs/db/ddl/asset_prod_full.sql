@@ -373,7 +373,6 @@ CREATE TABLE inventory.monthly_stock_snapshots (
 CREATE TABLE inventory.stock_counts (
     id uuid NOT NULL DEFAULT uuidv7(),
     count_no varchar(30) NOT NULL,
-    scope_type varchar(20) NOT NULL,
     base_date date NOT NULL,
     assignee_id uuid NOT NULL,
     status varchar(20) NOT NULL DEFAULT 'PREPARED',
@@ -389,8 +388,7 @@ CREATE TABLE inventory.stock_counts (
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT pk_stock_counts PRIMARY KEY (id),
     CONSTRAINT uq_stock_counts_count_no UNIQUE (count_no),
-    CONSTRAINT ck_stock_counts_1 CHECK (scope_type IN ('LOCATION', 'PRODUCT')),
-    CONSTRAINT ck_stock_counts_2 CHECK (status IN ('PREPARED', 'IN_PROGRESS', 'REVIEW', 'APPROVED', 'CANCELLED'))
+    CONSTRAINT ck_stock_counts_1 CHECK (status IN ('PREPARED', 'IN_PROGRESS', 'REVIEW', 'APPROVED', 'CANCELLED'))
 );
 
 CREATE TABLE inventory.stock_count_scopes (
@@ -398,8 +396,12 @@ CREATE TABLE inventory.stock_count_scopes (
     count_id uuid NOT NULL,
     location_id uuid,
     product_id uuid,
+    warehouse_id uuid,
+    category_id uuid,
     CONSTRAINT pk_stock_count_scopes PRIMARY KEY (id),
-    CONSTRAINT ck_stock_count_scopes_1 CHECK (location_id IS NOT NULL OR product_id IS NOT NULL)
+    CONSTRAINT ck_stock_count_scopes_1 CHECK (warehouse_id IS NULL OR location_id IS NULL),
+    CONSTRAINT ck_stock_count_scopes_2 CHECK (category_id IS NULL OR product_id IS NULL),
+    CONSTRAINT ck_stock_count_scopes_3 CHECK (num_nonnulls(warehouse_id, location_id, category_id, product_id) > 0)
 );
 
 CREATE TABLE inventory.stock_count_lines (
@@ -956,6 +958,7 @@ CREATE TABLE admin.review_requests (
     decision_reason text,
     version integer NOT NULL DEFAULT 0,
     reviewer_id uuid,
+    also_notify_user_id uuid,
     CONSTRAINT pk_review_requests PRIMARY KEY (id),
     CONSTRAINT ck_review_requests_1 CHECK (request_type IN ('DISPOSAL', 'LOAN_OUT', 'EQUIVALENT_SETTLEMENT', 'COUNT_DIFFERENCE', 'UNPLANNED_RECEIPT', 'SERIAL_CHANGE', 'LOAN_DUE_CHANGE')),
     CONSTRAINT ck_review_requests_2 CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'CONFIRMED')),
@@ -1024,6 +1027,8 @@ ALTER TABLE inventory.stock_counts ADD CONSTRAINT fk_stock_counts_adjustment_tra
 ALTER TABLE inventory.stock_count_scopes ADD CONSTRAINT fk_stock_count_scopes_count_id FOREIGN KEY (count_id) REFERENCES inventory.stock_counts (id);
 ALTER TABLE inventory.stock_count_scopes ADD CONSTRAINT fk_stock_count_scopes_location_id FOREIGN KEY (location_id) REFERENCES warehouse.locations (id);
 ALTER TABLE inventory.stock_count_scopes ADD CONSTRAINT fk_stock_count_scopes_product_id FOREIGN KEY (product_id) REFERENCES product.products (id);
+ALTER TABLE inventory.stock_count_scopes ADD CONSTRAINT fk_stock_count_scopes_warehouse_id FOREIGN KEY (warehouse_id) REFERENCES warehouse.warehouses (id);
+ALTER TABLE inventory.stock_count_scopes ADD CONSTRAINT fk_stock_count_scopes_category_id FOREIGN KEY (category_id) REFERENCES product.product_categories (id);
 ALTER TABLE inventory.stock_count_lines ADD CONSTRAINT fk_stock_count_lines_count_id FOREIGN KEY (count_id) REFERENCES inventory.stock_counts (id);
 ALTER TABLE inventory.stock_count_lines ADD CONSTRAINT fk_stock_count_lines_product_id FOREIGN KEY (product_id) REFERENCES product.products (id);
 ALTER TABLE inventory.stock_count_lines ADD CONSTRAINT fk_stock_count_lines_location_id FOREIGN KEY (location_id) REFERENCES warehouse.locations (id);
@@ -1127,10 +1132,13 @@ CREATE INDEX ix_period_closing_events_period ON inventory.period_closing_events 
 CREATE INDEX ix_monthly_stock_snapshots_product_id ON inventory.monthly_stock_snapshots (product_id);
 CREATE INDEX ix_monthly_stock_snapshots_location_id ON inventory.monthly_stock_snapshots (location_id);
 CREATE INDEX ix_monthly_stock_snapshots_owner_partner_id ON inventory.monthly_stock_snapshots (owner_partner_id);
+CREATE INDEX ix_stock_counts_base_date ON inventory.stock_counts (base_date);
 CREATE INDEX ix_stock_counts_adjustment_transaction_id ON inventory.stock_counts (adjustment_transaction_id);
 CREATE INDEX ix_stock_count_scopes_count_id ON inventory.stock_count_scopes (count_id);
 CREATE INDEX ix_stock_count_scopes_location_id ON inventory.stock_count_scopes (location_id);
 CREATE INDEX ix_stock_count_scopes_product_id ON inventory.stock_count_scopes (product_id);
+CREATE INDEX ix_stock_count_scopes_warehouse_id ON inventory.stock_count_scopes (warehouse_id);
+CREATE INDEX ix_stock_count_scopes_category_id ON inventory.stock_count_scopes (category_id);
 CREATE INDEX ix_stock_count_lines_count_id ON inventory.stock_count_lines (count_id);
 CREATE INDEX ix_stock_count_lines_product_id ON inventory.stock_count_lines (product_id);
 CREATE INDEX ix_stock_count_lines_location_id ON inventory.stock_count_lines (location_id);
@@ -1252,6 +1260,8 @@ CREATE TRIGGER trg_ledger_entries_append_only
 ALTER TABLE inventory.stock_balances ADD CONSTRAINT ux_stock_balances_key UNIQUE NULLS NOT DISTINCT (product_id, location_id, stock_condition, owner_type, owner_partner_id);
 -- 스냅샷 버전별 재고 키 1행
 ALTER TABLE inventory.monthly_stock_snapshots ADD CONSTRAINT ux_monthly_stock_snapshots_key UNIQUE NULLS NOT DISTINCT (period, snapshot_version, product_id, location_id, stock_condition, owner_type, owner_partner_id);
+-- 실사 번호 시퀀스(V22, 테이블 정의서 4.5)
+CREATE SEQUENCE inventory.sq_stock_counts_no;
 -- 같은 제품 안에서 시리얼은 입고 취소된 것을 빼고 하나(V13·V20, INV-17)
 CREATE UNIQUE INDEX ux_equipment_product_serial ON equipment.equipment (product_id, serial_no) WHERE serial_no IS NOT NULL AND status <> 'RECEIPT_CANCELLED';
 -- 시리얼 부분 검색 인덱스(V16, pg_trgm)
@@ -1562,7 +1572,6 @@ COMMENT ON COLUMN inventory.monthly_stock_snapshots.quantity IS '수량';
 COMMENT ON TABLE inventory.stock_counts IS '재고 실사';
 COMMENT ON COLUMN inventory.stock_counts.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN inventory.stock_counts.count_no IS '실사 번호';
-COMMENT ON COLUMN inventory.stock_counts.scope_type IS '범위 유형';
 COMMENT ON COLUMN inventory.stock_counts.base_date IS '실사 기준일';
 COMMENT ON COLUMN inventory.stock_counts.assignee_id IS '담당자';
 COMMENT ON COLUMN inventory.stock_counts.status IS '상태';
@@ -1581,6 +1590,8 @@ COMMENT ON COLUMN inventory.stock_count_scopes.id IS 'ID (UUID v7, 앱에서 생
 COMMENT ON COLUMN inventory.stock_count_scopes.count_id IS '실사';
 COMMENT ON COLUMN inventory.stock_count_scopes.location_id IS '위치';
 COMMENT ON COLUMN inventory.stock_count_scopes.product_id IS '제품';
+COMMENT ON COLUMN inventory.stock_count_scopes.warehouse_id IS '창고(그 창고의 모든 위치)';
+COMMENT ON COLUMN inventory.stock_count_scopes.category_id IS '품목군(그 품목군의 모든 제품)';
 COMMENT ON TABLE inventory.stock_count_lines IS '실사 품목';
 COMMENT ON COLUMN inventory.stock_count_lines.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN inventory.stock_count_lines.count_id IS '실사';
@@ -1971,6 +1982,7 @@ COMMENT ON COLUMN admin.review_requests.decided_at IS '처리 시각';
 COMMENT ON COLUMN admin.review_requests.decision_reason IS '반려 사유';
 COMMENT ON COLUMN admin.review_requests.version IS '버전(낙관적 잠금)';
 COMMENT ON COLUMN admin.review_requests.reviewer_id IS '승인자(요청할 때 지정)';
+COMMENT ON COLUMN admin.review_requests.also_notify_user_id IS '반려 알림을 함께 받을 사람(실사 차이는 실사 담당자)';
 COMMENT ON TABLE admin.notifications IS '알림';
 COMMENT ON COLUMN admin.notifications.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN admin.notifications.recipient_user_id IS '받는 사람';

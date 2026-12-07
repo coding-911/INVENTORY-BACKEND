@@ -388,7 +388,6 @@ T("inventory", "monthly_stock_snapshots", "월말 재고 스냅샷", [
 T("inventory", "stock_counts", "재고 실사", [
     ID(),
     C("count_no", "varchar(30)", True, comment="실사 번호"),
-    C("scope_type", "varchar(20)", True, comment="범위 유형"),
     C("base_date", "date", True, comment="실사 기준일"),
     C("assignee_id", "uuid", True, comment="담당자"),
     C("status", "varchar(20)", True, "'PREPARED'", "상태"),
@@ -399,17 +398,25 @@ T("inventory", "stock_counts", "재고 실사", [
     C("note", "text", comment="비고"),
     *AUD()],
   uniques=[["count_no"]],
-  checks=[inlist("scope_type", ["LOCATION", "PRODUCT"]),
-          inlist("status", ["PREPARED", "IN_PROGRESS", "REVIEW", "APPROVED", "CANCELLED"])],
-  fks=[("adjustment_transaction_id", "stock_transactions")])
+  checks=[inlist("status", ["PREPARED", "IN_PROGRESS", "REVIEW", "APPROVED", "CANCELLED"])],
+  fks=[("adjustment_transaction_id", "stock_transactions")],
+  # 실사 목록의 기본 정렬(기준일)과 실사 번호 SC-기준일-번호의 번호 (Flyway V22)
+  indexes=[["base_date"]],
+  pg_extra=["CREATE SEQUENCE inventory.sq_stock_counts_no;"])
 
 T("inventory", "stock_count_scopes", "실사 잠금 범위", [
     ID(),
     C("count_id", "uuid", True, comment="실사"),
     C("location_id", "uuid", comment="위치"),
-    C("product_id", "uuid", comment="제품")],
-  checks=["location_id IS NOT NULL OR product_id IS NOT NULL"],
-  fks=[("count_id", "stock_counts"), ("location_id", "locations"), ("product_id", "products")])
+    C("product_id", "uuid", comment="제품"),
+    # 창고·품목군 범위는 고른 그대로 두고 잠금·시작 때 위치의 창고·제품의 품목군으로 맞춘다 (Flyway V22)
+    C("warehouse_id", "uuid", comment="창고(그 창고의 모든 위치)"),
+    C("category_id", "uuid", comment="품목군(그 품목군의 모든 제품)")],
+  checks=["warehouse_id IS NULL OR location_id IS NULL",
+          "category_id IS NULL OR product_id IS NULL",
+          "num_nonnulls(warehouse_id, location_id, category_id, product_id) > 0"],
+  fks=[("count_id", "stock_counts"), ("location_id", "locations"), ("product_id", "products"),
+       ("warehouse_id", "warehouses"), ("category_id", "product_categories")])
 
 T("inventory", "stock_count_lines", "실사 품목", [
     ID(),
@@ -890,7 +897,8 @@ T("admin", "review_requests", "승인·확인 요청", [
     C("decided_at", "timestamptz", comment="처리 시각"),
     C("decision_reason", "text", comment="반려 사유"),
     C("version", "integer", True, "0", "버전(낙관적 잠금)"),
-    C("reviewer_id", "uuid", comment="승인자(요청할 때 지정)")],
+    C("reviewer_id", "uuid", comment="승인자(요청할 때 지정)"),
+    C("also_notify_user_id", "uuid", comment="반려 알림을 함께 받을 사람(실사 차이는 실사 담당자)")],
   checks=[inlist("request_type", APPROVAL_TYPES + CONFIRM_TYPES),
           inlist("status", ["PENDING", "APPROVED", "REJECTED", "CONFIRMED"]),
           "status NOT IN ('APPROVED', 'REJECTED') OR " + inlist("request_type", APPROVAL_TYPES),
