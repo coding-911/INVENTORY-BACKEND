@@ -32,8 +32,10 @@ public interface InventoryCommands {
      * 적는다). 원장 줄에 거래 품목을 적는다.
      *
      * <p>검사 순서: 업무 날짜 → 소유 칸(400) → 제품(없음 400) → 시리얼 장비 수({@code SERIAL_COUNT_MISMATCH}) → 위치(없음·자사 창고 아님 400) → 실사
-     * 잠금 → 현재 재고({@code STOCK_INSUFFICIENT}·{@code STOCK_NEGATIVE_ON_PAST_DATE}) → 장비({@code EQUIPMENT_STATE_INVALID}·{@code
-     * EQUIPMENT_DATE_ORDER}). 오류의 필드 이름은 {@code lines[i]}로 요청 줄 순서를 따른다.
+     * 잠금 → 배정 소진(그 프로젝트의 장비 배정 → 수량 배정, 오래된 것부터. 다른 프로젝트에 배정된 장비는 {@code ALLOCATED_TO_OTHER_PROJECT}) → 현재
+     * 재고({@code STOCK_INSUFFICIENT}·{@code STOCK_NEGATIVE_ON_PAST_DATE}, 남은 정상 재고가 다른 배정보다 적으면 {@code
+     * ALLOCATED_TO_OTHER_PROJECT}) → 장비({@code EQUIPMENT_STATE_INVALID}·{@code EQUIPMENT_DATE_ORDER}). 오류의 필드 이름은 {@code
+     * lines[i]}로 요청 줄 순서를 따른다.
      *
      * @param canCorrectRecords {@code RECORD_CORRECT}가 있으면 7일보다 지난 날짜와 실사 중 범위도 된다
      * @return 만든 처리 묶음 id

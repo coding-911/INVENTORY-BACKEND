@@ -25,6 +25,12 @@ class ProjectLookups implements ProjectLookup {
     }
 
     @Override
+    public Optional<ProjectState> lockState(UUID projectId) {
+        return projects.findForShare(projectId)
+                .map(p -> new ProjectState(p.id(), p.status().name(), p.stock()));
+    }
+
+    @Override
     public Optional<DocumentRef> findDocument(UUID documentId) {
         return documents
                 .findById(documentId)

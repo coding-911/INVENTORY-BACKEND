@@ -1,7 +1,11 @@
 package kr.co.unipoint.asset.inventory.domain;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import kr.co.unipoint.asset.inventory.api.OwnedProduct;
 
 /** 현재 재고 행 ({@code inventory.stock_balances}, INV-03·04·05). 구현은 {@code infrastructure/persistence}. */
 public interface StockBalances {
@@ -15,4 +19,10 @@ public interface StockBalances {
 
     /** 잠근 행에 수량을 더한다. 원장 줄과 같은 트랜잭션에서 부른다(INV-04). */
     void add(Map<StockKey, Integer> deltas);
+
+    /** 그 제품·소유들의 자사 창고 위치 정상 재고 행(수량 0인 행 포함)의 키. 잠그지 않는다. 보유 배정 검사(INV-35)가 잠글 키를 고른다. */
+    List<StockKey> internalAvailable(Collection<OwnedProduct> owned);
+
+    /** 주어진 위치 중 자사 창고 위치. */
+    Set<UUID> internalLocations(Collection<UUID> locationIds);
 }

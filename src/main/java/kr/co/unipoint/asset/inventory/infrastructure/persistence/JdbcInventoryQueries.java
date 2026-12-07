@@ -224,7 +224,7 @@ class JdbcInventoryQueries implements InventoryQueries {
                         .param("offset", pageable.getOffset())
                         .query((rs, n) -> {
                             Map<StockCondition, Long> byCondition = conditionQuantities(rs);
-                            long allocated = 0; // 배정 기능(3단계) 전에는 0
+                            long allocated = 0; // 배정 수량은 StockQueryService가 allocation에 물어 붙인다
                             return new StockBalanceView(
                                     product(rs),
                                     null,

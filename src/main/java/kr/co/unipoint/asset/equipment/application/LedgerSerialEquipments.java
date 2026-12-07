@@ -221,6 +221,28 @@ class LedgerSerialEquipments implements SerialEquipments {
     }
 
     @Override
+    public Map<UUID, Stocked> placesOf(Collection<UUID> equipmentIds) {
+        Map<UUID, Stocked> result = new HashMap<>();
+        for (EquipmentQueries.StockedRow row : queries.findRows(equipmentIds)) {
+            boolean stocked = row.locationId() != null && STOCKED.contains(row.status());
+            result.put(
+                    row.id(),
+                    new Stocked(
+                            row.id(),
+                            row.serialNo(),
+                            stocked
+                                    ? new Place(
+                                            row.productId(),
+                                            row.locationId(),
+                                            conditionOf(row.status()),
+                                            row.ownerType(),
+                                            row.ownerPartnerId())
+                                    : null));
+        }
+        return result;
+    }
+
+    @Override
     public Map<String, Known> bySerial(UUID productId, Collection<String> serialNos) {
         Map<String, Known> result = new HashMap<>();
         for (EquipmentQueries.StockedRow row : queries.findBySerial(productId, serialNos)) {

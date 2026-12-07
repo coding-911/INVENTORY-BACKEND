@@ -67,8 +67,18 @@ class StockCountAdjustment {
         this.equipments = equipments;
     }
 
-    /** 실사를 끝내고(잠금을 먼저 풀어 조정 자체가 실사 잠금에 걸리지 않게 한다) 차이를 기록한다. */
+    /**
+     * 실사를 끝내고(잠금을 먼저 풀어 조정 자체가 실사 잠금에 걸리지 않게 한다) 차이를 기록한다. 나가는 줄과 들어오는 줄을 나눠 쓰므로 배정은 둘 다 쓴 뒤 본다(A 위치에서
+     * 분실, B 위치에서 발견된 배정 장비가 막히지 않는다).
+     */
     void apply(StockCount count, UUID actorId) {
+        ledger.deferAllocationChecks(() -> {
+            record(count, actorId);
+            return null;
+        });
+    }
+
+    private void record(StockCount count, UUID actorId) {
         count.approve(actorId);
         counts.saveAndFlush(count);
         LocalDate date = count.baseDate();

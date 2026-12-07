@@ -222,7 +222,7 @@
 
 ### 1.10 업무 동작 공통 검사와 2단계 오류 코드 (2026-11-23)
 
-재고를 움직이는 모든 업무 동작은 같은 순서로 검사한다: 중복 요청 키(1.5) → 권한 → 업무 날짜(미래 금지, `RECORD_CORRECT` 없으면 7일, 마감된 달 금지) → 실사 잠금 → 재고 행 잠금 후 수량·배정·지난 날짜 음수 검사 → 장비 상태·날짜 순서. 하나라도 걸리면 묶음 전체가 저장되지 않는다(INV-07). 모두 400이다.
+재고를 움직이는 모든 업무 동작은 같은 순서로 검사한다: 중복 요청 키(1.5) → 권한 → 업무 날짜(미래 금지, `RECORD_CORRECT` 없으면 7일, 마감된 달 금지) → 실사 잠금 → (창고 출고면 그 프로젝트 배정 소진) → 재고 행 잠금 후 수량·배정·지난 날짜 음수 검사 → 장비 상태·날짜 순서. 하나라도 걸리면 묶음 전체가 저장되지 않는다(INV-07). 모두 400이다.
 
 요청 본문의 형식 검사(필수·길이·형식, 400 `VALIDATION_FAILED`)는 이 순서보다, 그리고 권한보다 먼저 한다. 그래서 권한이 없어도 형식이 틀리면 400을 받는다. 위 순서는 형식이 맞는 요청의 검사 순서다. 업무 동작이 아닌 API(기준 정보·계정 등)도 같다.
 
@@ -232,8 +232,8 @@
 | `PERIOD_CLOSED` | 마감된 달의 날짜로 처리·취소 | INV-15·46 |
 | `STOCK_COUNT_LOCKED` | 실사 중인 위치·제품. `details`에 실사 번호 | INV-48 |
 | `STOCK_INSUFFICIENT` / `STOCK_NEGATIVE_ON_PAST_DATE` | 재고 부족 / 지난 날짜 이후 어느 날 음수. `details`에 재고 키·날짜 | INV-03·14 |
-| `ALLOCATION_SHORTAGE` | 처리 후 정상 재고가 배정보다 적어짐. `details`에 걸린 배정 | INV-35·36 |
-| `ALLOCATED_TO_OTHER_PROJECT` | 출고하려는 재고·장비가 다른 프로젝트에 배정됨 | INV-35 |
+| `ALLOCATION_SHORTAGE` | 처리 후 그 제품·소유의 자사 창고 정상 재고가 활성 보유 배정보다 적어짐, 또는 배정된 장비가 정상 재고에서 나감. `details`에 제품·소유·남는 수량·배정 합·걸린 배정 | INV-35·36 |
+| `ALLOCATED_TO_OTHER_PROJECT` | 창고 출고하려는 장비가 다른 프로젝트에 배정됨, 또는 그 프로젝트 배정을 소진한 뒤에도 남는 정상 재고가 다른 배정보다 적어짐 | INV-35 |
 | `EQUIPMENT_STATE_INVALID` / `EQUIPMENT_DATE_ORDER` | 장비 상태 전이 불가 / 장비 마지막 처리일보다 앞선 날짜 | INV-21·22 |
 | `SERIAL_DUPLICATE` / `SERIAL_COUNT_MISMATCH` | 이미 있는 시리얼 / 수량과 장비 수 다름 | INV-17·23 |
 | `PRODUCT_INACTIVE` / `LOCATION_INACTIVE` | 사용 중지된 제품 / 사용 중지된 위치를 도착지로 고름 | INV-70, 1.9 |
@@ -260,8 +260,9 @@
 
 | 코드 | 언제 | 관련 |
 |---|---|---|
-| `ALLOCATION_EXCEEDS_AVAILABLE` / `ALLOCATION_EXCEEDS_REMAINING` | 보유 배정이 배정 가능 수량을 넘음 / 예정 배정이 발주 잔량을 넘음. `details`에 최신 수량 | INV-35, #88 |
-| `EQUIPMENT_ALREADY_ALLOCATED` | 다른 활성 배정이 있는 장비 | E2 |
+| `ALLOCATION_EXCEEDS_AVAILABLE` / `ALLOCATION_EXCEEDS_REMAINING` | 보유 배정이 배정 가능 수량(제품·소유마다)을 넘음 / 예정 배정이 발주 잔량을 넘음. `details`에 최신 수량(보유: productId·ownerType·ownerPartnerId·availableQuantity·requested) | INV-35, #88 |
+| `EQUIPMENT_ALREADY_ALLOCATED` | 다른 활성 배정이 있는 장비. `details`에 equipmentId·allocationId | INV-24 |
+| `ALLOCATION_STATE_INVALID` | 활성이 아닌 배정을 바꾸기·옮기기·해제. `details.status` | INV-37 |
 | `DELIVERY_EXCEEDS_REMAINING` / `RETURN_EXCEEDS_DELIVERED` | 창고 출고·직납이 매출·발주 잔량을 넘음. `details`에 줄 번호·잔량·요청 수량 / 반품이 납품·입고 수량을 넘음 | F1, F2, G1, G2 |
 | `REPAIR_EXCEEDS_SENT` / `DISPOSAL_NOT_ALLOWED` | 보낸 것보다 많이 수리 받음 / 불량·자사 창고가 아닌 재고 폐기 | G3, G6 |
 | `LOAN_STATE_INVALID` / `LOAN_EXCEEDS_REMAINING` | 승인 전 대여 출고, 정산 뒤 변경, 방향·방식에 맞지 않는 처리 / 대차 품목의 남은 수량을 넘음 | INV-39, #89 |
@@ -360,7 +361,7 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | 객체 | 필드 |
 |---|---|
 | `Bundle` | id, bundleCode, bundleName, isActive, components[{product, quantityPerSet}], note, hasHistory(상세 조회), version |
-| `Allocation` | id, target{type(`PROJECT`·`LOAN_REPAY`), project 또는 loanDocument}, product, sourceType(`STOCK`·`RECEIVED`·`PLANNED`), sourceTradeLine, ownerType, ownerPartner, equipment, quantity, consumedQuantity, remainingQuantity(계산), status(`ACTIVE`·`RELEASED`·`CONSUMED`), note, createdBy, createdAt, events[](상세 조회), version |
+| `Allocation` | id, target{type(`PROJECT`·`LOAN_REPAY`), project 또는 loanDocument}, product, sourceType(`STOCK`·`RECEIVED`·`PLANNED`), sourceTradeLine(입고·예정 배정), ownerType, ownerPartner, equipment, quantity, consumedQuantity, remainingQuantity(활성이면 quantity − consumedQuantity, 아니면 0), status(`ACTIVE`·`RELEASED`·`CONSUMED`), note, createdBy, createdAt, updatedAt, events[](상세·바꾸기·해제 응답. action·quantity(변경은 늘거나 준 수량)·reason·actedBy·actedAt), version |
 | `Delivery` | id, deliveryNo, project, salesDocument{id, documentNo}, customer, deliveryDate, place, route(`WAREHOUSE`·`DIRECT`), bundle, bundleSetQuantity, status(`DRAFT`·`POSTED`·`CANCELLED`), transactionId, note, lines[{id, lineNo, product, quantity, returnedQuantity, salesLine{id, lineNo}, purchaseLine, loanLine, equipment{id, serialNo}}], returns[](상세 조회). 창고 출고(2단계)가 먼저 쓰고, bundle·bundleSetQuantity·purchaseLine·loanLine·returns는 그 기능(3단계)에서 더한다 |
 | `LoanDocument` | id, loanNo, direction(`IN`·`OUT`), partner, project, settlementMethod(`IN_KIND`·`CONVERT`·`RETURN_ORIGINAL`), dueDate, overdueDays, status(`OPEN`·`SETTLED`·`CANCELLED`), approval{approvedBy, approvedAt}, convertedTradeDocument, lines[{id, lineNo, product, quantity, movedQuantity, settledQuantity, remainingQuantity, equipment}], settlements[]·changes[](상세 조회), note, deletedAt·deletedBy(삭제된 문서만), version |
 | `ChangeHistory` | targetType, targetId, targetLabel, field, oldValue, newValue, reason, changedBy, changedAt |

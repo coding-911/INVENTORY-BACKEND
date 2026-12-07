@@ -233,6 +233,28 @@ class JdbcEquipmentQueries implements EquipmentQueries {
     }
 
     @Override
+    public List<StockedRow> findRows(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        SELECT id, serial_no, product_id, current_location_id, status, owner_type, owner_partner_id
+                        FROM equipment.equipment
+                        WHERE id IN (:ids)
+                        """)
+                .param("ids", ids)
+                .query((rs, n) -> new StockedRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("serial_no"),
+                        rs.getObject("product_id", UUID.class),
+                        rs.getObject("current_location_id", UUID.class),
+                        EquipmentStatus.valueOf(rs.getString("status")),
+                        OwnerType.valueOf(rs.getString("owner_type")),
+                        rs.getObject("owner_partner_id", UUID.class)))
+                .list();
+    }
+
+    @Override
     public List<StockedRow> findBySerial(UUID productId, Collection<String> serialNos) {
         if (serialNos.isEmpty()) {
             return List.of();
