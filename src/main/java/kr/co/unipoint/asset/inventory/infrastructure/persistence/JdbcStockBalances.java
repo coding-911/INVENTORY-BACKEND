@@ -1,10 +1,14 @@
 package kr.co.unipoint.asset.inventory.infrastructure.persistence;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
+import kr.co.unipoint.asset.inventory.api.OwnedProduct;
 import kr.co.unipoint.asset.inventory.domain.StockBalances;
 import kr.co.unipoint.asset.inventory.domain.StockKey;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -77,5 +81,44 @@ class JdbcStockBalances implements StockBalances {
                                 """.formatted(StockKeyParams.matches("b"))), keys)
                 .param("d", keys.stream().map(k -> changes.get(k).toString()).toArray(String[]::new))
                 .update();
+    }
+
+    /** {@code ux_stock_balances_key}(제품이 앞)로 제품마다 찾는다. */
+    @Override
+    public List<StockKey> internalAvailable(Collection<OwnedProduct> owned) {
+        if (owned.isEmpty()) {
+            return List.of();
+        }
+        List<OwnedProduct> list = List.copyOf(owned);
+        return jdbc.sql("""
+                        SELECT b.product_id, b.location_id, b.stock_condition, b.owner_type, b.owner_partner_id
+                        FROM inventory.stock_balances b
+                        JOIN warehouse.locations loc ON loc.id = b.location_id AND loc.location_type = 'INTERNAL'
+                        JOIN unnest(CAST(:p AS uuid[]), CAST(:o AS text[]), CAST(:op AS uuid[])) AS k(p, o, op)
+                          ON b.product_id = k.p AND b.owner_type = k.o AND b.owner_partner_id IS NOT DISTINCT FROM k.op
+                        WHERE b.stock_condition = 'AVAILABLE'
+                        """)
+                .param(
+                        "p",
+                        StockKeyParams.strings(
+                                list.stream().map(OwnedProduct::productId).toList()))
+                .param("o", list.stream().map(o -> o.ownerType().name()).toArray(String[]::new))
+                .param(
+                        "op",
+                        StockKeyParams.strings(
+                                list.stream().map(OwnedProduct::ownerPartnerId).toList()))
+                .query((rs, n) -> StockKeyParams.read(rs))
+                .list();
+    }
+
+    @Override
+    public Set<UUID> internalLocations(Collection<UUID> locationIds) {
+        if (locationIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(
+                jdbc.sql("""
+                        SELECT id FROM warehouse.locations WHERE id IN (:ids) AND location_type = 'INTERNAL'
+                        """).param("ids", locationIds).query(UUID.class).list());
     }
 }

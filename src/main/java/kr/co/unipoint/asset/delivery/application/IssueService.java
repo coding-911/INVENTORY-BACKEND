@@ -26,8 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 창고 출고 (API 목록 "창고 출고", INV-03). delivery가 매출 문서와 잔량을 보고 inventory가 ISSUE 처리를 만든 뒤, 같은 트랜잭션에서 납품 회차(창고 경유,
  * 확정)와 납품 품목(시리얼은 장비마다 한 줄)을 만든다. 모든 품목의 잔량이 0이 되면 문서가 완료된다.
  *
- * <p>배정 소진·다른 프로젝트 배정 검사({@code ALLOCATED_TO_OTHER_PROJECT}·{@code ALLOCATION_SHORTAGE}, INV-35·36)와 원물 반환 차입 장비 검사({@code
- * LOAN_NO_PERMANENT_DELIVERY}, INV-40)는 배정·대차 기능(3단계)에서 더한다. 그전에는 배정·차입 장비가 없다.
+ * <p>배정 소진과 다른 프로젝트 배정 검사({@code ALLOCATED_TO_OTHER_PROJECT}, INV-35·36)는 inventory 출고 안에서 한다({@link
+ * InventoryCommands#issue}). 원물 반환 차입 장비 검사({@code LOAN_NO_PERMANENT_DELIVERY}, INV-40)는 대차 기능에서 더한다.
  */
 @Service
 public class IssueService {

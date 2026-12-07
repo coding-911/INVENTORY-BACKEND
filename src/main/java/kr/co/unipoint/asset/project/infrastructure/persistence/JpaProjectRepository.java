@@ -19,6 +19,11 @@ interface JpaProjectRepository extends JpaRepository<Project, UUID>, ProjectRepo
     Optional<Project> findForUpdate(UUID id);
 
     @Override
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT p FROM Project p WHERE p.id = :id")
+    Optional<Project> findForShare(UUID id);
+
+    @Override
     default Optional<ProjectStatus> lockStatus(UUID id) {
         return lockStatusText(id).map(ProjectStatus::valueOf);
     }

@@ -54,6 +54,9 @@ public interface SerialEquipments {
     /** 장비 id → 시리얼(미확인이면 null). 처리 상세의 줄에 보인다. 없는 id는 결과에 없다. */
     Map<UUID, String> serialsOf(Collection<UUID> equipmentIds);
 
+    /** 장비 id → 지금 자리. 재고(입고·검수 대기·불량·수리 중)에 없으면 {@code place}가 null. 잠그지 않는다. 없는 id는 결과에 없다. */
+    Map<UUID, Stocked> placesOf(Collection<UUID> equipmentIds);
+
     /** 지금 그 재고 자리에 있는 장비. 실사의 장부 시리얼과 미확인 장비 수에 쓴다. 장비 id 순서. */
     List<Stocked> stockedAt(Collection<Place> places);
 

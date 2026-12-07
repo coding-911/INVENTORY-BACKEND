@@ -90,8 +90,8 @@
 
 | ID | 불변 조건 | 강제 위치 | 근거 |
 |---|---|---|---|
-| INV-35 | 보유 재고에서 잡은 활성 배정의 합계 ≤ 자사 창고의 정상 재고 (소유 무관) | TX + 점검 | 현재 재고 행 잠금 아래에서 계산, 점검 C5, ISS-11 |
-| INV-36 | 정상 재고를 줄이는 모든 처리(출고·이동·재고 조정·정상→불량 검수 판정·취소)는 확정 후에도 INV-35를 지킨다. 배정분을 출고하면 같은 트랜잭션에서 배정을 소진한다 | TX | 확정 사항 #38 |
+| INV-35 | 보유 재고에서 잡은 활성 배정의 합계 ≤ 자사 창고의 정상 재고 (제품·소유마다) | TX + 점검 | 현재 재고 행 잠금 아래에서 계산, 점검 C5, ISS-11 |
+| INV-36 | 정상 재고를 줄이는 모든 처리(출고·이동·재고 조정·정상→불량 검수 판정·취소)는 확정 후에도 INV-35를 지킨다. 배정된 장비는 자사 창고 정상 재고 안에서만 옮긴다. 배정분을 출고하면 같은 트랜잭션에서 그 프로젝트 배정을 소진한다(장비 배정 → 수량 배정, 오래된 것부터). 정정·실사 조정처럼 나눠 쓰는 처리는 끝난 뒤 상태로 본다 | TX | 확정 사항 #38 |
 | INV-37 | 소진 수량 ≤ 배정 수량 | DB | `ck_allocations_2` |
 | INV-38 | 배정 대상은 프로젝트와 차입 상환 중 정확히 하나다 | DB | `ck_allocations_4` |
 
@@ -243,15 +243,18 @@ FROM inventory.ledger_entries
 WHERE pair_id IS NOT NULL
 GROUP BY pair_id HAVING SUM(quantity_delta) <> 0;
 
--- C5 보유 재고 배정 합계 ≤ 자사 창고 정상 재고 (INV-35)
-SELECT a.product_id, SUM(a.quantity - a.consumed_quantity) AS allocated, COALESCE(s.qty, 0) AS available
+-- C5 보유 재고 배정 합계 ≤ 자사 창고 정상 재고, 제품·소유마다 (INV-35)
+SELECT a.product_id, a.owner_type, a.owner_partner_id,
+       SUM(a.quantity - a.consumed_quantity) AS allocated, COALESCE(s.qty, 0) AS available
 FROM allocation.allocations a
-LEFT JOIN (SELECT b.product_id, SUM(b.quantity) AS qty
+LEFT JOIN (SELECT b.product_id, b.owner_type, b.owner_partner_id, SUM(b.quantity) AS qty
            FROM inventory.stock_balances b JOIN warehouse.locations loc ON loc.id = b.location_id
            WHERE b.stock_condition = 'AVAILABLE' AND loc.location_type = 'INTERNAL'
-           GROUP BY b.product_id) s ON s.product_id = a.product_id
+           GROUP BY b.product_id, b.owner_type, b.owner_partner_id) s
+       ON s.product_id = a.product_id AND s.owner_type = a.owner_type
+      AND s.owner_partner_id IS NOT DISTINCT FROM a.owner_partner_id
 WHERE a.status = 'ACTIVE' AND a.source_type = 'STOCK'
-GROUP BY a.product_id, s.qty
+GROUP BY a.product_id, a.owner_type, a.owner_partner_id, s.qty
 HAVING SUM(a.quantity - a.consumed_quantity) > COALESCE(s.qty, 0);
 
 -- C6 초기 재고는 모두 기준일 날짜 (INV-58)

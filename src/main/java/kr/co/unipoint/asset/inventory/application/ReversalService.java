@@ -114,6 +114,20 @@ public class ReversalService {
             boolean canAdjust,
             UUID actorId,
             Function<Correction, UUID> redo) {
+        return ledger.deferAllocationChecks(
+                () -> correctNow(transactionId, type, reason, requestId, canCorrectRecords, canAdjust, actorId, redo));
+    }
+
+    /** {@link #correct}. 배정은 취소·다시 기록이 모두 끝난 뒤 본다({@link StockLedger#deferAllocationChecks}). */
+    private Corrected correctNow(
+            UUID transactionId,
+            TransactionType type,
+            String reason,
+            String requestId,
+            boolean canCorrectRecords,
+            boolean canAdjust,
+            UUID actorId,
+            Function<Correction, UUID> redo) {
         StockTransaction original = transactions
                 .findForUpdate(transactionId)
                 .filter(t -> t.transactionType() == type)

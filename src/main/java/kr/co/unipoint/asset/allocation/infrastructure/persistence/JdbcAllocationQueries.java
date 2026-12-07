@@ -1,0 +1,283 @@
+package kr.co.unipoint.asset.allocation.infrastructure.persistence;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import kr.co.unipoint.asset.allocation.application.AllocationFilter;
+import kr.co.unipoint.asset.allocation.application.AllocationQueries;
+import kr.co.unipoint.asset.allocation.application.AllocationView;
+import kr.co.unipoint.asset.allocation.application.AvailableView;
+import kr.co.unipoint.asset.allocation.application.Refs.AllocationTargetRef;
+import kr.co.unipoint.asset.allocation.application.Refs.EquipmentRef;
+import kr.co.unipoint.asset.allocation.application.Refs.LocationRef;
+import kr.co.unipoint.asset.allocation.application.Refs.PartnerRef;
+import kr.co.unipoint.asset.allocation.application.Refs.ProductRef;
+import kr.co.unipoint.asset.allocation.application.Refs.ProjectRef;
+import kr.co.unipoint.asset.allocation.application.Refs.UserRef;
+import kr.co.unipoint.asset.allocation.domain.AllocationAction;
+import kr.co.unipoint.asset.allocation.domain.AllocationSource;
+import kr.co.unipoint.asset.allocation.domain.AllocationStatus;
+import kr.co.unipoint.asset.allocation.domain.AllocationTarget;
+import kr.co.unipoint.asset.common.api.SortColumns;
+import kr.co.unipoint.asset.inventory.api.OwnerType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+/**
+ * 배정 화면의 {@code allocation.allocations}·{@code allocation_events} 읽기 (테이블 정의서 5.7). 표시용으로 아래 모듈의 제품·프로젝트·거래처·장비·위치·
+ * 사람과 자사 창고 정상 재고를 JOIN한다(모듈 의존 규칙 7). 프로젝트·제품·장비 조건은 {@code ix_allocations_*}로 찾는다.
+ */
+@Component
+class JdbcAllocationQueries implements AllocationQueries {
+
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
+    private static final String COLUMNS = """
+            SELECT a.id, a.target_type, a.project_id, pj.project_code, pj.project_name,
+                   a.product_id, p.item_code, p.product_name, a.source_type, a.owner_type, a.owner_partner_id,
+                   op.partner_name AS op_name, a.equipment_id, e.serial_no, a.quantity, a.consumed_quantity, a.status,
+                   a.note, a.created_by, cu.name AS created_by_name, a.created_at, a.updated_at, a.version
+            """;
+
+    private static final String FROM = """
+            FROM allocation.allocations a
+            JOIN product.products p ON p.id = a.product_id
+            LEFT JOIN project.projects pj ON pj.id = a.project_id
+            LEFT JOIN partner.partners op ON op.id = a.owner_partner_id
+            LEFT JOIN equipment.equipment e ON e.id = a.equipment_id
+            LEFT JOIN auth.users cu ON cu.id = a.created_by
+            """;
+
+    /** 배정 목록에서 정렬할 수 있는 항목 (API 목록 "배정 목록"). */
+    static final SortColumns SORT = new SortColumns(
+            Map.of(
+                    "createdAt", "a.created_at",
+                    "itemCode", "p.item_code",
+                    "projectCode", "pj.project_code"),
+            "a.id");
+
+    private final JdbcClient jdbc;
+
+    JdbcAllocationQueries(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public Page<AllocationView> findPage(AllocationFilter filter, Pageable pageable) {
+        List<String> conditions = new ArrayList<>();
+        Map<String, Object> params = new HashMap<>();
+        conditions.add("a.status IN (:status)");
+        params.put("status", filter.status().stream().map(Enum::name).toList());
+        if (filter.projectId() != null) {
+            conditions.add("a.project_id = :projectId");
+            params.put("projectId", filter.projectId());
+        }
+        if (filter.productId() != null) {
+            conditions.add("a.product_id = :productId");
+            params.put("productId", filter.productId());
+        }
+        if (filter.sourceType() != null) {
+            conditions.add("a.source_type = :sourceType");
+            params.put("sourceType", filter.sourceType().name());
+        }
+        if (filter.equipmentId() != null) {
+            conditions.add("a.equipment_id = :equipmentId");
+            params.put("equipmentId", filter.equipmentId());
+        }
+        String where = "WHERE " + String.join(" AND ", conditions) + "\n";
+        long total = jdbc.sql("SELECT count(*) " + FROM + where)
+                .params(params)
+                .query(Long.class)
+                .single();
+        List<AllocationView> items = total == 0
+                ? List.of()
+                : jdbc.sql(COLUMNS + FROM + where + SORT.orderBy(pageable.getSort()) + " LIMIT :limit OFFSET :offset")
+                        .params(params)
+                        .param("limit", pageable.getPageSize())
+                        .param("offset", pageable.getOffset())
+                        .query(JdbcAllocationQueries::allocation)
+                        .list();
+        return new PageImpl<>(items, pageable, total);
+    }
+
+    @Override
+    public Optional<AllocationView> find(UUID id) {
+        return jdbc.sql(COLUMNS + FROM + "WHERE a.id = :id")
+                .param("id", id)
+                .query(JdbcAllocationQueries::allocation)
+                .optional();
+    }
+
+    @Override
+    public List<AllocationView.Event> findEvents(UUID allocationId) {
+        return jdbc.sql("""
+                        SELECT ev.action, ev.quantity, ev.reason, ev.acted_by, u.name AS acted_by_name, ev.acted_at
+                        FROM allocation.allocation_events ev
+                        LEFT JOIN auth.users u ON u.id = ev.acted_by
+                        WHERE ev.allocation_id = :id
+                        ORDER BY ev.acted_at, ev.id
+                        """)
+                .param("id", allocationId)
+                .query((rs, n) -> new AllocationView.Event(
+                        AllocationAction.valueOf(rs.getString("action")),
+                        rs.getInt("quantity"),
+                        rs.getString("reason"),
+                        user(rs, "acted_by", "acted_by_name"),
+                        seoul(rs.getObject("acted_at", OffsetDateTime.class))))
+                .list();
+    }
+
+    @Override
+    public Map<UUID, Long> allocatedByProduct(Collection<UUID> productIds) {
+        Map<UUID, Long> result = new HashMap<>();
+        jdbc.sql("""
+                        SELECT product_id, sum(quantity - consumed_quantity) AS allocated
+                        FROM allocation.allocations
+                        WHERE product_id IN (:ids) AND status = 'ACTIVE' AND source_type = 'STOCK'
+                        GROUP BY product_id
+                        """)
+                .param("ids", productIds)
+                .query((rs, n) -> result.put(rs.getObject("product_id", UUID.class), rs.getLong("allocated")))
+                .list();
+        return result;
+    }
+
+    /** 자사 창고 정상 재고와 활성 보유 배정을 소유마다 맞춘다. 장비는 정상(IN_STOCK)·자사 창고·활성 배정 없음. */
+    @Override
+    public AvailableView findAvailable(UUID productId, OwnerType ownerType, UUID ownerPartnerId) {
+        Map<String, Object> params = new HashMap<>();
+        params.put("productId", productId);
+        String ownerOf = ownerConditions("t", ownerType, ownerPartnerId, params);
+        List<AvailableView.Owner> owners = jdbc.sql("""
+                        SELECT t.owner_type, t.owner_partner_id, op.partner_name AS op_name,
+                               sum(t.stock) AS stock_qty, sum(t.allocated) AS allocated_qty
+                        FROM (SELECT b.owner_type, b.owner_partner_id, b.quantity AS stock, 0 AS allocated
+                              FROM inventory.stock_balances b
+                              JOIN warehouse.locations l ON l.id = b.location_id AND l.location_type = 'INTERNAL'
+                              WHERE b.product_id = :productId AND b.stock_condition = 'AVAILABLE'
+                              UNION ALL
+                              SELECT a.owner_type, a.owner_partner_id, 0, a.quantity - a.consumed_quantity
+                              FROM allocation.allocations a
+                              WHERE a.product_id = :productId AND a.status = 'ACTIVE' AND a.source_type = 'STOCK') t
+                        LEFT JOIN partner.partners op ON op.id = t.owner_partner_id
+                        WHERE TRUE
+                        """ + ownerOf + """
+                        GROUP BY t.owner_type, t.owner_partner_id, op.partner_name
+                        HAVING sum(t.stock) > 0 OR sum(t.allocated) > 0
+                        ORDER BY t.owner_type, op.partner_name NULLS FIRST
+                        """)
+                .params(params)
+                .query((rs, n) -> {
+                    long stock = rs.getLong("stock_qty");
+                    long allocated = rs.getLong("allocated_qty");
+                    return new AvailableView.Owner(
+                            OwnerType.valueOf(rs.getString("owner_type")),
+                            partner(rs, "owner_partner_id", "op_name"),
+                            stock,
+                            allocated,
+                            Math.max(0, stock - allocated));
+                })
+                .list();
+        List<AvailableView.Equipment> equipment = jdbc.sql(
+                        """
+                        SELECT e.id, e.serial_no, e.owner_type, e.owner_partner_id, op.partner_name AS op_name,
+                               l.id AS l_id, l.location_code, l.location_name, l.location_type
+                        FROM equipment.equipment e
+                        JOIN warehouse.locations l ON l.id = e.current_location_id AND l.location_type = 'INTERNAL'
+                        LEFT JOIN partner.partners op ON op.id = e.owner_partner_id
+                        WHERE e.product_id = :productId AND e.status = 'IN_STOCK'
+                          AND NOT EXISTS (SELECT 1 FROM allocation.allocations a
+                                          WHERE a.equipment_id = e.id AND a.status = 'ACTIVE')
+                        """ + ownerConditions("e", ownerType, ownerPartnerId, params) + """
+                        ORDER BY l.location_code, e.serial_no NULLS LAST, e.id
+                        """)
+                .params(params)
+                .query((rs, n) -> new AvailableView.Equipment(
+                        new EquipmentRef(rs.getObject("id", UUID.class), rs.getString("serial_no")),
+                        OwnerType.valueOf(rs.getString("owner_type")),
+                        partner(rs, "owner_partner_id", "op_name"),
+                        new LocationRef(
+                                rs.getObject("l_id", UUID.class),
+                                rs.getString("location_code"),
+                                rs.getString("location_name"),
+                                rs.getString("location_type"))))
+                .list();
+        long available = owners.stream()
+                .mapToLong(AvailableView.Owner::availableQuantity)
+                .sum();
+        return new AvailableView(productId, available, owners, equipment);
+    }
+
+    private static String ownerConditions(
+            String alias, OwnerType ownerType, UUID ownerPartnerId, Map<String, Object> params) {
+        StringBuilder sql = new StringBuilder();
+        if (ownerType != null) {
+            sql.append("AND ").append(alias).append(".owner_type = :ownerType\n");
+            params.put("ownerType", ownerType.name());
+        }
+        if (ownerPartnerId != null) {
+            sql.append("AND ").append(alias).append(".owner_partner_id = :ownerPartnerId\n");
+            params.put("ownerPartnerId", ownerPartnerId);
+        }
+        return sql.toString();
+    }
+
+    private static AllocationView allocation(ResultSet rs, int rowNum) throws SQLException {
+        AllocationStatus status = AllocationStatus.valueOf(rs.getString("status"));
+        int quantity = rs.getInt("quantity");
+        int consumed = rs.getInt("consumed_quantity");
+        UUID projectId = rs.getObject("project_id", UUID.class);
+        UUID equipmentId = rs.getObject("equipment_id", UUID.class);
+        return new AllocationView(
+                rs.getObject("id", UUID.class),
+                new AllocationTargetRef(
+                        AllocationTarget.valueOf(rs.getString("target_type")),
+                        projectId == null
+                                ? null
+                                : new ProjectRef(
+                                        projectId, rs.getString("project_code"), rs.getString("project_name"))),
+                new ProductRef(
+                        rs.getObject("product_id", UUID.class),
+                        rs.getString("item_code"),
+                        rs.getString("product_name")),
+                AllocationSource.valueOf(rs.getString("source_type")),
+                rs.getString("owner_type") == null ? null : OwnerType.valueOf(rs.getString("owner_type")),
+                partner(rs, "owner_partner_id", "op_name"),
+                equipmentId == null ? null : new EquipmentRef(equipmentId, rs.getString("serial_no")),
+                quantity,
+                consumed,
+                status == AllocationStatus.ACTIVE ? quantity - consumed : 0,
+                status,
+                rs.getString("note"),
+                user(rs, "created_by", "created_by_name"),
+                seoul(rs.getObject("created_at", OffsetDateTime.class)),
+                seoul(rs.getObject("updated_at", OffsetDateTime.class)),
+                rs.getInt("version"),
+                null);
+    }
+
+    private static PartnerRef partner(ResultSet rs, String idColumn, String nameColumn) throws SQLException {
+        UUID id = rs.getObject(idColumn, UUID.class);
+        return id == null ? null : new PartnerRef(id, rs.getString(nameColumn));
+    }
+
+    private static UserRef user(ResultSet rs, String idColumn, String nameColumn) throws SQLException {
+        UUID id = rs.getObject(idColumn, UUID.class);
+        return id == null ? null : new UserRef(id, rs.getString(nameColumn));
+    }
+
+    private static OffsetDateTime seoul(OffsetDateTime value) {
+        return value == null ? null : value.atZoneSameInstant(SEOUL).toOffsetDateTime();
+    }
+}

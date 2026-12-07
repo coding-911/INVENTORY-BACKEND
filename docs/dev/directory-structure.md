@@ -184,7 +184,7 @@ admin ──(ReviewDecided 이벤트)──▶ 대상 모듈이 승인·반려 �
 | inventory | product, warehouse, partner(소유 업체·상대 거래처), admin, user, common |
 | equipment | product, warehouse, inventory, partner, project(기준일 전 납품 장비), admin, user, common |
 | project | product, partner, inventory(월 마감 여부, api만), admin(변경 이력 제공), user, common |
-| allocation | inventory, equipment, project, delivery, product, admin(배정 해제 알림), user, common |
+| allocation | inventory, equipment, warehouse·partner(조회 표시), project, delivery, product, admin(배정 해제 알림), user, common |
 | delivery | project, inventory, equipment, product, partner, user, common. allocation·loan은 모른다 (규칙 8) |
 | loan | inventory, equipment, allocation, project, delivery(정산 방식 바꾸기의 납품 회차), partner, product, admin, user, common |
 | cost | project, product, loan, inventory, delivery, equipment, allocation(마진·재고 평가액 계산), admin(금액 변경 이력), user, common |
@@ -203,7 +203,7 @@ admin ──(ReviewDecided 이벤트)──▶ 대상 모듈이 승인·반려 �
 5. **삭제는 그 데이터를 가진 모듈 안에서 끝난다.** 삭제 표시는 각 테이블의 `deleted_at`·`deleted_by`이고, 여러 모듈을 모으는 삭제 목록·삭제 기록은 없다. 삭제는 되돌리지 않는다. 예외인 거래 문서·대차 문서 복구(PRJ-05)도 각각 project·loan이 한다. 복구가 입출고·배정·납품·정산을 다시 만들지 않는다 (NFR-05, INV-54)
 6. **순환 의존 금지. 아래 모듈(의존을 받는 쪽, 먼저 만드는 단계)은 위 모듈을 모른다.** 같은 트랜잭션의 후속 처리는 아래 모듈이 동기 이벤트를 발행하고 위 모듈이 받는다. 리스너가 예외를 던지면 전체가 롤백된다.
 7. **아래 모듈이 위 모듈의 답이 필요하면 확인 인터페이스를 쓴다.** 아래 모듈 `api/`에 인터페이스를 두고(예: product의 "이 제품을 쓰는 곳이 있나") 위 모듈이 구현한다. 아래 모듈은 구현 목록을 주입받아 모아 부른다. 목록 응답에 붙는 값(배정 수량, 금액, 첨부 수)은 id 여러 개를 한 번에 묻는다. 조회 SQL(`…Queries` 구현)은 의존이 허용된 아래 모듈의 테이블을 JOIN해 필터·정렬·표시에 쓸 수 있다. 쓰기와 업무 검사(사용 여부 확인·잠금)는 그 모듈의 `api`로만 한다. 위 모듈 테이블을 읽는 SQL은 admin 정합성 점검에만 쓴다.
-8. **업무 모듈끼리도 단계 순서를 지킨다.** 창고 출고의 배정 소진과 발주 입고의 예정 배정 전환은 delivery가 동기 이벤트를 내고 allocation이 처리한다(`ALLOCATION_SHORTAGE`도 allocation이 낸다). 현장 직납의 대차 이동 수량은 delivery 이벤트를 loan이 받아 올리고, 정산 방식 바꾸기의 납품 회차는 loan이 delivery api를 불러 만든다. 2단계에 만든 delivery는 3단계 모듈이 들어와도 바뀌지 않는다 (2026-11-24).
+8. **업무 모듈끼리도 단계 순서를 지킨다.** 배정 검사와 창고 출고의 배정 소진은 inventory가 원장을 쓰며 자기 `api/StockAllocations`를 부르고 allocation이 구현한다(규칙 7). 그래야 API 명세서 1.10 순서(실사 잠금 → 배정 소진 → 재고 잠금)와 모든 재고 처리의 배정 검사(INV-36)를 한곳에서 지킨다. 발주 입고의 예정 배정 전환은 delivery가 동기 이벤트를 내고 allocation이 처리한다. 현장 직납의 대차 이동 수량은 delivery 이벤트를 loan이 받아 올리고, 정산 방식 바꾸기의 납품 회차는 loan이 delivery api를 불러 만든다. 2단계에 만든 delivery는 3단계 모듈이 들어와도 바뀌지 않는다 (2026-11-24).
 
 **검증 테스트**
 

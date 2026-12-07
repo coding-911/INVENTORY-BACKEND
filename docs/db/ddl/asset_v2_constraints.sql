@@ -2,7 +2,7 @@
 -- 재고관리 시스템 PostgreSQL DDL — ② 추후 수정용 (v2, 제약 추가)
 -- 생성: 2026-11-26 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
--- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V24가 적용된 DB)
+-- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V25가 적용된 DB)
 -- 내용: v1에서 뺀 CHECK·UNIQUE·부분 유니크 + 보강 제안 P1~P5
 -- 주의: ADD CONSTRAINT는 기존 데이터를 검사한다. 위반 데이터가 있으면 실패하고
 --       전체가 롤백되므로, 실패 메시지의 제약 이름으로 데이터를 정리한 뒤 다시 실행한다.
@@ -78,17 +78,6 @@ ALTER TABLE project.trade_documents ADD CONSTRAINT ck_trade_documents_2 CHECK (s
 
 -- project.trade_lines — 거래 품목
 ALTER TABLE project.trade_lines ADD CONSTRAINT ck_trade_lines_5 CHECK (route IN ('WAREHOUSE', 'DIRECT'));
-
--- allocation.allocations — 배정
-ALTER TABLE allocation.allocations ADD CONSTRAINT ck_allocations_3 CHECK (target_type IN ('PROJECT', 'LOAN_REPAY'));
-ALTER TABLE allocation.allocations ADD CONSTRAINT ck_allocations_4 CHECK ((target_type = 'PROJECT' AND project_id IS NOT NULL) OR (target_type = 'LOAN_REPAY' AND loan_document_id IS NOT NULL));
-ALTER TABLE allocation.allocations ADD CONSTRAINT ck_allocations_5 CHECK (source_type IN ('STOCK', 'RECEIVED', 'PLANNED'));
-ALTER TABLE allocation.allocations ADD CONSTRAINT ck_allocations_6 CHECK (source_type = 'STOCK' OR source_trade_line_id IS NOT NULL);
-ALTER TABLE allocation.allocations ADD CONSTRAINT ck_allocations_7 CHECK (owner_type IS NULL OR owner_type IN ('OWN', 'THIRD_PARTY'));
-ALTER TABLE allocation.allocations ADD CONSTRAINT ck_allocations_8 CHECK (status IN ('ACTIVE', 'RELEASED', 'CONSUMED'));
-
--- allocation.allocation_events — 배정 이력
-ALTER TABLE allocation.allocation_events ADD CONSTRAINT ck_allocation_events_1 CHECK (action IN ('ALLOCATE', 'CHANGE', 'RELEASE', 'CONSUME', 'CONVERT'));
 
 -- delivery.deliveries — 납품 회차
 ALTER TABLE delivery.deliveries ADD CONSTRAINT ck_deliveries_1 CHECK (route IN ('WAREHOUSE', 'DIRECT'));
@@ -173,16 +162,10 @@ CREATE UNIQUE INDEX ux_review_requests_pending ON admin.review_requests (request
 ALTER TABLE admin.notifications ADD CONSTRAINT ck_notifications_1 CHECK (notification_type IN ('REVIEW_REQUESTED', 'REVIEW_REJECTED', 'INTEGRITY_ALERT', 'ALLOCATION_RELEASED', 'WARRANTY_EXPIRING'));
 
 -- ---------------------------------------------------------------- 보강 제안 P1~P5 (불변 조건 목록 9절)
--- P1 장비 1대에 활성 배정 1건(INV-24)
-CREATE UNIQUE INDEX ux_allocations_active_equipment
-    ON allocation.allocations (equipment_id)
-    WHERE status = 'ACTIVE' AND equipment_id IS NOT NULL;
 -- P2 시리얼 장비 원장 줄은 수량 ±1(INV-19)
 ALTER TABLE inventory.ledger_entries ADD CONSTRAINT ck_ledger_entries_equipment_unit CHECK (equipment_id IS NULL OR quantity_delta IN (1, -1));
 -- P2 시리얼 장비 납품 줄은 수량 1(INV-19)
 ALTER TABLE delivery.delivery_lines ADD CONSTRAINT ck_delivery_lines_equipment_unit CHECK (equipment_id IS NULL OR quantity = 1);
--- P2 시리얼 장비 배정은 수량 1(INV-19)
-ALTER TABLE allocation.allocations ADD CONSTRAINT ck_allocations_equipment_unit CHECK (equipment_id IS NULL OR quantity = 1);
 -- P3 원화 단가는 환율 1(INV-52)
 ALTER TABLE cost.line_prices ADD CONSTRAINT ck_line_prices_krw_rate CHECK (currency <> 'KRW' OR exchange_rate = 1);
 -- P3 원화 부대비용은 환율 1(INV-52)

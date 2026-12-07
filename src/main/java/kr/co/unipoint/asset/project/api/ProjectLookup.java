@@ -9,6 +9,15 @@ public interface ProjectLookup {
     /** 프로젝트 행을 공유 잠금(FOR SHARE)한다. 잠근 동안 프로젝트 삭제가 기다린다. 없거나 삭제됐으면 false. 호출하는 쪽 트랜잭션 안에서 부른다. */
     boolean lockExists(UUID projectId);
 
+    /** 프로젝트 행을 공유 잠금(FOR SHARE)하고 상태를 준다. 잠근 동안 상태 바꾸기·삭제가 기다린다. 없거나 삭제됐으면 빈 값. */
+    Optional<ProjectState> lockState(UUID projectId);
+
+    /**
+     * @param status {@code ACTIVE}·{@code COMPLETED}·{@code CANCELLED}
+     * @param stock 스탁 상시 프로젝트인지(INV-65)
+     */
+    record ProjectState(UUID id, String status, boolean stock) {}
+
     /** 삭제되지 않은 거래 문서. */
     Optional<DocumentRef> findDocument(UUID documentId);
 

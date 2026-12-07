@@ -1,0 +1,67 @@
+package kr.co.unipoint.asset.allocation.application;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+import kr.co.unipoint.asset.allocation.application.Refs.AllocationTargetRef;
+import kr.co.unipoint.asset.allocation.application.Refs.EquipmentRef;
+import kr.co.unipoint.asset.allocation.application.Refs.PartnerRef;
+import kr.co.unipoint.asset.allocation.application.Refs.ProductRef;
+import kr.co.unipoint.asset.allocation.application.Refs.UserRef;
+import kr.co.unipoint.asset.allocation.domain.AllocationAction;
+import kr.co.unipoint.asset.allocation.domain.AllocationSource;
+import kr.co.unipoint.asset.allocation.domain.AllocationStatus;
+import kr.co.unipoint.asset.inventory.api.OwnerType;
+
+/**
+ * 배정 하나 (응답 객체 {@code Allocation}, API 명세서 3절).
+ *
+ * @param ownerPartner 타사 소유면 소유 업체, 아니면 null
+ * @param equipment 장비 배정이면 그 장비, 아니면 null
+ * @param remainingQuantity 활성이면 배정 수량 − 소진 수량, 아니면 0
+ * @param events 상세에만 넣는다(오래된 것부터). 목록은 null
+ */
+public record AllocationView(
+        UUID id,
+        AllocationTargetRef target,
+        ProductRef product,
+        AllocationSource sourceType,
+        OwnerType ownerType,
+        PartnerRef ownerPartner,
+        EquipmentRef equipment,
+        int quantity,
+        int consumedQuantity,
+        int remainingQuantity,
+        AllocationStatus status,
+        String note,
+        UserRef createdBy,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt,
+        int version,
+        List<Event> events) {
+
+    public AllocationView withEvents(List<Event> list) {
+        return new AllocationView(
+                id,
+                target,
+                product,
+                sourceType,
+                ownerType,
+                ownerPartner,
+                equipment,
+                quantity,
+                consumedQuantity,
+                remainingQuantity,
+                status,
+                note,
+                createdBy,
+                createdAt,
+                updatedAt,
+                version,
+                List.copyOf(list));
+    }
+
+    /** 배정 이력 한 줄. 수량의 뜻은 {@link AllocationAction}. */
+    public record Event(
+            AllocationAction action, int quantity, String reason, UserRef actedBy, OffsetDateTime actedAt) {}
+}

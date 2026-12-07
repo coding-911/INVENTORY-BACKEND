@@ -7,6 +7,8 @@ import java.util.UUID;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
+import kr.co.unipoint.asset.inventory.api.StockAllocations;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -18,15 +20,26 @@ public class StockQueryService {
 
     private final InventoryQueries queries;
     private final SerialEquipments equipments;
+    private final ObjectProvider<StockAllocations> allocations;
 
-    StockQueryService(InventoryQueries queries, SerialEquipments equipments) {
+    StockQueryService(
+            InventoryQueries queries, SerialEquipments equipments, ObjectProvider<StockAllocations> allocations) {
         this.queries = queries;
         this.equipments = equipments;
+        this.allocations = allocations;
     }
 
+    /** 제품별로 묶으면 페이지의 제품 배정 수량을 allocation에 한 번에 묻는다. */
     @Transactional(readOnly = true)
     public Page<StockBalanceView> stock(StockFilter filter, StockGrouping grouping, Pageable pageable) {
-        return queries.findStock(filter, grouping, pageable);
+        Page<StockBalanceView> page = queries.findStock(filter, grouping, pageable);
+        StockAllocations found = allocations.getIfAvailable();
+        if (grouping != StockGrouping.PRODUCT || found == null || page.isEmpty()) {
+            return page;
+        }
+        Map<UUID, Long> allocated = found.allocatedByProduct(
+                page.stream().map(v -> v.product().id()).toList());
+        return page.map(v -> v.withAllocated(allocated));
     }
 
     @Transactional(readOnly = true)

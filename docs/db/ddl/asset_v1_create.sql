@@ -4,8 +4,8 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V24를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
--- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5
+-- 구조: Flyway V1~V25를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5(Flyway가 건 것 빼고)
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
 
@@ -591,7 +591,13 @@ CREATE TABLE allocation.allocations (
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT pk_allocations PRIMARY KEY (id),
     CONSTRAINT ck_allocations_1 CHECK (quantity > 0),
-    CONSTRAINT ck_allocations_2 CHECK (consumed_quantity >= 0 AND consumed_quantity <= quantity)
+    CONSTRAINT ck_allocations_2 CHECK (consumed_quantity >= 0 AND consumed_quantity <= quantity),
+    CONSTRAINT ck_allocations_3 CHECK (target_type IN ('PROJECT', 'LOAN_REPAY')),
+    CONSTRAINT ck_allocations_4 CHECK ((target_type = 'PROJECT' AND project_id IS NOT NULL) OR (target_type = 'LOAN_REPAY' AND loan_document_id IS NOT NULL)),
+    CONSTRAINT ck_allocations_5 CHECK (source_type IN ('STOCK', 'RECEIVED', 'PLANNED')),
+    CONSTRAINT ck_allocations_6 CHECK (source_type = 'STOCK' OR source_trade_line_id IS NOT NULL),
+    CONSTRAINT ck_allocations_7 CHECK (owner_type IS NULL OR owner_type IN ('OWN', 'THIRD_PARTY')),
+    CONSTRAINT ck_allocations_8 CHECK (status IN ('ACTIVE', 'RELEASED', 'CONSUMED'))
 );
 
 CREATE TABLE allocation.allocation_events (
@@ -602,7 +608,8 @@ CREATE TABLE allocation.allocation_events (
     reason text,
     acted_by uuid NOT NULL,
     acted_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT pk_allocation_events PRIMARY KEY (id)
+    CONSTRAINT pk_allocation_events PRIMARY KEY (id),
+    CONSTRAINT ck_allocation_events_1 CHECK (action IN ('ALLOCATE', 'CHANGE', 'RELEASE', 'CONSUME', 'CONVERT'))
 );
 
 CREATE TABLE delivery.deliveries (
@@ -1182,6 +1189,14 @@ CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents 
 CREATE SEQUENCE delivery.sq_deliveries_no;
 -- 같은 항목·대상의 열린 결과는 하나(V23, INV-78)
 CREATE UNIQUE INDEX ux_integrity_check_results_open ON admin.integrity_check_results (check_code, target_type, target_key) WHERE resolved_at IS NULL;
+
+-- ---------------------------------------------------------------- 보강 제안 중 Flyway가 건 것
+-- P1 장비 1대에 활성 배정 1건(V25, INV-24)
+CREATE UNIQUE INDEX ux_allocations_active_equipment
+    ON allocation.allocations (equipment_id)
+    WHERE status = 'ACTIVE' AND equipment_id IS NOT NULL;
+-- P2 시리얼 장비 배정은 수량 1(V25, INV-19)
+ALTER TABLE allocation.allocations ADD CONSTRAINT ck_allocations_equipment_unit CHECK (equipment_id IS NULL OR quantity = 1);
 
 -- ---------------------------------------------------------------- 주석
 COMMENT ON TABLE auth.users IS '사용자';
@@ -1975,6 +1990,15 @@ COMMIT;
 --   ck_period_closing_events_1                 마감·해제 동작 값(V23, 테이블 정의서 4.4)
 --   ck_integrity_check_results_1               해결 시각은 처음 발견 뒤(V23, INV-78)
 --   ux_integrity_check_results_open            같은 항목·대상의 열린 결과는 하나(V23, INV-78)
+--   ck_allocations_3                           배정 대상 값(V25, 테이블 정의서 5.6)
+--   ck_allocations_4                           대상별 프로젝트·대차 문서 필수(V25, 테이블 정의서 5.6)
+--   ck_allocations_5                           배정 출처 값(V25, 테이블 정의서 5.6)
+--   ck_allocations_6                           입고·예정 배정은 출처 거래 줄 필수(V25, 테이블 정의서 5.6)
+--   ck_allocations_7                           배정 소유 값(V25, INV-35)
+--   ck_allocations_8                           배정 상태 값(V25, 테이블 정의서 5.6)
+--   ck_allocation_events_1                     배정 이력 동작 값(V25, 테이블 정의서 5.7)
+--   ux_allocations_active_equipment            장비 1대에 활성 배정 1건(V25, INV-24)
+--   ck_allocations_equipment_unit              시리얼 장비 배정은 수량 1(V25, INV-19)
 
 -- 운영 계정 권한 (원장 보호, INV-01):
 -- REVOKE UPDATE, DELETE ON inventory.ledger_entries FROM app_user;

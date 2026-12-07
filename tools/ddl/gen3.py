@@ -52,8 +52,8 @@ CORE = {
 }
 
 # ---------------------------------------------------------------- 나중 Flyway 마이그레이션이 처음부터 건 제약 (v1에 포함)
-# 개발을 시작한 뒤 DB 구조의 원본은 Flyway다. 아래는 V3·V5·V9–V23이 이미 걸었으므로(V24는 데이터만 고침) v2로 미루지 않는다.
-# 그래서 v1 파일 = Flyway V1~V24를 적용한 DB와 같은 구조다 (verify.sh가 비교).
+# 개발을 시작한 뒤 DB 구조의 원본은 Flyway다. 아래는 V3·V5·V9–V23·V25가 이미 걸었으므로(V24는 데이터만 고침) v2로 미루지 않는다.
+# 그래서 v1 파일 = Flyway V1~V25를 적용한 DB와 같은 구조다 (verify.sh가 비교).
 APPLIED = {
     "ux_spring_session_session_id": "세션 ID로 세션 1개를 찾는다(V3, Spring Session JDBC)",
     "ck_roles_code": "역할 코드는 대문자·숫자·밑줄(V5, #106)",
@@ -79,6 +79,19 @@ APPLIED = {
     "ck_period_closing_events_1": "마감·해제 동작 값(V23, 테이블 정의서 4.4)",
     "ck_integrity_check_results_1": "해결 시각은 처음 발견 뒤(V23, INV-78)",
     "ux_integrity_check_results_open": "같은 항목·대상의 열린 결과는 하나(V23, INV-78)",
+    "ck_allocations_3": "배정 대상 값(V25, 테이블 정의서 5.6)",
+    "ck_allocations_4": "대상별 프로젝트·대차 문서 필수(V25, 테이블 정의서 5.6)",
+    "ck_allocations_5": "배정 출처 값(V25, 테이블 정의서 5.6)",
+    "ck_allocations_6": "입고·예정 배정은 출처 거래 줄 필수(V25, 테이블 정의서 5.6)",
+    "ck_allocations_7": "배정 소유 값(V25, INV-35)",
+    "ck_allocations_8": "배정 상태 값(V25, 테이블 정의서 5.6)",
+    "ck_allocation_events_1": "배정 이력 동작 값(V25, 테이블 정의서 5.7)",
+}
+
+# 보강 제안 중 Flyway가 이미 건 것 (v1에 포함, v2에서 뺀다)
+APPLIED_PROPOSALS = {
+    "ux_allocations_active_equipment": "장비 1대에 활성 배정 1건(V25, INV-24)",
+    "ck_allocations_equipment_unit": "시리얼 장비 배정은 수량 1(V25, INV-19)",
 }
 
 # ---------------------------------------------------------------- 보강 제안 P1~P5 (v2·운영본에만)
@@ -260,9 +273,21 @@ def deferred_alters():
     return out
 
 
-def proposals():
+def applied_proposals():
+    out = ["-- ---------------------------------------------------------------- 보강 제안 중 Flyway가 건 것"]
+    for pid, name, desc, stmt in PROPOSALS:
+        if name in APPLIED_PROPOSALS:
+            out.append(f"-- {pid} {APPLIED_PROPOSALS[name]}")
+            out.append(stmt)
+    out.append("")
+    return out
+
+
+def proposals(include=lambda name: True):
     out = ["-- ---------------------------------------------------------------- 보강 제안 P1~P5 (불변 조건 목록 9절)"]
     for pid, name, desc, stmt in PROPOSALS:
+        if not include(name):
+            continue
         out.append(f"-- {pid} {desc}")
         out.append(stmt)
     out.append("")
@@ -281,13 +306,14 @@ def gen_v1():
     out = header("① 처음 생성용 (v1)", [
         "포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터",
         "      + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고",
-        "구조: Flyway V1~V24를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다",
-        "제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5",
+        "구조: Flyway V1~V25를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다",
+        "제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5(Flyway가 건 것 빼고)",
         "      → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다"])
     out += ["BEGIN;", ""]
     out += create_tables(is_core)
     out += foreign_keys_and_indexes()
     out += extras(is_core, "핵심 제약 (트리거·부분 유니크)")
+    out += applied_proposals()
     out += comments()
     out.append(SEED_PG)
     out.append("COMMIT;")
@@ -296,7 +322,7 @@ def gen_v1():
     for name, why in CORE.items():
         out.append(f"--   {name:<42} {why}")
     out.append("-- 나중 Flyway 마이그레이션이 처음부터 건 제약 (v2로 미루지 않음)")
-    for name, why in APPLIED.items():
+    for name, why in (APPLIED | APPLIED_PROPOSALS).items():
         out.append(f"--   {name:<42} {why}")
     out.append("")
     out += GRANT_NOTE
@@ -305,7 +331,7 @@ def gen_v1():
 
 def gen_v2():
     out = header("② 추후 수정용 (v2, 제약 추가)", [
-        "전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V24가 적용된 DB)",
+        "전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V25가 적용된 DB)",
         "내용: v1에서 뺀 CHECK·UNIQUE·부분 유니크 + 보강 제안 P1~P5",
         "주의: ADD CONSTRAINT는 기존 데이터를 검사한다. 위반 데이터가 있으면 실패하고",
         "      전체가 롤백되므로, 실패 메시지의 제약 이름으로 데이터를 정리한 뒤 다시 실행한다.",
@@ -313,7 +339,7 @@ def gen_v2():
     out += ["BEGIN;", ""]
     out.append("-- ---------------------------------------------------------------- v1에서 미룬 제약")
     out += deferred_alters()
-    out += proposals()
+    out += proposals(lambda name: name not in APPLIED_PROPOSALS)
     out.append("COMMIT;")
     return "\n".join(out) + "\n"
 

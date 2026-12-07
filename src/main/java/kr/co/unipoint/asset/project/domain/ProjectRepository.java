@@ -15,5 +15,8 @@ public interface ProjectRepository {
     /** 행을 공유 잠금(FOR SHARE)하고 상태를 준다. 문서를 새로 붙이기 전에 부른다. 없거나 삭제됐으면 빈 값. */
     Optional<ProjectStatus> lockStatus(UUID id);
 
+    /** 삭제된 것은 없다고 본다. 행을 공유 잠금(PESSIMISTIC_READ = FOR SHARE)한다. 다른 모듈이 프로젝트를 가리키는 기록을 만들기 전에 부른다. */
+    Optional<Project> findForShare(UUID id);
+
     Project saveAndFlush(Project project);
 }

@@ -13,9 +13,12 @@ import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.Issue;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.IssueLine;
+import kr.co.unipoint.asset.inventory.api.OwnedProduct;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.DeliveryEvent;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.EquipmentAt;
+import kr.co.unipoint.asset.inventory.api.StockAllocations;
+import kr.co.unipoint.asset.inventory.api.StockAllocations.IssuedStock;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
 import kr.co.unipoint.asset.inventory.domain.LedgerEntry;
 import kr.co.unipoint.asset.inventory.domain.StockKey;
@@ -26,10 +29,12 @@ import kr.co.unipoint.asset.product.api.ProductLookup;
 import kr.co.unipoint.asset.product.api.ProductSnapshot;
 import kr.co.unipoint.asset.warehouse.api.LocationLookup;
 import kr.co.unipoint.asset.warehouse.api.LocationSnapshot;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
- * 창고 출고({@link InventoryCommands#issue}, 재고 원장 처리 규칙 4절 ISSUE). 검사 순서와 오류는 인터페이스를 본다. 정상 재고만 내보내고, 사용 중지된 제품·위치의
+ * 창고 출고({@link InventoryCommands#issue}, 재고 원장 처리 규칙 4절 ISSUE). 검사 순서와 오류는 인터페이스를 본다. 실사 잠금 뒤 재고 행을 잠그기 전에 그
+ * 프로젝트의 보유 배정을 먼저 소진하고({@link StockAllocations#consumeForIssue}), 남은 수량은 배정되지 않은 재고에서 낸다(INV-36). 정상 재고만 내보내고, 사용 중지된 제품·위치의
  * 재고도 내보낼 수 있다(INV-70은 새로 들이는 것만 막는다).
  */
 @Component
@@ -39,12 +44,19 @@ class InventoryIssues {
     private final ProductLookup products;
     private final LocationLookup locations;
     private final SerialEquipments equipments;
+    private final ObjectProvider<StockAllocations> allocations;
 
-    InventoryIssues(StockLedger ledger, ProductLookup products, LocationLookup locations, SerialEquipments equipments) {
+    InventoryIssues(
+            StockLedger ledger,
+            ProductLookup products,
+            LocationLookup locations,
+            SerialEquipments equipments,
+            ObjectProvider<StockAllocations> allocations) {
         this.ledger = ledger;
         this.products = products;
         this.locations = locations;
         this.equipments = equipments;
+        this.allocations = allocations;
     }
 
     UUID issue(Issue issue, String requestId, boolean canCorrectRecords, UUID actorId) {
@@ -86,11 +98,20 @@ class InventoryIssues {
             }
         }
         ledger.checkCounting(keys, canCorrectRecords);
+        allocations.ifAvailable(a -> a.consumeForIssue(
+                issue.projectId(),
+                lines.stream()
+                        .map(line -> new IssuedStock(
+                                new OwnedProduct(line.productId(), line.ownerType(), line.ownerPartnerId()),
+                                line.quantity(),
+                                line.equipmentIds()))
+                        .toList(),
+                actorId));
         StockPosting posting = new StockPosting();
         for (int i = 0; i < lines.size(); i++) {
             posting.add(keys.get(i), -lines.get(i).quantity());
         }
-        ledger.apply(posting, date);
+        ledger.apply(posting, date, true);
         List<EquipmentAt> expected = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             StockKey key = keys.get(i);
