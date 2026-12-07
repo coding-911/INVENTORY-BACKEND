@@ -2,6 +2,7 @@ package kr.co.unipoint.asset.product.application;
 
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import kr.co.unipoint.asset.product.api.ProductOpenUsage;
@@ -34,6 +35,15 @@ class ProductUsages {
 
     boolean hasHistory(UUID productId) {
         return !withHistory(Set.of(productId)).isEmpty();
+    }
+
+    /** 이 품목군들을 범위로 잡은 진행 중·승인 대기 실사의 번호 (INV-48). */
+    List<String> countingCategories(Collection<UUID> categoryIds) {
+        return usages.orderedStream()
+                .flatMap(usage -> usage.countingCategories(categoryIds).stream())
+                .distinct()
+                .sorted()
+                .toList();
     }
 
     /** 사용 중지를 막는 남은 양의 합 (INV-71). */

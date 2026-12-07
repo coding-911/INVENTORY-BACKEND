@@ -7,7 +7,6 @@ import java.util.UUID;
 import kr.co.unipoint.asset.inventory.application.Refs.UserRef;
 import kr.co.unipoint.asset.inventory.application.StockCountView.LineView;
 import kr.co.unipoint.asset.inventory.application.StockCountView.ScopeView;
-import kr.co.unipoint.asset.inventory.domain.StockCountScopeType;
 import kr.co.unipoint.asset.inventory.domain.StockCountStatus;
 
 /**
@@ -20,7 +19,6 @@ import kr.co.unipoint.asset.inventory.domain.StockCountStatus;
 public record StockCountResponse(
         UUID id,
         String countNo,
-        StockCountScopeType scopeType,
         List<ScopeView> scopes,
         LocalDate baseDate,
         UserRef assignee,

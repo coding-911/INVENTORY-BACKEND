@@ -46,11 +46,12 @@ ALTER TABLE inventory.period_closings ADD CONSTRAINT ck_period_closings_1 CHECK 
 ALTER TABLE inventory.period_closing_events ADD CONSTRAINT ck_period_closing_events_1 CHECK (action IN ('CLOSE', 'REOPEN'));
 
 -- inventory.stock_counts — 재고 실사
-ALTER TABLE inventory.stock_counts ADD CONSTRAINT ck_stock_counts_1 CHECK (scope_type IN ('LOCATION', 'PRODUCT'));
-ALTER TABLE inventory.stock_counts ADD CONSTRAINT ck_stock_counts_2 CHECK (status IN ('PREPARED', 'IN_PROGRESS', 'REVIEW', 'APPROVED', 'CANCELLED'));
+ALTER TABLE inventory.stock_counts ADD CONSTRAINT ck_stock_counts_1 CHECK (status IN ('PREPARED', 'IN_PROGRESS', 'REVIEW', 'APPROVED', 'CANCELLED'));
 
 -- inventory.stock_count_scopes — 실사 잠금 범위
-ALTER TABLE inventory.stock_count_scopes ADD CONSTRAINT ck_stock_count_scopes_1 CHECK (location_id IS NOT NULL OR product_id IS NOT NULL);
+ALTER TABLE inventory.stock_count_scopes ADD CONSTRAINT ck_stock_count_scopes_1 CHECK (warehouse_id IS NULL OR location_id IS NULL);
+ALTER TABLE inventory.stock_count_scopes ADD CONSTRAINT ck_stock_count_scopes_2 CHECK (category_id IS NULL OR product_id IS NULL);
+ALTER TABLE inventory.stock_count_scopes ADD CONSTRAINT ck_stock_count_scopes_3 CHECK (num_nonnulls(warehouse_id, location_id, category_id, product_id) > 0);
 
 -- inventory.stock_count_lines — 실사 품목
 ALTER TABLE inventory.stock_count_lines ADD CONSTRAINT ck_stock_count_lines_1 CHECK (stock_condition IN ('AVAILABLE', 'INSPECTION', 'DEFECTIVE', 'IN_REPAIR'));

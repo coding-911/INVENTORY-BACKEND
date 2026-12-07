@@ -2,6 +2,7 @@ package kr.co.unipoint.asset.inventory.infrastructure.persistence;
 
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import kr.co.unipoint.asset.product.api.ProductOpenUsage;
@@ -31,6 +32,20 @@ class JdbcInventoryProductUsage implements ProductUsage {
                 jdbc.sql("""
                         SELECT DISTINCT product_id FROM inventory.ledger_entries WHERE product_id IN (:ids)
                         """).param("ids", productIds).query(UUID.class).list());
+    }
+
+    @Override
+    public List<String> countingCategories(Collection<UUID> categoryIds) {
+        if (categoryIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        SELECT DISTINCT sc.count_no
+                        FROM inventory.stock_count_scopes s
+                        JOIN inventory.stock_counts sc ON sc.id = s.count_id AND sc.status IN ('IN_PROGRESS', 'REVIEW')
+                        WHERE s.category_id IN (:ids)
+                        ORDER BY sc.count_no
+                        """).param("ids", categoryIds).query(String.class).list();
     }
 
     @Override

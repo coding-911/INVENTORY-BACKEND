@@ -15,10 +15,12 @@ import java.util.UUID;
 import kr.co.unipoint.asset.common.api.SortColumns;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
+import kr.co.unipoint.asset.inventory.application.Refs.CategoryRef;
 import kr.co.unipoint.asset.inventory.application.Refs.LocationRef;
 import kr.co.unipoint.asset.inventory.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.inventory.application.Refs.ProductRef;
 import kr.co.unipoint.asset.inventory.application.Refs.UserRef;
+import kr.co.unipoint.asset.inventory.application.Refs.WarehouseRef;
 import kr.co.unipoint.asset.inventory.application.StockCountFilter;
 import kr.co.unipoint.asset.inventory.application.StockCountQueries;
 import kr.co.unipoint.asset.inventory.application.StockCountView;
@@ -26,7 +28,6 @@ import kr.co.unipoint.asset.inventory.application.StockCountView.LineView;
 import kr.co.unipoint.asset.inventory.application.StockCountView.ScopeView;
 import kr.co.unipoint.asset.inventory.application.StockCountView.SerialView;
 import kr.co.unipoint.asset.inventory.domain.StockCountItems.SerialResult;
-import kr.co.unipoint.asset.inventory.domain.StockCountScopeType;
 import kr.co.unipoint.asset.inventory.domain.StockCountStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -48,7 +49,7 @@ class JdbcStockCountQueries implements StockCountQueries {
             Map.of("baseDate", "sc.base_date", "countNo", "sc.count_no", "status", "sc.status"), "sc.id");
 
     private static final String COLUMNS = """
-            SELECT sc.id, sc.count_no, sc.scope_type, sc.base_date, sc.assignee_id, au.name AS assignee_name, sc.status,
+            SELECT sc.id, sc.count_no, sc.base_date, sc.assignee_id, au.name AS assignee_name, sc.status,
                    sc.started_at, sc.approved_by, pu.name AS approved_by_name, sc.approved_at, sc.adjustment_transaction_id,
                    sc.note, sc.created_by, cu.name AS created_by_name, sc.created_at, sc.version
             """;
@@ -90,12 +91,20 @@ class JdbcStockCountQueries implements StockCountQueries {
             params.put("to", filter.baseDateTo());
         }
         List<String> scopeConditions = new ArrayList<>();
+        if (filter.warehouseId() != null) {
+            scopeConditions.add(StockCountScopeSql.touchesWarehouse("s", ":warehouseId"));
+            params.put("warehouseId", filter.warehouseId());
+        }
         if (filter.locationId() != null) {
-            scopeConditions.add("(s.location_id IS NULL OR s.location_id = :locationId)");
+            scopeConditions.add(StockCountScopeSql.coversLocation("s", ":locationId"));
             params.put("locationId", filter.locationId());
         }
+        if (filter.categoryId() != null) {
+            scopeConditions.add(StockCountScopeSql.touchesCategory("s", ":categoryId"));
+            params.put("categoryId", filter.categoryId());
+        }
         if (filter.productId() != null) {
-            scopeConditions.add("(s.product_id IS NULL OR s.product_id = :productId)");
+            scopeConditions.add(StockCountScopeSql.coversProduct("s", ":productId"));
             params.put("productId", filter.productId());
         }
         if (!scopeConditions.isEmpty()) {
@@ -147,21 +156,40 @@ class JdbcStockCountQueries implements StockCountQueries {
             return result;
         }
         jdbc.sql("""
-                        SELECT s.count_id, s.location_id, l.location_code, l.location_name, l.location_type,
+                        SELECT s.count_id, s.warehouse_id, w.warehouse_code, w.warehouse_name,
+                               s.location_id, l.location_code, l.location_name, l.location_type,
+                               s.category_id, c.code AS category_code, c.name AS category_name,
                                s.product_id, p.item_code, p.product_name
                         FROM inventory.stock_count_scopes s
+                        LEFT JOIN warehouse.warehouses w ON w.id = s.warehouse_id
                         LEFT JOIN warehouse.locations l ON l.id = s.location_id
+                        LEFT JOIN product.product_categories c ON c.id = s.category_id
                         LEFT JOIN product.products p ON p.id = s.product_id
                         WHERE s.count_id IN (:ids)
                         ORDER BY s.count_id, s.id
                         """)
                 .param("ids", countIds)
                 .query((rs, n) -> {
+                    UUID warehouseId = rs.getObject("warehouse_id", UUID.class);
                     UUID locationId = rs.getObject("location_id", UUID.class);
+                    UUID categoryId = rs.getObject("category_id", UUID.class);
                     UUID productId = rs.getObject("product_id", UUID.class);
                     result.computeIfAbsent(rs.getObject("count_id", UUID.class), k -> new ArrayList<>())
                             .add(new ScopeView(
-                                    locationId == null ? null : location(rs), productId == null ? null : product(rs)));
+                                    warehouseId == null
+                                            ? null
+                                            : new WarehouseRef(
+                                                    warehouseId,
+                                                    rs.getString("warehouse_code"),
+                                                    rs.getString("warehouse_name")),
+                                    locationId == null ? null : location(rs),
+                                    categoryId == null
+                                            ? null
+                                            : new CategoryRef(
+                                                    categoryId,
+                                                    rs.getString("category_code"),
+                                                    rs.getString("category_name")),
+                                    productId == null ? null : product(rs)));
                     return null;
                 })
                 .list();
@@ -228,7 +256,6 @@ class JdbcStockCountQueries implements StockCountQueries {
         return new StockCountView(
                 rs.getObject("id", UUID.class),
                 rs.getString("count_no"),
-                StockCountScopeType.valueOf(rs.getString("scope_type")),
                 null,
                 rs.getObject("base_date", LocalDate.class),
                 user(rs, "assignee_id", "assignee_name"),

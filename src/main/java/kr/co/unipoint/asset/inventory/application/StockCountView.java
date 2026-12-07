@@ -6,12 +6,13 @@ import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
+import kr.co.unipoint.asset.inventory.application.Refs.CategoryRef;
 import kr.co.unipoint.asset.inventory.application.Refs.LocationRef;
 import kr.co.unipoint.asset.inventory.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.inventory.application.Refs.ProductRef;
 import kr.co.unipoint.asset.inventory.application.Refs.UserRef;
+import kr.co.unipoint.asset.inventory.application.Refs.WarehouseRef;
 import kr.co.unipoint.asset.inventory.domain.StockCountItems.SerialResult;
-import kr.co.unipoint.asset.inventory.domain.StockCountScopeType;
 import kr.co.unipoint.asset.inventory.domain.StockCountStatus;
 
 /**
@@ -24,7 +25,6 @@ import kr.co.unipoint.asset.inventory.domain.StockCountStatus;
 public record StockCountView(
         UUID id,
         String countNo,
-        StockCountScopeType scopeType,
         List<ScopeView> scopes,
         LocalDate baseDate,
         UserRef assignee,
@@ -44,7 +44,6 @@ public record StockCountView(
         return new StockCountView(
                 id,
                 countNo,
-                scopeType,
                 scopeViews,
                 baseDate,
                 assignee,
@@ -60,8 +59,11 @@ public record StockCountView(
                 version);
     }
 
-    /** 범위 한 줄. 비어 있는 칸은 전체다. */
-    public record ScopeView(LocationRef location, ProductRef product) {}
+    /**
+     * 범위 한 줄: (창고·위치·전체) × (품목군·제품·전체). 창고·품목군은 그 안의 모든 위치·제품이고 실사 중에 생긴 것도 든다(재고 원장 처리 규칙 12.1 ①). 창고와
+     * 위치, 품목군과 제품은 하나만 있다.
+     */
+    public record ScopeView(WarehouseRef warehouse, LocationRef location, CategoryRef category, ProductRef product) {}
 
     /**
      * 품목.

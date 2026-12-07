@@ -29,9 +29,6 @@ public class StockCount {
 
     private String countNo;
 
-    @Enumerated(EnumType.STRING)
-    private StockCountScopeType scopeType;
-
     private LocalDate baseDate;
 
     private UUID assigneeId;
@@ -63,16 +60,9 @@ public class StockCount {
     protected StockCount() {}
 
     /** 준비한 실사. */
-    public static StockCount prepare(
-            String countNo,
-            StockCountScopeType scopeType,
-            LocalDate baseDate,
-            UUID assigneeId,
-            String note,
-            UUID actorId) {
+    public static StockCount prepare(String countNo, LocalDate baseDate, UUID assigneeId, String note, UUID actorId) {
         StockCount count = new StockCount();
         count.countNo = countNo;
-        count.scopeType = scopeType;
         count.baseDate = baseDate;
         count.assigneeId = assigneeId;
         count.status = StockCountStatus.PREPARED;
@@ -174,10 +164,6 @@ public class StockCount {
 
     public String countNo() {
         return countNo;
-    }
-
-    public StockCountScopeType scopeType() {
-        return scopeType;
     }
 
     public LocalDate baseDate() {

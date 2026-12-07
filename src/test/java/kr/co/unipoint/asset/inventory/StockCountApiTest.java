@@ -74,7 +74,7 @@ class StockCountApiTest {
         MvcTestResult started = start(id, 0);
         MvcTestResult blocked = fixtures.transfer(operator, today(), product, location, other, 1, null);
         MvcTestResult overlapping = prepare("""
-                {"scopeType":"PRODUCT","scopes":[{"productId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
+                {"scopes":[{"productId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
                 """.formatted(product, today(), operatorId));
 
         assertThat(started).hasStatus(HttpStatus.OK);
@@ -348,28 +348,25 @@ class StockCountApiTest {
     void 준비_검사_범위_기준일_담당자() {
         UUID location = fixtures.internalLocation();
 
-        MvcTestResult noLocation = prepare("""
-                {"scopeType":"LOCATION","scopes":[{"productId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
-                """.formatted(fixtures.product(false), today(), operatorId));
+        MvcTestResult empty = prepare("""
+                {"scopes":[{}],"baseDate":"%s","assigneeId":"%s"}
+                """.formatted(today(), operatorId));
         MvcTestResult external = prepare("""
-                {"scopeType":"LOCATION","scopes":[{"locationId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
+                {"scopes":[{"locationId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
                 """.formatted(fixtures.externalLocation("REPAIR"), today(), operatorId));
         MvcTestResult past = prepare("""
-                {"scopeType":"LOCATION","scopes":[{"locationId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
+                {"scopes":[{"locationId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
                 """.formatted(location, today().minusDays(1), operatorId));
         MvcTestResult noAssignee = prepare("""
-                {"scopeType":"LOCATION","scopes":[{"locationId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
+                {"scopes":[{"locationId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
                 """.formatted(location, today(), UUID.randomUUID()));
         UUID tomorrow =
                 UUID.fromString(read(prepare("""
-                        {"scopeType":"LOCATION","scopes":[{"locationId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
+                        {"scopes":[{"locationId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
                         """.formatted(location, today().plusDays(1), operatorId)), "$.data.id"));
         MvcTestResult early = start(tomorrow, 0);
 
-        assertThat(noLocation)
-                .bodyJson()
-                .extractingPath("$.data.errors[0].field")
-                .isEqualTo("scopes[0].locationId");
+        assertThat(empty).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("scopes[0]");
         assertThat(external).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("NOT_INTERNAL");
         assertThat(past).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("baseDate");
         assertThat(noAssignee)
@@ -380,76 +377,134 @@ class StockCountApiTest {
     }
 
     @Test
-    void 창고와_품목군_범위는_그_위치와_제품으로_펼친다() {
+    void INV48_창고와_품목군_범위는_고른_그대로_두고_실사_중_생긴_위치와_제품도_잠근다() {
         UUID product = fixtures.product(false);
-        UUID category = jdbc.sql("SELECT category_id FROM product.products WHERE id = :id")
-                .param("id", product)
-                .query(UUID.class)
-                .single();
-        UUID sibling = jdbc.sql("""
-                        INSERT INTO product.products (item_code, product_name, category_id, serial_managed, created_by)
-                        VALUES (:code, :code, :category, false, uuidv7()) RETURNING id
-                        """)
-                .param("code", StockFixtures.newCode("S"))
-                .param("category", category)
-                .query(UUID.class)
-                .single();
+        UUID category = categoryOf(product);
+        UUID sibling = productIn(category);
         UUID location = fixtures.internalLocation();
-        UUID warehouse = jdbc.sql("SELECT warehouse_id FROM warehouse.locations WHERE id = :id")
-                .param("id", location)
-                .query(UUID.class)
-                .single();
-        UUID next = jdbc.sql("""
-                        INSERT INTO warehouse.locations (location_code, location_name, location_type, warehouse_id, created_by)
-                        VALUES (:code, :code, 'INTERNAL', :warehouse, uuidv7()) RETURNING id
-                        """)
-                .param("code", StockFixtures.newCode("L"))
-                .param("warehouse", warehouse)
-                .query(UUID.class)
-                .single();
-        UUID emptyCategory = jdbc.sql("""
-                        INSERT INTO product.product_categories (code, name, sort_order, is_active)
-                        VALUES (:code, :code, 90, true) RETURNING id
-                        """)
-                .param("code", StockFixtures.newCode("PC_"))
-                .query(UUID.class)
-                .single();
+        UUID warehouse = warehouseOf(location);
+        UUID next = locationIn(warehouse);
+        UUID outside = fixtures.internalLocation();
+        UUID other = fixtures.product(false);
+        fixtures.open(adjuster, product, location, 3, null);
+        fixtures.open(adjuster, sibling, next, 2, null);
+        fixtures.open(adjuster, other, location, 4, null);
+        fixtures.open(adjuster, product, outside, 5, null);
 
         MvcTestResult prepared = prepare("""
-                {"scopeType":"LOCATION","scopes":[{"warehouseId":"%s","categoryId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
+                {"scopes":[{"warehouseId":"%s","categoryId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
                 """.formatted(warehouse, category, today(), operatorId));
-        MvcTestResult both = prepare("""
-                {"scopeType":"LOCATION","scopes":[{"warehouseId":"%s","locationId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
-                """.formatted(warehouse, location, today(), operatorId));
-        MvcTestResult empty = prepare("""
-                {"scopeType":"PRODUCT","scopes":[{"categoryId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
-                """.formatted(emptyCategory, today(), operatorId));
-        MvcTestResult unknown = prepare("""
-                {"scopeType":"LOCATION","scopes":[{"warehouseId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
-                """.formatted(UUID.randomUUID(), today(), operatorId));
+        UUID id = UUID.fromString(read(prepared, "$.data.id"));
+        MvcTestResult started = start(id, 0);
+        UUID late = productIn(category);
+        UUID lateLocation = locationIn(warehouse);
+        MvcTestResult lateProduct =
+                fixtures.opening(adjuster, fixtures.cutover(), late, location, "AVAILABLE", 1, null);
+        MvcTestResult lateLocationMove = fixtures.transfer(operator, today(), product, outside, lateLocation, 1, null);
+        MvcTestResult otherCategory = fixtures.transfer(operator, today(), other, location, outside, 1, null);
+        MvcTestResult categoryChange = mvc.patch()
+                .uri("/api/v1/product/{id}", other)
+                .cookie(logins.loginWithPermissions("PRODUCT_MANAGE"))
+                .with(TestLogins.xsrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":0,\"categoryId\":\"%s\"}".formatted(category))
+                .exchange();
 
         assertThat(prepared).hasStatus(HttpStatus.CREATED);
         assertThat(prepared)
                 .bodyJson()
                 .extractingPath("$.data.scopes")
                 .asArray()
-                .hasSize(4);
-        assertThat(jdbc.sql("""
-                        SELECT count(*) FROM inventory.stock_count_scopes
-                        WHERE count_id = :id AND location_id IN (:locations) AND product_id IN (:products)
-                        """)
-                        .param("id", UUID.fromString(read(prepared, "$.data.id")))
-                        .param("locations", List.of(location, next))
-                        .param("products", List.of(product, sibling))
-                        .query(Integer.class)
-                        .single())
-                .isEqualTo(4);
+                .hasSize(1);
+        assertThat(prepared)
+                .bodyJson()
+                .extractingPath("$.data.scopes[0].warehouse.id")
+                .isEqualTo(warehouse.toString());
+        assertThat(prepared)
+                .bodyJson()
+                .extractingPath("$.data.scopes[0].category.id")
+                .isEqualTo(category.toString());
+        assertThat(prepared)
+                .bodyJson()
+                .extractingPath("$.data.scopes[0].location")
+                .isNull();
+        assertThat(started).bodyJson().extractingPath("$.data.lines").asArray().hasSize(2);
+        assertThat(lateProduct).bodyJson().extractingPath("$.code").isEqualTo("STOCK_COUNT_LOCKED");
+        assertThat(lateLocationMove).bodyJson().extractingPath("$.code").isEqualTo("STOCK_COUNT_LOCKED");
+        assertThat(otherCategory).hasStatus(HttpStatus.CREATED);
+        assertThat(categoryChange).bodyJson().extractingPath("$.code").isEqualTo("STOCK_COUNT_LOCKED");
+
+        MvcTestResult both = prepare("""
+                {"scopes":[{"warehouseId":"%s","locationId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
+                """.formatted(warehouse, location, today(), operatorId));
+        MvcTestResult unknown = prepare("""
+                {"scopes":[{"warehouseId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
+                """.formatted(UUID.randomUUID(), today(), operatorId));
+        MvcTestResult overlapping = prepare("""
+                {"scopes":[{"locationId":"%s","productId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
+                """.formatted(next, sibling, today(), operatorId));
+        MvcTestResult apart = prepare("""
+                {"scopes":[{"locationId":"%s","productId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
+                """.formatted(location, other, today(), operatorId));
+
         assertThat(both).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("scopes[0].locationId");
         assertThat(both).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("INVALID");
-        assertThat(empty).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("scopes[0].categoryId");
-        assertThat(empty).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("EMPTY");
         assertThat(unknown).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("scopes[0].warehouseId");
-        assertThat(unknown).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("NOT_FOUND");
+        assertThat(overlapping).bodyJson().extractingPath("$.code").isEqualTo("STOCK_COUNT_LOCKED");
+        assertThat(apart).hasStatus(HttpStatus.CREATED);
+    }
+
+    @Test
+    void 실물에만_있는_시리얼이_소유가_다르거나_범위_밖_장비면_받지_않는다() {
+        UUID product = fixtures.product(true);
+        UUID location = fixtures.internalLocation();
+        UUID outside = fixtures.internalLocation();
+        UUID partner = fixtures.partner();
+        String lost = StockFixtures.newCode("SC-L");
+        String away = StockFixtures.newCode("SC-W");
+        fixtures.open(adjuster, product, location, 1, "[{\"serialNo\":\"%s\"}]".formatted(lost));
+        fixtures.open(adjuster, product, outside, 1, "[{\"serialNo\":\"%s\"}]".formatted(away));
+        UUID first = prepareAt(location, product, operatorId);
+        String line = read(start(first, 0), "$.data.lines[0].id");
+        enter(first, 1, "[{\"lineId\":\"%s\",\"countedQuantity\":0,\"serials\":[]}]".formatted(line));
+        decide(
+                UUID.fromString(read(submit(first, 2, approverId), "$.data.reviewRequestId")),
+                "approve",
+                "\"reason\":\"없음\"");
+        assertThat(status(product, lost)).isEqualTo("LOST");
+
+        UUID second = prepareAt(location, product, operatorId);
+        start(second, 0);
+        MvcTestResult otherOwner = enter(second, 1, """
+                [{"productId":"%s","locationId":"%s","stockCondition":"AVAILABLE","ownerType":"THIRD_PARTY",
+                  "ownerPartnerId":"%s","countedQuantity":1,"serials":["%s"]}]
+                """.formatted(product, location, partner, lost));
+        MvcTestResult outOfScope = enter(second, 1, """
+                [{"productId":"%s","locationId":"%s","stockCondition":"AVAILABLE","ownerType":"OWN",
+                  "countedQuantity":1,"serials":["%s"]}]
+                """.formatted(product, location, away));
+        MvcTestResult found = enter(second, 1, """
+                [{"productId":"%s","locationId":"%s","stockCondition":"AVAILABLE","ownerType":"OWN",
+                  "countedQuantity":1,"serials":["%s"]}]
+                """.formatted(product, location, lost));
+
+        assertThat(otherOwner)
+                .bodyJson()
+                .extractingPath("$.data.errors[0].code")
+                .isEqualTo("OWNER_MISMATCH");
+        assertThat(otherOwner)
+                .bodyJson()
+                .extractingPath("$.data.errors[0].field")
+                .isEqualTo("lines[0].serials");
+        assertThat(outOfScope)
+                .bodyJson()
+                .extractingPath("$.data.errors[0].code")
+                .isEqualTo("OUT_OF_SCOPE");
+        assertThat(found).hasStatus(HttpStatus.OK);
+        assertThat(found)
+                .bodyJson()
+                .extractingPath("$.data.lines[0].serials[0].result")
+                .isEqualTo("UNEXPECTED");
     }
 
     @Test
@@ -460,7 +515,7 @@ class StockCountApiTest {
 
         MvcTestResult listed = fixtures.get(viewer, BASE + "?locationId={l}&status=PREPARED", location);
         MvcTestResult denied = fixtures.post(viewer, BASE, """
-                {"scopeType":"LOCATION","scopes":[{"locationId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
+                {"scopes":[{"locationId":"%s"}],"baseDate":"%s","assigneeId":"%s"}
                 """.formatted(location, today(), operatorId));
 
         assertThat(listed).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
@@ -473,13 +528,49 @@ class StockCountApiTest {
         assertThat(denied).hasStatus(HttpStatus.FORBIDDEN);
     }
 
+    private UUID categoryOf(UUID product) {
+        return jdbc.sql("SELECT category_id FROM product.products WHERE id = :id")
+                .param("id", product)
+                .query(UUID.class)
+                .single();
+    }
+
+    private UUID productIn(UUID category) {
+        return jdbc.sql("""
+                        INSERT INTO product.products (item_code, product_name, category_id, serial_managed, created_by)
+                        VALUES (:code, :code, :category, false, uuidv7()) RETURNING id
+                        """)
+                .param("code", StockFixtures.newCode("S"))
+                .param("category", category)
+                .query(UUID.class)
+                .single();
+    }
+
+    private UUID warehouseOf(UUID location) {
+        return jdbc.sql("SELECT warehouse_id FROM warehouse.locations WHERE id = :id")
+                .param("id", location)
+                .query(UUID.class)
+                .single();
+    }
+
+    private UUID locationIn(UUID warehouse) {
+        return jdbc.sql("""
+                        INSERT INTO warehouse.locations (location_code, location_name, location_type, warehouse_id, created_by)
+                        VALUES (:code, :code, 'INTERNAL', :warehouse, uuidv7()) RETURNING id
+                        """)
+                .param("code", StockFixtures.newCode("L"))
+                .param("warehouse", warehouse)
+                .query(UUID.class)
+                .single();
+    }
+
     private MvcTestResult prepare(String body) {
         return fixtures.post(operator, BASE, body);
     }
 
     private UUID prepareAt(UUID location, UUID product, UUID assignee) {
         MvcTestResult result = prepare("""
-                {"scopeType":"LOCATION","scopes":[{"locationId":"%s"%s}],"baseDate":"%s","assigneeId":"%s"}
+                {"scopes":[{"locationId":"%s"%s}],"baseDate":"%s","assigneeId":"%s"}
                 """.formatted(
                 location, product == null ? "" : ",\"productId\":\"%s\"".formatted(product), today(), assignee));
         assertThat(result).hasStatus(HttpStatus.CREATED);

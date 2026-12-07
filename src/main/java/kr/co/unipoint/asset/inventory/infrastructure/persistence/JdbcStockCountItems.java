@@ -1,9 +1,11 @@
 package kr.co.unipoint.asset.inventory.infrastructure.persistence;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import kr.co.unipoint.asset.inventory.domain.StockCountItems;
 import kr.co.unipoint.asset.inventory.domain.StockCountStatus;
@@ -13,17 +15,11 @@ import org.springframework.stereotype.Component;
 
 /**
  * {@link StockCountItems} 구현. 여러 행은 배열 파라미터를 펼쳐 한 문장으로 읽고 쓴다. 인덱스: {@code ix_stock_count_scopes_count_id}·{@code
- * location_id}·{@code product_id}, {@code ix_stock_count_lines_count_id}, {@code ix_stock_count_serials_count_id}·{@code line_id}, 재고
+ * location_id}·{@code product_id}·{@code warehouse_id}·{@code category_id}, {@code ix_stock_count_lines_count_id}, {@code ix_stock_count_serials_count_id}·{@code line_id}, 재고
  * 행은 {@code ix_stock_balances_product_id}·{@code location_id}.
  */
 @Component
 class JdbcStockCountItems implements StockCountItems {
-
-    /** 범위 {@code s}가 재고 행·키({@code product}, {@code location} 식)를 덮는지. */
-    private static String scopeCovers(String product, String location) {
-        return "(s.location_id IS NULL OR s.location_id = " + location
-                + ") AND (s.product_id IS NULL OR s.product_id = " + product + ")";
-    }
 
     private static final String KEY_ORDER =
             "product_id, location_id, stock_condition, owner_type, owner_partner_id NULLS FIRST";
@@ -37,10 +33,19 @@ class JdbcStockCountItems implements StockCountItems {
     @Override
     public void saveScopes(UUID countId, List<Scope> scopes) {
         jdbc.sql("""
-                        INSERT INTO inventory.stock_count_scopes (count_id, location_id, product_id)
-                        SELECT :countId, n.l, n.p FROM unnest(CAST(:l AS uuid[]), CAST(:p AS uuid[])) AS n(l, p)
+                        INSERT INTO inventory.stock_count_scopes (count_id, warehouse_id, location_id, category_id, product_id)
+                        SELECT :countId, n.w, n.l, n.c, n.p
+                        FROM unnest(CAST(:w AS uuid[]), CAST(:l AS uuid[]), CAST(:c AS uuid[]), CAST(:p AS uuid[])) AS n(w, l, c, p)
                         """)
                 .param("countId", countId)
+                .param(
+                        "w",
+                        StockKeyParams.strings(
+                                scopes.stream().map(Scope::warehouseId).toList()))
+                .param(
+                        "c",
+                        StockKeyParams.strings(
+                                scopes.stream().map(Scope::categoryId).toList()))
                 .param(
                         "l",
                         StockKeyParams.strings(
@@ -55,12 +60,15 @@ class JdbcStockCountItems implements StockCountItems {
     @Override
     public List<Scope> scopes(UUID countId) {
         return jdbc.sql("""
-                        SELECT location_id, product_id FROM inventory.stock_count_scopes
+                        SELECT warehouse_id, location_id, category_id, product_id FROM inventory.stock_count_scopes
                         WHERE count_id = :countId ORDER BY id
                         """)
                 .param("countId", countId)
-                .query((rs, n) ->
-                        new Scope(rs.getObject("location_id", UUID.class), rs.getObject("product_id", UUID.class)))
+                .query((rs, n) -> new Scope(
+                        rs.getObject("warehouse_id", UUID.class),
+                        rs.getObject("location_id", UUID.class),
+                        rs.getObject("category_id", UUID.class),
+                        rs.getObject("product_id", UUID.class)))
                 .list();
     }
 
@@ -77,12 +85,26 @@ class JdbcStockCountItems implements StockCountItems {
                         SELECT DISTINCT sc.count_no
                         FROM inventory.stock_counts sc
                         JOIN inventory.stock_count_scopes s ON s.count_id = sc.id
-                        JOIN unnest(CAST(:l AS uuid[]), CAST(:p AS uuid[])) AS n(l, p)
-                          ON (s.location_id IS NULL OR n.l IS NULL OR s.location_id = n.l)
-                         AND (s.product_id IS NULL OR n.p IS NULL OR s.product_id = n.p)
+                        JOIN unnest(CAST(:w AS uuid[]), CAST(:l AS uuid[]), CAST(:c AS uuid[]), CAST(:p AS uuid[])) AS n(w, l, c, p)
+                          ON (s.warehouse_id IS NULL AND s.location_id IS NULL OR n.w IS NULL AND n.l IS NULL
+                              OR s.location_id = n.l OR s.warehouse_id = n.w
+                              OR s.warehouse_id = (SELECT x.warehouse_id FROM warehouse.locations x WHERE x.id = n.l)
+                              OR n.w = (SELECT x.warehouse_id FROM warehouse.locations x WHERE x.id = s.location_id))
+                         AND (s.category_id IS NULL AND s.product_id IS NULL OR n.c IS NULL AND n.p IS NULL
+                              OR s.product_id = n.p OR s.category_id = n.c
+                              OR s.category_id = (SELECT x.category_id FROM product.products x WHERE x.id = n.p)
+                              OR n.c = (SELECT x.category_id FROM product.products x WHERE x.id = s.product_id))
                         WHERE sc.status IN ('IN_PROGRESS', 'REVIEW') AND sc.id IS DISTINCT FROM CAST(:except AS uuid)
                         ORDER BY sc.count_no
                         """)
+                .param(
+                        "w",
+                        StockKeyParams.strings(
+                                scopes.stream().map(Scope::warehouseId).toList()))
+                .param(
+                        "c",
+                        StockKeyParams.strings(
+                                scopes.stream().map(Scope::categoryId).toList()))
                 .param(
                         "l",
                         StockKeyParams.strings(
@@ -103,10 +125,13 @@ class JdbcStockCountItems implements StockCountItems {
                         SELECT b.product_id, b.location_id, b.stock_condition, b.owner_type, b.owner_partner_id, b.quantity
                         FROM inventory.stock_balances b
                         JOIN warehouse.locations l ON l.id = b.location_id AND l.location_type = 'INTERNAL'
+                        JOIN product.products p ON p.id = b.product_id
                         WHERE EXISTS (SELECT 1 FROM inventory.stock_count_scopes s WHERE s.count_id = :countId AND %s)
                         ORDER BY b.%s
-                        FOR UPDATE OF b
-                        """.formatted(scopeCovers("b.product_id", "b.location_id"), KEY_ORDER.replace(", ", ", b.")))
+                        FOR UPDATE OF b FOR SHARE OF p
+                        """.formatted(
+                                StockCountScopeSql.covers("s", "b.product_id", "b.location_id"),
+                                KEY_ORDER.replace(", ", ", b.")))
                 .param("countId", countId)
                 .query((rs, n) -> {
                     int quantity = rs.getInt("quantity");
@@ -245,19 +270,40 @@ class JdbcStockCountItems implements StockCountItems {
         if (keys.isEmpty()) {
             return List.of();
         }
-        return StockKeyParams.bind(jdbc.sql("""
+        return StockKeyParams.bind(
+                        jdbc.sql("""
                                 SELECT DISTINCT sc.id, sc.status, k.p AS product_id, k.l AS location_id, k.c AS stock_condition,
                                        k.o AS owner_type, k.op AS owner_partner_id
                                 FROM %s AS k(p, l, c, o, op)
                                 JOIN warehouse.locations loc ON loc.id = k.l AND loc.location_type = 'INTERNAL'
                                 JOIN inventory.stock_count_scopes s ON %s
                                 JOIN inventory.stock_counts sc ON sc.id = s.count_id AND sc.status IN ('IN_PROGRESS', 'REVIEW')
-                                """.formatted(StockKeyParams.UNNEST, scopeCovers("k.p", "k.l"))), keys)
+                                """.formatted(StockKeyParams.UNNEST, StockCountScopeSql.covers("s", "k.p", "k.l"))),
+                        keys)
                 .query((rs, n) -> new Covered(
                         rs.getObject("id", UUID.class),
                         StockCountStatus.valueOf(rs.getString("status")),
                         StockKeyParams.read(rs)))
                 .list();
+    }
+
+    @Override
+    public Set<StockKey> covered(UUID countId, Collection<StockKey> keys) {
+        if (keys.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(StockKeyParams.bind(
+                        jdbc.sql("""
+                                SELECT DISTINCT k.p AS product_id, k.l AS location_id, k.c AS stock_condition, k.o AS owner_type,
+                                       k.op AS owner_partner_id
+                                FROM %s AS k(p, l, c, o, op)
+                                JOIN warehouse.locations loc ON loc.id = k.l AND loc.location_type = 'INTERNAL'
+                                JOIN inventory.stock_count_scopes s ON s.count_id = :countId AND %s
+                                """.formatted(StockKeyParams.UNNEST, StockCountScopeSql.covers("s", "k.p", "k.l"))),
+                        keys)
+                .param("countId", countId)
+                .query((rs, n) -> StockKeyParams.read(rs))
+                .list());
     }
 
     @Override

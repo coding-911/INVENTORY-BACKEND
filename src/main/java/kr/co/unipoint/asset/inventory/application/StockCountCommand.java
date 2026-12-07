@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
-import kr.co.unipoint.asset.inventory.domain.StockCountScopeType;
 
 /** 실사 요청 값 (API 목록 "실사 준비", "실사 수량 입력"). */
 public final class StockCountCommand {
@@ -13,12 +12,9 @@ public final class StockCountCommand {
     private StockCountCommand() {}
 
     /** 실사 준비. */
-    public record Prepare(
-            StockCountScopeType scopeType, List<Scope> scopes, LocalDate baseDate, UUID assigneeId, String note) {}
+    public record Prepare(List<Scope> scopes, LocalDate baseDate, UUID assigneeId, String note) {}
 
-    /**
-     * 범위 한 줄. 위치 범위면 창고나 위치, 제품 범위면 품목군이나 제품이 있어야 하고 다른 칸은 더 좁힐 때만 쓴다. 창고와 위치, 품목군과 제품은 하나만 넣는다.
-     */
+    /** 범위 한 줄: (창고·위치·비움=전체) × (품목군·제품·비움=전체). 창고와 위치, 품목군과 제품은 하나만이고 적어도 한 칸은 있다. */
     public record Scope(UUID warehouseId, UUID locationId, UUID categoryId, UUID productId) {}
 
     /**

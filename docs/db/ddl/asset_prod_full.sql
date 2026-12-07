@@ -373,7 +373,6 @@ CREATE TABLE inventory.monthly_stock_snapshots (
 CREATE TABLE inventory.stock_counts (
     id uuid NOT NULL DEFAULT uuidv7(),
     count_no varchar(30) NOT NULL,
-    scope_type varchar(20) NOT NULL,
     base_date date NOT NULL,
     assignee_id uuid NOT NULL,
     status varchar(20) NOT NULL DEFAULT 'PREPARED',
@@ -389,8 +388,7 @@ CREATE TABLE inventory.stock_counts (
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT pk_stock_counts PRIMARY KEY (id),
     CONSTRAINT uq_stock_counts_count_no UNIQUE (count_no),
-    CONSTRAINT ck_stock_counts_1 CHECK (scope_type IN ('LOCATION', 'PRODUCT')),
-    CONSTRAINT ck_stock_counts_2 CHECK (status IN ('PREPARED', 'IN_PROGRESS', 'REVIEW', 'APPROVED', 'CANCELLED'))
+    CONSTRAINT ck_stock_counts_1 CHECK (status IN ('PREPARED', 'IN_PROGRESS', 'REVIEW', 'APPROVED', 'CANCELLED'))
 );
 
 CREATE TABLE inventory.stock_count_scopes (
@@ -398,8 +396,12 @@ CREATE TABLE inventory.stock_count_scopes (
     count_id uuid NOT NULL,
     location_id uuid,
     product_id uuid,
+    warehouse_id uuid,
+    category_id uuid,
     CONSTRAINT pk_stock_count_scopes PRIMARY KEY (id),
-    CONSTRAINT ck_stock_count_scopes_1 CHECK (location_id IS NOT NULL OR product_id IS NOT NULL)
+    CONSTRAINT ck_stock_count_scopes_1 CHECK (warehouse_id IS NULL OR location_id IS NULL),
+    CONSTRAINT ck_stock_count_scopes_2 CHECK (category_id IS NULL OR product_id IS NULL),
+    CONSTRAINT ck_stock_count_scopes_3 CHECK (num_nonnulls(warehouse_id, location_id, category_id, product_id) > 0)
 );
 
 CREATE TABLE inventory.stock_count_lines (
@@ -1025,6 +1027,8 @@ ALTER TABLE inventory.stock_counts ADD CONSTRAINT fk_stock_counts_adjustment_tra
 ALTER TABLE inventory.stock_count_scopes ADD CONSTRAINT fk_stock_count_scopes_count_id FOREIGN KEY (count_id) REFERENCES inventory.stock_counts (id);
 ALTER TABLE inventory.stock_count_scopes ADD CONSTRAINT fk_stock_count_scopes_location_id FOREIGN KEY (location_id) REFERENCES warehouse.locations (id);
 ALTER TABLE inventory.stock_count_scopes ADD CONSTRAINT fk_stock_count_scopes_product_id FOREIGN KEY (product_id) REFERENCES product.products (id);
+ALTER TABLE inventory.stock_count_scopes ADD CONSTRAINT fk_stock_count_scopes_warehouse_id FOREIGN KEY (warehouse_id) REFERENCES warehouse.warehouses (id);
+ALTER TABLE inventory.stock_count_scopes ADD CONSTRAINT fk_stock_count_scopes_category_id FOREIGN KEY (category_id) REFERENCES product.product_categories (id);
 ALTER TABLE inventory.stock_count_lines ADD CONSTRAINT fk_stock_count_lines_count_id FOREIGN KEY (count_id) REFERENCES inventory.stock_counts (id);
 ALTER TABLE inventory.stock_count_lines ADD CONSTRAINT fk_stock_count_lines_product_id FOREIGN KEY (product_id) REFERENCES product.products (id);
 ALTER TABLE inventory.stock_count_lines ADD CONSTRAINT fk_stock_count_lines_location_id FOREIGN KEY (location_id) REFERENCES warehouse.locations (id);
@@ -1133,6 +1137,8 @@ CREATE INDEX ix_stock_counts_adjustment_transaction_id ON inventory.stock_counts
 CREATE INDEX ix_stock_count_scopes_count_id ON inventory.stock_count_scopes (count_id);
 CREATE INDEX ix_stock_count_scopes_location_id ON inventory.stock_count_scopes (location_id);
 CREATE INDEX ix_stock_count_scopes_product_id ON inventory.stock_count_scopes (product_id);
+CREATE INDEX ix_stock_count_scopes_warehouse_id ON inventory.stock_count_scopes (warehouse_id);
+CREATE INDEX ix_stock_count_scopes_category_id ON inventory.stock_count_scopes (category_id);
 CREATE INDEX ix_stock_count_lines_count_id ON inventory.stock_count_lines (count_id);
 CREATE INDEX ix_stock_count_lines_product_id ON inventory.stock_count_lines (product_id);
 CREATE INDEX ix_stock_count_lines_location_id ON inventory.stock_count_lines (location_id);
@@ -1566,7 +1572,6 @@ COMMENT ON COLUMN inventory.monthly_stock_snapshots.quantity IS '수량';
 COMMENT ON TABLE inventory.stock_counts IS '재고 실사';
 COMMENT ON COLUMN inventory.stock_counts.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN inventory.stock_counts.count_no IS '실사 번호';
-COMMENT ON COLUMN inventory.stock_counts.scope_type IS '범위 유형';
 COMMENT ON COLUMN inventory.stock_counts.base_date IS '실사 기준일';
 COMMENT ON COLUMN inventory.stock_counts.assignee_id IS '담당자';
 COMMENT ON COLUMN inventory.stock_counts.status IS '상태';
@@ -1585,6 +1590,8 @@ COMMENT ON COLUMN inventory.stock_count_scopes.id IS 'ID (UUID v7, 앱에서 생
 COMMENT ON COLUMN inventory.stock_count_scopes.count_id IS '실사';
 COMMENT ON COLUMN inventory.stock_count_scopes.location_id IS '위치';
 COMMENT ON COLUMN inventory.stock_count_scopes.product_id IS '제품';
+COMMENT ON COLUMN inventory.stock_count_scopes.warehouse_id IS '창고(그 창고의 모든 위치)';
+COMMENT ON COLUMN inventory.stock_count_scopes.category_id IS '품목군(그 품목군의 모든 제품)';
 COMMENT ON TABLE inventory.stock_count_lines IS '실사 품목';
 COMMENT ON COLUMN inventory.stock_count_lines.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN inventory.stock_count_lines.count_id IS '실사';

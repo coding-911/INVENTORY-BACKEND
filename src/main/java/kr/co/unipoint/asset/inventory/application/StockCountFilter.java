@@ -8,7 +8,7 @@ import kr.co.unipoint.asset.inventory.domain.StockCountStatus;
 /**
  * 실사 목록 검색 조건 (API 목록 "실사 목록").
  *
- * @param locationId·productId 범위가 이 위치·제품을 덮는 실사
+ * @param warehouseId·locationId·categoryId·productId 범위가 이 창고·위치·품목군·제품과 겹치는 실사
  * @param countNo 실사 번호에 들어 있는 글자
  */
 public record StockCountFilter(
@@ -16,7 +16,9 @@ public record StockCountFilter(
         UUID assigneeId,
         LocalDate baseDateFrom,
         LocalDate baseDateTo,
+        UUID warehouseId,
         UUID locationId,
+        UUID categoryId,
         UUID productId,
         String countNo) {
 

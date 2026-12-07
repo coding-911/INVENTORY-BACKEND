@@ -1,9 +1,8 @@
 package kr.co.unipoint.asset.product.api;
 
 import java.util.Collection;
-import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** 재고 처리가 제품을 가리킬 때 쓰는 조회 (docs/dev/directory-structure.md 5절 규칙 7: 업무 검사·잠금은 그 모듈의 api로). 구현은 product. */
@@ -15,6 +14,6 @@ public interface ProductLookup {
      */
     Map<UUID, ProductSnapshot> lockForStock(Collection<UUID> ids);
 
-    /** 품목군의 제품 id(삭제되지 않은 것, 사용 중지 포함). 품목군이 없거나 삭제됐으면 빈 값. 실사 범위를 품목군으로 고를 때 제품으로 펼친다. */
-    Optional<List<UUID>> productsOf(UUID categoryId);
+    /** 품목군 행을 id 순서로 공유 잠금(FOR SHARE)하고 있는(삭제되지 않은) 품목군 id를 준다. 실사 범위를 품목군으로 고를 때 쓴다. */
+    Set<UUID> lockCategories(Collection<UUID> ids);
 }

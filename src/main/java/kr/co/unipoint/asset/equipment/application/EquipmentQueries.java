@@ -31,10 +31,10 @@ public interface EquipmentQueries {
     /** 그 제품들·위치들에 재고로 있는 장비(입고·검수 대기·불량·수리 중). 장비 id 순서. */
     List<StockedRow> findStocked(Collection<UUID> productIds, Collection<UUID> locationIds);
 
-    /** 분실 장비 중 그 제품·시리얼인 것. 시리얼 → 장비 id. */
-    Map<String, UUID> findLost(UUID productId, Collection<String> serialNos);
+    /** 그 제품·시리얼의 장비(입고 취소된 것 빼고). 재고에 없으면 위치가 비어 있을 수 있다. */
+    List<StockedRow> findBySerial(UUID productId, Collection<String> serialNos);
 
-    /** 재고로 있는 장비 한 대. */
+    /** 장비 한 대의 상태·자리·소유. */
     record StockedRow(
             UUID id,
             String serialNo,

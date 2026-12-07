@@ -1,10 +1,10 @@
 package kr.co.unipoint.asset.product.infrastructure.persistence;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import kr.co.unipoint.asset.product.api.ProductLookup;
 import kr.co.unipoint.asset.product.api.ProductSnapshot;
@@ -46,19 +46,12 @@ class JdbcProductLookup implements ProductLookup {
     }
 
     @Override
-    public Optional<List<UUID>> productsOf(UUID id) {
-        boolean exists = jdbc.sql(
-                        "SELECT EXISTS (SELECT 1 FROM product.product_categories WHERE id = :id AND deleted_at IS NULL)")
-                .param("id", id)
-                .query(Boolean.class)
-                .single();
-        if (!exists) {
-            return Optional.empty();
+    public Set<UUID> lockCategories(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Set.of();
         }
-        return Optional.of(
-                jdbc.sql("SELECT id FROM product.products WHERE category_id = :id AND deleted_at IS NULL ORDER BY id")
-                        .param("id", id)
-                        .query(UUID.class)
-                        .list());
+        return new HashSet<>(jdbc.sql("""
+                        SELECT id FROM product.product_categories WHERE id IN (:ids) AND deleted_at IS NULL ORDER BY id FOR SHARE
+                        """).param("ids", ids).query(UUID.class).list());
     }
 }

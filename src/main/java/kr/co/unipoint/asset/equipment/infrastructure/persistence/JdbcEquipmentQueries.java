@@ -233,18 +233,26 @@ class JdbcEquipmentQueries implements EquipmentQueries {
     }
 
     @Override
-    public Map<String, UUID> findLost(UUID productId, Collection<String> serialNos) {
-        Map<String, UUID> result = new HashMap<>();
+    public List<StockedRow> findBySerial(UUID productId, Collection<String> serialNos) {
         if (serialNos.isEmpty()) {
-            return result;
+            return List.of();
         }
-        jdbc.sql("""
-                        SELECT id, serial_no FROM equipment.equipment
-                        WHERE product_id = :productId AND serial_no IN (:serials) AND status = 'LOST'
-                        """).param("productId", productId).param("serials", serialNos).query(rs -> {
-            result.put(rs.getString("serial_no"), rs.getObject("id", UUID.class));
-        });
-        return result;
+        return jdbc.sql("""
+                        SELECT id, serial_no, product_id, current_location_id, status, owner_type, owner_partner_id
+                        FROM equipment.equipment
+                        WHERE product_id = :productId AND serial_no IN (:serials) AND status <> 'RECEIPT_CANCELLED'
+                        """)
+                .param("productId", productId)
+                .param("serials", serialNos)
+                .query((rs, n) -> new StockedRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("serial_no"),
+                        rs.getObject("product_id", UUID.class),
+                        rs.getObject("current_location_id", UUID.class),
+                        EquipmentStatus.valueOf(rs.getString("status")),
+                        OwnerType.valueOf(rs.getString("owner_type")),
+                        rs.getObject("owner_partner_id", UUID.class)))
+                .list();
     }
 
     private static EquipmentView equipment(ResultSet rs) throws SQLException {

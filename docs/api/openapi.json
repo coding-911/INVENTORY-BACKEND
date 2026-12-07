@@ -1195,7 +1195,23 @@
           }
         }, {
           "in" : "query",
+          "name" : "warehouseId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
           "name" : "locationId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "categoryId",
           "required" : false,
           "schema" : {
             "type" : "string",
@@ -5252,6 +5268,21 @@
         },
         "required" : [ "code", "name" ]
       },
+      "CategoryRef" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
       "CategoryResponse" : {
         "type" : "object",
         "properties" : {
@@ -7848,11 +7879,17 @@
       "ScopeView" : {
         "type" : "object",
         "properties" : {
+          "category" : {
+            "$ref" : "#/components/schemas/CategoryRef"
+          },
           "location" : {
             "$ref" : "#/components/schemas/LocationRef"
           },
           "product" : {
             "$ref" : "#/components/schemas/ProductRef"
+          },
+          "warehouse" : {
+            "$ref" : "#/components/schemas/WarehouseRef"
           }
         }
       },
@@ -7973,10 +8010,6 @@
           "note" : {
             "type" : "string"
           },
-          "scopeType" : {
-            "type" : "string",
-            "enum" : [ "LOCATION", "PRODUCT" ]
-          },
           "scopes" : {
             "type" : "array",
             "items" : {
@@ -7985,7 +8018,7 @@
             "minItems" : 1
           }
         },
-        "required" : [ "assigneeId", "baseDate", "scopeType", "scopes" ]
+        "required" : [ "assigneeId", "baseDate", "scopes" ]
       },
       "StockCountResponse" : {
         "type" : "object",
@@ -8030,10 +8063,6 @@
           },
           "note" : {
             "type" : "string"
-          },
-          "scopeType" : {
-            "type" : "string",
-            "enum" : [ "LOCATION", "PRODUCT" ]
           },
           "scopes" : {
             "type" : "array",

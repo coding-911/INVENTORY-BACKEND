@@ -6,18 +6,16 @@ import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import kr.co.unipoint.asset.inventory.domain.StockCountScopeType;
 
 /**
  * 실사 준비 요청 (API 목록 "실사 준비 (만들기)").
  *
- * @param scopes 위치 범위면 줄마다 창고나 위치(품목군·제품은 더 좁힐 때), 제품 범위면 줄마다 품목군이나 제품(창고·위치는 더 좁힐 때). 창고는 그
- *     위치로, 품목군은 그 제품으로 펼쳐 저장한다
+ * @param scopes 줄마다 (창고·위치·비움=전체) × (품목군·제품·비움=전체). 창고와 위치, 품목군과 제품은 하나만이고 적어도 한 칸은 넣는다. 창고·품목군은
+ *     그 안의 모든 위치·제품이고, 실사 중에 생긴 것도 든다
  * @param baseDate 실사 기준일. 오늘이나 그 뒤. 이날 시작하고, 차이는 이 날짜로 조정한다
  * @param assigneeId 담당자(사용 중인 계정). 차이를 반려하면 알림을 받는다
  */
 public record StockCountPrepareRequest(
-        @NotNull StockCountScopeType scopeType,
         @NotEmpty List<@NotNull @Valid Scope> scopes,
         @NotNull LocalDate baseDate,
         @NotNull UUID assigneeId,

@@ -61,7 +61,7 @@ class StockCountController {
      * 품목({@code lines}) 없이 준다.
      *
      * @param status 여러 개 가능
-     * @param locationId·productId 범위가 이 위치·제품을 덮는 실사
+     * @param warehouseId·locationId·categoryId·productId 범위가 이 창고·위치·품목군·제품과 겹치는 실사
      * @param countNo 실사 번호에 들어 있는 글자
      * @param pageable 정렬할 수 있는 항목: baseDate, countNo, status. 기본 baseDate 내림차순
      */
@@ -71,12 +71,14 @@ class StockCountController {
             @RequestParam(required = false) UUID assigneeId,
             @RequestParam(required = false) LocalDate baseDateFrom,
             @RequestParam(required = false) LocalDate baseDateTo,
+            @RequestParam(required = false) UUID warehouseId,
             @RequestParam(required = false) UUID locationId,
+            @RequestParam(required = false) UUID categoryId,
             @RequestParam(required = false) UUID productId,
             @RequestParam(required = false) String countNo,
             @ParameterObject @SortDefault(sort = "baseDate", direction = Sort.Direction.DESC) Pageable pageable) {
-        StockCountFilter filter =
-                new StockCountFilter(status, assigneeId, baseDateFrom, baseDateTo, locationId, productId, countNo);
+        StockCountFilter filter = new StockCountFilter(
+                status, assigneeId, baseDateFrom, baseDateTo, warehouseId, locationId, categoryId, productId, countNo);
         return ApiResponse.ok(PageResponse.from(service.list(filter, pageable).map(mapper::toResponse)));
     }
 
@@ -92,7 +94,6 @@ class StockCountController {
     ResponseEntity<ApiResponse<StockCountResponse>> prepare(
             @AuthenticationPrincipal LoginUser user, @Valid @RequestBody StockCountPrepareRequest request) {
         StockCountCommand.Prepare command = new StockCountCommand.Prepare(
-                request.scopeType(),
                 request.scopes().stream()
                         .map(s -> new StockCountCommand.Scope(
                                 s.warehouseId(), s.locationId(), s.categoryId(), s.productId()))

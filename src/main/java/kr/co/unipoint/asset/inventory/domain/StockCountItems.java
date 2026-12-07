@@ -3,6 +3,7 @@ package kr.co.unipoint.asset.inventory.domain;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -46,6 +47,9 @@ public interface StockCountItems {
      */
     List<Covered> covering(Collection<StockKey> keys);
 
+    /** 주어진 키 중 이 실사 범위 안 자사 창고 위치인 것. */
+    Set<StockKey> covered(UUID countId, Collection<StockKey> keys);
+
     /** 품목의 장부 수량에 더한다. 품목이 없으면 그 수량으로 만든다. */
     void addToBook(UUID countId, StockKey key, int delta);
 
@@ -55,8 +59,11 @@ public interface StockCountItems {
     /** 승인 대기 실사를 진행 중으로 돌린다(version을 올린다). */
     void reopen(UUID countId);
 
-    /** @param productId·locationId 하나는 있다 */
-    record Scope(UUID locationId, UUID productId) {}
+    /**
+     * 범위 한 줄: (창고·위치·전체) × (품목군·제품·전체). 창고·품목군은 고른 그대로 두고 잠금·시작 때 위치의 창고·제품의 품목군으로 맞춘다(재고 원장 처리 규칙
+     * 12.1 ①). 창고와 위치, 품목군과 제품은 하나만이고 네 칸이 다 비지는 않는다.
+     */
+    record Scope(UUID warehouseId, UUID locationId, UUID categoryId, UUID productId) {}
 
     record NewLine(StockKey key, int bookQuantity) {}
 

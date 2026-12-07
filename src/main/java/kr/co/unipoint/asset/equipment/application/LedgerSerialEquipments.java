@@ -221,9 +221,32 @@ class LedgerSerialEquipments implements SerialEquipments {
     }
 
     @Override
-    public Map<String, UUID> lostBySerial(UUID productId, Collection<String> serialNos) {
-        return queries.findLost(productId, serialNos);
+    public Map<String, Known> bySerial(UUID productId, Collection<String> serialNos) {
+        Map<String, Known> result = new HashMap<>();
+        for (EquipmentQueries.StockedRow row : queries.findBySerial(productId, serialNos)) {
+            boolean stocked = row.locationId() != null && STOCKED.contains(row.status());
+            result.put(
+                    row.serialNo(),
+                    new Known(
+                            row.id(),
+                            row.status() == EquipmentStatus.LOST,
+                            stocked
+                                    ? new Place(
+                                            row.productId(),
+                                            row.locationId(),
+                                            conditionOf(row.status()),
+                                            row.ownerType(),
+                                            row.ownerPartnerId())
+                                    : null,
+                            row.ownerType(),
+                            row.ownerPartnerId()));
+        }
+        return result;
     }
+
+    /** 재고에 있는 장비 상태. */
+    private static final Set<EquipmentStatus> STOCKED = Set.of(
+            EquipmentStatus.IN_STOCK, EquipmentStatus.INSPECTION, EquipmentStatus.DEFECTIVE, EquipmentStatus.IN_REPAIR);
 
     @Override
     public void recordLoss(List<LossEvent> lossEvents, UUID actorId) {

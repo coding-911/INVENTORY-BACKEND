@@ -20,6 +20,9 @@ public final class Refs {
 
     public record WarehouseRef(UUID id, String warehouseCode, String warehouseName) {}
 
+    /** 품목군. */
+    public record CategoryRef(UUID id, String code, String name) {}
+
     public record PartnerRef(UUID id, String partnerName) {}
 
     public record UserRef(UUID id, String name) {}

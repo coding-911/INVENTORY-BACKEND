@@ -6,9 +6,13 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.BusinessException;
+import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.EquipmentAt;
+import kr.co.unipoint.asset.inventory.api.SerialEquipments.Known;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.LedgerEvent;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.LossEvent;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.NewEquipment;
@@ -34,7 +38,8 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>시리얼 없는 제품: 품목마다 실물 − 장부 한 줄
  *   <li>장부에만 있는 장비: −1, 장비는 분실(LOST)
- *   <li>실물에만 있는 시리얼: 분실 장비면 +1로 되돌리고, 아니면 새 장비로 +1. 빈 값(미확인)은 미확인 장비를 새로 만든다
+ *   <li>실물에만 있는 시리얼: 분실 장비(같은 실사에서 방금 분실로 한 다른 자리 장비 포함)면 +1로 되돌리고, 처음 보는 시리얼이면 새 장비로 +1. 빈 값(미확인)은
+ *       미확인 장비를 새로 만든다. 소유가 다르거나 재고에 있는 장비는 입력할 때 막지만, 그 뒤 바뀌었으면 400 {@code EQUIPMENT_STATE_INVALID}
  * </ul>
  */
 @Component
@@ -186,7 +191,7 @@ class StockCountAdjustment {
         counts.saveAndFlush(count);
     }
 
-    /** 실물에만 있는 장비의 id(요청 순서). 같은 제품의 분실 장비를 시리얼로 찾고, 없으면 새로 만든다. */
+    /** 실물에만 있는 장비의 id(요청 순서). 같은 제품의 분실 장비를 시리얼로 찾아 되돌리고, 처음 보는 시리얼은 새로 만든다. */
     private List<UUID> equipmentFor(List<Serial> unexpected, Map<UUID, Line> lineById, LocalDate date, UUID actorId) {
         Map<UUID, List<String>> serialsByProduct = new LinkedHashMap<>();
         for (Serial s : unexpected) {
@@ -196,20 +201,28 @@ class StockCountAdjustment {
                         .add(s.serialNo());
             }
         }
-        Map<UUID, Map<String, UUID>> lost = new HashMap<>();
-        serialsByProduct.forEach(
-                (productId, serials) -> lost.put(productId, equipments.lostBySerial(productId, serials)));
+        Map<UUID, Map<String, Known>> known = new HashMap<>();
+        serialsByProduct.forEach((productId, serials) -> known.put(productId, equipments.bySerial(productId, serials)));
         UUID[] ids = new UUID[unexpected.size()];
         List<NewEquipment> fresh = new ArrayList<>();
         List<Integer> freshAt = new ArrayList<>();
         for (int i = 0; i < unexpected.size(); i++) {
             Serial s = unexpected.get(i);
             StockKey key = lineById.get(s.lineId()).key();
-            UUID found = s.serialNo().isEmpty()
+            Known found = s.serialNo().isEmpty()
                     ? null
-                    : lost.getOrDefault(key.productId(), Map.of()).get(s.serialNo());
+                    : known.getOrDefault(key.productId(), Map.of()).get(s.serialNo());
             if (found != null) {
-                ids[i] = found;
+                if (!found.lost()
+                        || found.ownerType() != key.ownerType()
+                        || !Objects.equals(found.ownerPartnerId(), key.ownerPartnerId())) {
+                    throw new BusinessException(
+                            ErrorCode.EQUIPMENT_STATE_INVALID,
+                            null,
+                            "INV-21",
+                            Map.of("equipmentIds", List.of(found.equipmentId())));
+                }
+                ids[i] = found.equipmentId();
             } else {
                 fresh.add(new NewEquipment(
                         key.productId(),

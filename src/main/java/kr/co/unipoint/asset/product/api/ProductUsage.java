@@ -1,6 +1,7 @@
 package kr.co.unipoint.asset.product.api;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -15,6 +16,14 @@ public interface ProductUsage {
      * "제품 수정", "제품 삭제"). 삭제된 거래 문서·대차 문서의 품목은 세지 않는다(INV-79).
      */
     Set<UUID> withHistory(Collection<UUID> productIds);
+
+    /**
+     * 이 품목군들을 범위로 잡은 진행 중·승인 대기 실사의 번호. 있으면 제품의 품목군을 바꿀 수 없다(INV-48: 바꾸면 실사 범위에 제품이 들고 나서 장부가 어긋난다).
+     * 실사를 맡은 모듈만 구현한다.
+     */
+    default List<String> countingCategories(Collection<UUID> categoryIds) {
+        return List.of();
+    }
 
     /** 사용 중지를 막는 남은 양 중 이 모듈이 맡은 항목(INV-71). 맡은 항목이 없으면 기본값. */
     default ProductOpenUsage openUsage(UUID productId) {
