@@ -64,7 +64,8 @@ class JdbcIntegrityResults implements IntegrityResults {
                 GROUP BY equipment_id HAVING count(*) > 1
                 """);
         SQL.put(IntegrityCheck.C4, """
-                SELECT 'LEDGER_PAIR' AS target_type, pair_id::text AS target_key, sum(quantity_delta) AS "quantity"
+                SELECT 'LEDGER_PAIR' AS target_type, pair_id::text AS target_key, sum(quantity_delta) AS "quantity",
+                       (array_agg(transaction_id))[1] AS "transactionId"
                 FROM inventory.ledger_entries
                 WHERE pair_id IS NOT NULL
                 GROUP BY pair_id HAVING sum(quantity_delta) <> 0

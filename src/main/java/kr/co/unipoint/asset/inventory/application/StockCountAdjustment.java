@@ -46,6 +46,7 @@ import org.springframework.stereotype.Component;
 class StockCountAdjustment {
 
     static final String SOURCE_STOCK_COUNT = "STOCK_COUNT";
+    static final String REASON_COUNT_DIFF = "COUNT_DIFF";
 
     private final StockLedger ledger;
     private final StockCountRepository counts;
@@ -115,7 +116,7 @@ class StockCountAdjustment {
                 null,
                 t -> {
                     t.from(SOURCE_STOCK_COUNT, count.id(), null, count.countNo());
-                    t.because(SOURCE_STOCK_COUNT, "실사 " + count.countNo() + " 차이 반영");
+                    t.because(REASON_COUNT_DIFF, "실사 " + count.countNo() + " 차이 반영");
                 },
                 actorId);
 
