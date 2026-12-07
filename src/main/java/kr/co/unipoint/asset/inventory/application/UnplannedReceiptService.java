@@ -46,7 +46,7 @@ public class UnplannedReceiptService {
     public record Result(UUID transactionId, UUID reviewRequestId) {}
 
     /**
-     * 검사 순서: 업무 날짜 → 거래처(없음 400, 사용 중지 400) → 관련 발주(지워졌거나 매입·선발주가 아니면 400) → 발주 입고와 같음(제품 → 시리얼 수 → 위치 → 실사 잠금 → 시리얼 겹침).
+     * 검사 순서: 업무 날짜 → 거래처(없음 400, 사용 중지 400) → 관련 발주(지워졌거나 매입·선발주가 아니면 400) → 승인자(비었거나 APPROVE 권한자가 아니면 400) → 발주 입고와 같음(제품 → 시리얼 수 → 위치 → 실사 잠금 → 시리얼 겹침).
      *
      * @param canCorrectRecords {@code RECORD_CORRECT}가 있으면 7일 지난 날짜·실사 중 범위에도 넣는다
      */
@@ -65,6 +65,7 @@ public class UnplannedReceiptService {
                 throw BusinessException.invalidField("tradeDocumentId", "NOT_FOUND", "없는 발주입니다");
             }
         }
+        reviews.checkReviewer(command.reviewerId());
         Receipt receipt = new Receipt(
                 command.businessDate(),
                 purchaseId == null ? null : PurchaseReferences.SOURCE_TRADE_DOCUMENT,
@@ -95,6 +96,7 @@ public class UnplannedReceiptService {
                 ReviewRequests.TARGET_STOCK_TRANSACTION,
                 transactionId,
                 "발주 외 입고 · " + partnerName + " · " + command.reason().strip(),
+                command.reviewerId(),
                 actorId);
         return new Result(transactionId, reviewRequestId);
     }

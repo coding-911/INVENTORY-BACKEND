@@ -955,6 +955,7 @@ CREATE TABLE admin.review_requests (
     decided_at timestamptz,
     decision_reason text,
     version integer NOT NULL DEFAULT 0,
+    reviewer_id uuid,
     CONSTRAINT pk_review_requests PRIMARY KEY (id),
     CONSTRAINT ck_review_requests_1 CHECK (request_type IN ('DISPOSAL', 'LOAN_OUT', 'EQUIVALENT_SETTLEMENT', 'COUNT_DIFFERENCE', 'UNPLANNED_RECEIPT', 'SERIAL_CHANGE', 'LOAN_DUE_CHANGE')),
     CONSTRAINT ck_review_requests_2 CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'CONFIRMED')),
@@ -975,7 +976,7 @@ CREATE TABLE admin.notifications (
     created_at timestamptz NOT NULL DEFAULT now(),
     read_at timestamptz,
     CONSTRAINT pk_notifications PRIMARY KEY (id),
-    CONSTRAINT ck_notifications_1 CHECK (notification_type IN ('REVIEW_REJECTED', 'INTEGRITY_ALERT', 'ALLOCATION_RELEASED', 'WARRANTY_EXPIRING'))
+    CONSTRAINT ck_notifications_1 CHECK (notification_type IN ('REVIEW_REQUESTED', 'REVIEW_REJECTED', 'INTEGRITY_ALERT', 'ALLOCATION_RELEASED', 'WARRANTY_EXPIRING'))
 );
 
 CREATE TABLE admin.integrity_check_results (
@@ -1208,6 +1209,7 @@ CREATE INDEX ix_files_target_type_target_id ON importing.files (target_type, tar
 CREATE INDEX ix_files_content_hash ON importing.files (content_hash);
 CREATE INDEX ix_idempotency_keys_created_at ON common.idempotency_keys (created_at);
 CREATE INDEX ix_review_requests_status_request_type ON admin.review_requests (status, request_type);
+CREATE INDEX ix_review_requests_reviewer_id_status ON admin.review_requests (reviewer_id, status);
 CREATE INDEX ix_notifications_recipient_user_id_read_at ON admin.notifications (recipient_user_id, read_at);
 
 -- ---------------------------------------------------------------- 트리거·부분 유니크
@@ -1968,6 +1970,7 @@ COMMENT ON COLUMN admin.review_requests.decided_by IS '처리자';
 COMMENT ON COLUMN admin.review_requests.decided_at IS '처리 시각';
 COMMENT ON COLUMN admin.review_requests.decision_reason IS '반려 사유';
 COMMENT ON COLUMN admin.review_requests.version IS '버전(낙관적 잠금)';
+COMMENT ON COLUMN admin.review_requests.reviewer_id IS '승인자(요청할 때 지정)';
 COMMENT ON TABLE admin.notifications IS '알림';
 COMMENT ON COLUMN admin.notifications.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN admin.notifications.recipient_user_id IS '받는 사람';

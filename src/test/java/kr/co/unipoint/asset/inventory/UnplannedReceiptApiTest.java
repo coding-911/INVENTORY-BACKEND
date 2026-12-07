@@ -39,6 +39,7 @@ class UnplannedReceiptApiTest {
     StockFixtures fixtures;
     TestLogins logins;
     Cookie operator;
+    UUID reviewer;
 
     @BeforeEach
     void setUp() {
@@ -46,6 +47,7 @@ class UnplannedReceiptApiTest {
         logins = new TestLogins(mvc, jdbc, passwordEncoder);
         operator = logins.loginWithPermissions("STOCK_OPERATE");
         fixtures.cutover();
+        reviewer = logins.approver();
     }
 
     @Test
@@ -94,6 +96,11 @@ class UnplannedReceiptApiTest {
                 .query(String.class)
                 .single();
         assertThat(row).isEqualTo("UNPLANNED_RECEIPT/STOCK_TRANSACTION/PENDING");
+        UUID assigned = jdbc.sql("SELECT reviewer_id FROM admin.review_requests WHERE id = :id")
+                .param("id", reviewId)
+                .query(UUID.class)
+                .single();
+        assertThat(assigned).isEqualTo(reviewer);
     }
 
     @Test
@@ -127,9 +134,9 @@ class UnplannedReceiptApiTest {
 
         MvcTestResult result = fixtures.post(operator, "/api/v1/inventory/unplanned-receipt", """
                 {"businessDate":"%s","counterpartyPartnerId":"%s","tradeDocumentId":"%s","reasonCode":"MIS_SHIPMENT",
-                 "reason":"다른 모델 도착","lines":[{"productId":"%s","locationId":"%s","quantity":2}]}
+                 "reason":"다른 모델 도착","reviewerId":"%s","lines":[{"productId":"%s","locationId":"%s","quantity":2}]}
                 """.formatted(
-                        today(), fixtures.partner(), purchase, product, location));
+                        today(), fixtures.partner(), purchase, reviewer, product, location));
 
         assertThat(result).hasStatus(HttpStatus.CREATED);
         assertThat(result)
@@ -164,9 +171,9 @@ class UnplannedReceiptApiTest {
         for (UUID document : new UUID[] {tradeDocument("SALES", product), UUID.randomUUID()}) {
             MvcTestResult result = fixtures.post(operator, "/api/v1/inventory/unplanned-receipt", """
                     {"businessDate":"%s","counterpartyPartnerId":"%s","tradeDocumentId":"%s","reasonCode":"OTHER",
-                     "reason":"확인","lines":[{"productId":"%s","locationId":"%s","quantity":1}]}
+                     "reason":"확인","reviewerId":"%s","lines":[{"productId":"%s","locationId":"%s","quantity":1}]}
                     """.formatted(
-                            today(), fixtures.partner(), document, product, location));
+                            today(), fixtures.partner(), document, reviewer, product, location));
 
             assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
             assertThat(result)
@@ -261,8 +268,8 @@ class UnplannedReceiptApiTest {
             Cookie session, UUID partner, UUID product, UUID location, int quantity, String serials, String reason) {
         return fixtures.post(session, "/api/v1/inventory/unplanned-receipt", """
                 {"businessDate":"%s","counterpartyPartnerId":"%s","referenceNo":"PO-1","reasonCode":"SAMPLE",%s,
-                 "lines":[{"productId":"%s","locationId":"%s","quantity":%d,"serials":%s}]}
+                 "reviewerId":"%s","lines":[{"productId":"%s","locationId":"%s","quantity":%d,"serials":%s}]}
                 """.formatted(
-                        today(), partner, reason, product, location, quantity, serials));
+                        today(), partner, reason, reviewer, product, location, quantity, serials));
     }
 }

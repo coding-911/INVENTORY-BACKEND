@@ -64,6 +64,7 @@ class UnplannedReceiptController {
                 request.reasonCode(),
                 request.reason(),
                 request.note(),
+                request.reviewerId(),
                 request.lines().stream()
                         .map(line -> new UnplannedReceiptCommand.Line(
                                 line.productId(), line.locationId(), line.quantity(), line.serials()))
