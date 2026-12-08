@@ -482,6 +482,21 @@ class TradeDocumentApiTest {
     }
 
     @Test
+    void 목록의_구분은_여러_개를_함께_찾는다() {
+        String tag = ProjectFixtures.newTag("T");
+        UUID purchase = fixtures.document(project, "PURCHASE", partner, "CONFIRMED", tag + "-PO");
+        UUID preOrder = fixtures.document(project, "PRE_ORDER", partner, "CONFIRMED", tag + "-PRE");
+        UUID sales = fixtures.document(project, "SALES", partner, "CONFIRMED", tag + "-SO");
+        String base = BASE + "?projectId=" + project + "&documentNo=" + tag;
+
+        assertThat(ids(fixtures.get(manager, base + "&tradeType=PURCHASE&tradeType=PRE_ORDER")))
+                .containsExactlyInAnyOrder(purchase, preOrder);
+        assertThat(ids(fixtures.get(manager, base + "&tradeType=SALES"))).containsExactly(sales);
+        assertThat(ids(fixtures.get(manager, base))).containsExactlyInAnyOrder(purchase, preOrder, sales);
+        assertThat(fixtures.get(manager, base + "&tradeType=RENTAL")).hasStatus(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
     void 삭제되지_않은_문서의_품목은_제품_이력이고_작성_중_확정_문서의_품목은_사용_중지를_막는다() {
         UUID done = fixtures.product(true);
         UUID gone = fixtures.product(true);
