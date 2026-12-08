@@ -273,6 +273,40 @@ class AllocationApiTest {
                 .extractingPath("$.data.from.remainingQuantity")
                 .isEqualTo(0);
         assertThat(rest).bodyJson().extractingPath("$.data.to.quantity").isEqualTo(3);
+        // 옮김 이력은 해제·배정이 아니라 내보냄·받음으로 남고 서로 상대 배정을 가리킨다
+        assertThat(partial)
+                .bodyJson()
+                .extractingPath("$.data.from.events[1].action")
+                .isEqualTo("MOVE_OUT");
+        assertThat(partial)
+                .bodyJson()
+                .extractingPath("$.data.from.events[1].quantity")
+                .isEqualTo(2);
+        assertThat(partial)
+                .bodyJson()
+                .extractingPath("$.data.from.events[1].reason")
+                .isEqualTo("급한 현장");
+        assertThat(partial)
+                .bodyJson()
+                .extractingPath("$.data.from.events[1].relatedAllocation.id")
+                .isEqualTo(read(partial, "$.data.to.id"));
+        assertThat(partial)
+                .bodyJson()
+                .extractingPath("$.data.from.events[1].relatedAllocation.target.project.id")
+                .isEqualTo(to.toString());
+        assertThat(partial)
+                .bodyJson()
+                .extractingPath("$.data.to.events[0].action")
+                .isEqualTo("MOVE_IN");
+        assertThat(partial)
+                .bodyJson()
+                .extractingPath("$.data.to.events[0].relatedAllocation.target.project.id")
+                .isEqualTo(from.toString());
+        assertThat(rest)
+                .bodyJson()
+                .extractingPath("$.data.from.events[2].action")
+                .isEqualTo("MOVE_OUT");
+        assertThat(rest).bodyJson().doesNotHavePath("$.data.from.events[0].relatedAllocation");
         assertThat(same).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("SAME_PROJECT");
         assertThat(fixtures.get(operator, BASE + "/available?productId={id}", product))
                 .bodyJson()

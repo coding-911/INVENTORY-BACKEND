@@ -15,6 +15,7 @@ import kr.co.unipoint.asset.allocation.application.AllocationFilter;
 import kr.co.unipoint.asset.allocation.application.AllocationQueries;
 import kr.co.unipoint.asset.allocation.application.AllocationView;
 import kr.co.unipoint.asset.allocation.application.AvailableView;
+import kr.co.unipoint.asset.allocation.application.Refs.AllocationRef;
 import kr.co.unipoint.asset.allocation.application.Refs.AllocationTargetRef;
 import kr.co.unipoint.asset.allocation.application.Refs.EquipmentRef;
 import kr.co.unipoint.asset.allocation.application.Refs.LocationRef;
@@ -122,19 +123,26 @@ class JdbcAllocationQueries implements AllocationQueries {
     @Override
     public List<AllocationView.Event> findEvents(UUID allocationId) {
         return jdbc.sql("""
-                        SELECT ev.action, ev.quantity, ev.reason, ev.acted_by, u.name AS acted_by_name, ev.acted_at
+                        SELECT ev.action, ev.quantity, ev.reason, ev.acted_by, u.name AS acted_by_name, ev.acted_at,
+                               ev.related_allocation_id, ra.target_type, ra.project_id, rp.project_code, rp.project_name
                         FROM allocation.allocation_events ev
                         LEFT JOIN auth.users u ON u.id = ev.acted_by
+                        LEFT JOIN allocation.allocations ra ON ra.id = ev.related_allocation_id
+                        LEFT JOIN project.projects rp ON rp.id = ra.project_id
                         WHERE ev.allocation_id = :id
                         ORDER BY ev.acted_at, ev.id
                         """)
                 .param("id", allocationId)
-                .query((rs, n) -> new AllocationView.Event(
-                        AllocationAction.valueOf(rs.getString("action")),
-                        rs.getInt("quantity"),
-                        rs.getString("reason"),
-                        user(rs, "acted_by", "acted_by_name"),
-                        seoul(rs.getObject("acted_at", OffsetDateTime.class))))
+                .query((rs, n) -> {
+                    UUID related = rs.getObject("related_allocation_id", UUID.class);
+                    return new AllocationView.Event(
+                            AllocationAction.valueOf(rs.getString("action")),
+                            rs.getInt("quantity"),
+                            rs.getString("reason"),
+                            user(rs, "acted_by", "acted_by_name"),
+                            seoul(rs.getObject("acted_at", OffsetDateTime.class)),
+                            related == null ? null : new AllocationRef(related, target(rs)));
+                })
                 .list();
     }
 
@@ -233,20 +241,24 @@ class JdbcAllocationQueries implements AllocationQueries {
         return sql.toString();
     }
 
+    /** {@code target_type}·{@code project_id}·{@code project_code}·{@code project_name} 칸으로 배정 대상을 만든다. */
+    private static AllocationTargetRef target(ResultSet rs) throws SQLException {
+        UUID projectId = rs.getObject("project_id", UUID.class);
+        return new AllocationTargetRef(
+                AllocationTarget.valueOf(rs.getString("target_type")),
+                projectId == null
+                        ? null
+                        : new ProjectRef(projectId, rs.getString("project_code"), rs.getString("project_name")));
+    }
+
     private static AllocationView allocation(ResultSet rs, int rowNum) throws SQLException {
         AllocationStatus status = AllocationStatus.valueOf(rs.getString("status"));
         int quantity = rs.getInt("quantity");
         int consumed = rs.getInt("consumed_quantity");
-        UUID projectId = rs.getObject("project_id", UUID.class);
         UUID equipmentId = rs.getObject("equipment_id", UUID.class);
         return new AllocationView(
                 rs.getObject("id", UUID.class),
-                new AllocationTargetRef(
-                        AllocationTarget.valueOf(rs.getString("target_type")),
-                        projectId == null
-                                ? null
-                                : new ProjectRef(
-                                        projectId, rs.getString("project_code"), rs.getString("project_name"))),
+                target(rs),
                 new ProductRef(
                         rs.getObject("product_id", UUID.class),
                         rs.getString("item_code"),

@@ -1,10 +1,10 @@
 -- ============================================================
 -- 재고관리 시스템 PostgreSQL DDL — ① 처음 생성용 (v1)
--- 생성: 2026-11-26 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
+-- 생성: 2026-12-08 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V25를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V26를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5(Flyway가 건 것 빼고)
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -608,8 +608,10 @@ CREATE TABLE allocation.allocation_events (
     reason text,
     acted_by uuid NOT NULL,
     acted_at timestamptz NOT NULL DEFAULT now(),
+    related_allocation_id uuid,
     CONSTRAINT pk_allocation_events PRIMARY KEY (id),
-    CONSTRAINT ck_allocation_events_1 CHECK (action IN ('ALLOCATE', 'CHANGE', 'RELEASE', 'CONSUME', 'CONVERT'))
+    CONSTRAINT ck_allocation_events_1 CHECK (action IN ('ALLOCATE', 'CHANGE', 'RELEASE', 'CONSUME', 'CONVERT', 'MOVE_OUT', 'MOVE_IN')),
+    CONSTRAINT ck_allocation_events_2 CHECK ((action IN ('MOVE_OUT', 'MOVE_IN')) = (related_allocation_id IS NOT NULL))
 );
 
 CREATE TABLE delivery.deliveries (
@@ -983,6 +985,7 @@ ALTER TABLE allocation.allocations ADD CONSTRAINT fk_allocations_source_trade_li
 ALTER TABLE allocation.allocations ADD CONSTRAINT fk_allocations_owner_partner_id FOREIGN KEY (owner_partner_id) REFERENCES partner.partners (id);
 ALTER TABLE allocation.allocations ADD CONSTRAINT fk_allocations_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment.equipment (id);
 ALTER TABLE allocation.allocation_events ADD CONSTRAINT fk_allocation_events_allocation_id FOREIGN KEY (allocation_id) REFERENCES allocation.allocations (id);
+ALTER TABLE allocation.allocation_events ADD CONSTRAINT fk_allocation_events_related_allocation_id FOREIGN KEY (related_allocation_id) REFERENCES allocation.allocations (id);
 ALTER TABLE delivery.deliveries ADD CONSTRAINT fk_deliveries_project_id FOREIGN KEY (project_id) REFERENCES project.projects (id);
 ALTER TABLE delivery.deliveries ADD CONSTRAINT fk_deliveries_sales_document_id FOREIGN KEY (sales_document_id) REFERENCES project.trade_documents (id);
 ALTER TABLE delivery.deliveries ADD CONSTRAINT fk_deliveries_customer_partner_id FOREIGN KEY (customer_partner_id) REFERENCES partner.partners (id);
@@ -1094,6 +1097,7 @@ CREATE INDEX ix_allocations_source_trade_line_id ON allocation.allocations (sour
 CREATE INDEX ix_allocations_owner_partner_id ON allocation.allocations (owner_partner_id);
 CREATE INDEX ix_allocations_equipment_id ON allocation.allocations (equipment_id);
 CREATE INDEX ix_allocation_events_allocation_id ON allocation.allocation_events (allocation_id);
+CREATE INDEX ix_allocation_events_related_allocation_id ON allocation.allocation_events (related_allocation_id);
 CREATE INDEX ix_deliveries_project_id ON delivery.deliveries (project_id);
 CREATE INDEX ix_deliveries_sales_document_id ON delivery.deliveries (sales_document_id);
 CREATE INDEX ix_deliveries_customer_partner_id ON delivery.deliveries (customer_partner_id);
@@ -1645,6 +1649,7 @@ COMMENT ON COLUMN allocation.allocation_events.quantity IS '수량';
 COMMENT ON COLUMN allocation.allocation_events.reason IS '사유';
 COMMENT ON COLUMN allocation.allocation_events.acted_by IS '처리자';
 COMMENT ON COLUMN allocation.allocation_events.acted_at IS '처리 시각';
+COMMENT ON COLUMN allocation.allocation_events.related_allocation_id IS '옮김의 상대 배정';
 COMMENT ON TABLE delivery.deliveries IS '납품 회차';
 COMMENT ON COLUMN delivery.deliveries.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN delivery.deliveries.delivery_no IS '납품 번호';
@@ -1996,7 +2001,8 @@ COMMIT;
 --   ck_allocations_6                           입고·예정 배정은 출처 거래 줄 필수(V25, 테이블 정의서 5.6)
 --   ck_allocations_7                           배정 소유 값(V25, INV-35)
 --   ck_allocations_8                           배정 상태 값(V25, 테이블 정의서 5.6)
---   ck_allocation_events_1                     배정 이력 동작 값(V25, 테이블 정의서 5.7)
+--   ck_allocation_events_1                     배정 이력 동작 값(V25·V26, 테이블 정의서 5.7)
+--   ck_allocation_events_2                     옮김 이력에만 상대 배정(V26, 테이블 정의서 5.7)
 --   ux_allocations_active_equipment            장비 1대에 활성 배정 1건(V25, INV-24)
 --   ck_allocations_equipment_unit              시리얼 장비 배정은 수량 1(V25, INV-19)
 
