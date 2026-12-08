@@ -21,8 +21,8 @@ public interface StockAllocations {
     void consumeForIssue(UUID projectId, List<IssuedStock> lines, UUID transactionId, UUID actorId);
 
     /**
-     * 발주 입고가 원장 줄을 쓰기 전에 부른다(#88). 발주 품목마다 활성 예정 배정을 먼저 만든 것부터 받은 수량만큼 전환한다: 정상 → 보유, 검수 대기 → 검수 대기 배정.
-     * 불량으로 받은 수량만큼은 남은 예정 배정을 나중에 만든 것부터 풀고 배정한 사람에게 알린다(예정 배정 ≤ 발주 잔량).
+     * 발주 입고와 발주 품목에 이은 늘리는 오류 조정이 원장 줄을 쓰기 전에 부른다(#88). 발주 품목마다 활성 예정 배정을 먼저 만든 것부터 받은 수량만큼 전환한다: 정상 →
+     * 보유, 검수 대기 → 검수 대기 배정. 불량·수리 중으로 받은 수량만큼은 남은 예정 배정을 나중에 만든 것부터 풀고 배정한 사람에게 알린다(예정 배정 ≤ 발주 잔량).
      */
     void convertReceipt(UUID transactionId, List<ReceivedStock> lines, UUID actorId);
 

@@ -283,6 +283,24 @@ class PeriodClosingApiTest {
         MvcTestResult wrong = adjust(opening, today(), line(product, "AVAILABLE", -1, poLine, null, null));
         assertThat(wrong).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(wrong).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("lines[0].tradeLineId");
+
+        // 늘리는 조정은 발주 입고처럼 예정 배정을 전환한다(#88 ⑥ 예정 배정 ≤ 발주 잔량)
+        UUID project = jdbc.sql("""
+                        SELECT d.project_id FROM project.trade_lines l
+                        JOIN project.trade_documents d ON d.id = l.document_id WHERE l.id = :line
+                        """).param("line", poLine).query(UUID.class).single();
+        MvcTestResult planned = fixtures.post(adjuster, "/api/v1/allocation/planned", """
+                {"projectId":"%s","sourceTradeLineId":"%s","quantity":2}
+                """.formatted(project, poLine));
+        assertThat(planned).hasStatus(HttpStatus.CREATED);
+        MvcTestResult plus = adjust(receipt, today(), line(poProduct, "AVAILABLE", 2, poLine, null, null));
+        assertThat(plus).hasStatus(HttpStatus.CREATED);
+        assertThat(fulfilled()).isEqualTo(5);
+        assertThat(jdbc.sql("""
+                        SELECT source_type || ':' || (quantity - consumed_quantity) FROM allocation.allocations
+                        WHERE source_trade_line_id = :line AND status = 'ACTIVE' AND quantity > consumed_quantity
+                        """).param("line", poLine).query(String.class).list())
+                .containsExactly("STOCK:2");
     }
 
     @Test

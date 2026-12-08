@@ -35,7 +35,7 @@ import org.springframework.stereotype.Component;
 @Component
 class LedgerStockAllocations implements StockAllocations {
 
-    private static final String DEFECTIVE_RECEIPT = "불량으로 입고";
+    private static final String UNUSABLE_RECEIPT = "불량·수리 중으로 입고";
     private static final String INSPECTION_SHORTAGE = "검수 대기 재고가 줄어듦(검수 불량 등)";
 
     private final AllocationRepository allocations;
@@ -104,7 +104,7 @@ class LedgerStockAllocations implements StockAllocations {
         }
     }
 
-    /** 발주 품목 id 순서로 그 품목의 예정 배정을 잠근다. 정상·검수 대기로 받은 수량은 먼저 만든 것부터 전환, 불량은 나중에 만든 것부터 푼다. */
+    /** 발주 품목 id 순서로 그 품목의 예정 배정을 잠근다. 정상·검수 대기로 받은 수량은 먼저 만든 것부터 전환, 불량·수리 중은 나중에 만든 것부터 푼다. */
     @Override
     public void convertReceipt(UUID transactionId, List<ReceivedStock> lines, UUID actorId) {
         Map<UUID, Map<StockCondition, Integer>> byLine = new TreeMap<>();
@@ -130,12 +130,13 @@ class LedgerStockAllocations implements StockAllocations {
                     AllocationSource.RECEIVED,
                     transactionId,
                     actorId);
-            int defective = received.getOrDefault(StockCondition.DEFECTIVE, 0);
+            int unusable = received.getOrDefault(StockCondition.DEFECTIVE, 0)
+                    + received.getOrDefault(StockCondition.IN_REPAIR, 0);
             for (Allocation a : planned.reversed()) {
-                if (defective <= 0) {
+                if (unusable <= 0) {
                     break;
                 }
-                defective -= releases.release(a, defective, DEFECTIVE_RECEIPT, transactionId, actorId);
+                unusable -= releases.release(a, unusable, UNUSABLE_RECEIPT, transactionId, actorId);
             }
         }
     }

@@ -21,6 +21,7 @@ import kr.co.unipoint.asset.inventory.api.SerialEquipments.EquipmentAt;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.LedgerEvent;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.NewEquipment;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.RemovalEvent;
+import kr.co.unipoint.asset.inventory.api.StockAllocations.ReceivedStock;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
 import kr.co.unipoint.asset.inventory.application.AdjustmentCommand.Line;
 import kr.co.unipoint.asset.inventory.domain.ClosingRecords;
@@ -159,6 +160,15 @@ public class ErrorAdjustmentService {
                     t.from(SOURCE_STOCK_TRANSACTION, source.id(), null, source.transactionNo());
                     t.because(REASON_ERROR_CORRECTION, command.reason());
                 },
+                actorId);
+        // 발주 품목 처리 수량이 늘어 잔량이 줄었으니 발주 입고처럼 예정 배정을 전환한다(#88 ⑥ 예정 배정 ≤ 발주 잔량)
+        ledger.convertReceipt(
+                transaction.id(),
+                lines.stream()
+                        .filter(line -> line.tradeLineId() != null && line.quantityDelta() > 0)
+                        .map(line -> new ReceivedStock(
+                                line.tradeLineId(), line.productId(), line.stockCondition(), line.quantityDelta()))
+                        .toList(),
                 actorId);
         List<NewEquipment> newEquipment = new ArrayList<>();
         for (Line line : lines) {
