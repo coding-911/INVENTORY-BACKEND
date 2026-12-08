@@ -164,6 +164,7 @@ public class IssueService {
                 requested.entrySet().stream()
                         .map(e -> new LineFulfillment(e.getKey(), e.getValue(), null))
                         .toList(),
+                transactionId,
                 actorId);
 
         String number = DELIVERY_NUMBER.formatted(

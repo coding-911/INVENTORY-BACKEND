@@ -93,6 +93,94 @@ public class Allocation {
         return a;
     }
 
+    /** 확정 발주 품목의 아직 들어오지 않은 수량에서 프로젝트에 배정한다(예정 배정, #88). 소유는 입고할 때 정해진다. 발주 잔량 검사는 서비스가 한다. */
+    public static Allocation ofPlanned(
+            UUID projectId, UUID productId, UUID tradeLineId, int quantity, String note, UUID actorId) {
+        Allocation a = new Allocation();
+        a.productId = productId;
+        a.quantity = quantity;
+        a.targetType = AllocationTarget.PROJECT;
+        a.projectId = projectId;
+        a.sourceType = AllocationSource.PLANNED;
+        a.sourceTradeLineId = tradeLineId;
+        a.status = AllocationStatus.ACTIVE;
+        a.note = blankToNull(note);
+        a.createdAt = Instant.now();
+        a.createdBy = actorId;
+        return a;
+    }
+
+    /**
+     * 입고·검수로 {@code converting}만큼 출처를 바꾼다(#88): 이 배정은 그만큼 소진되고(남은 수량이 0이면 소진), 같은 대상·출처 품목의 자사 소유 {@code to} 배정을
+     * 새로 만든다. 새 배정의 배정한 사람은 이 배정을 만든 사람이다(자동 해제 알림을 받는다). 이력은 서비스가 {@link AllocationEvent#converted}로 남긴다.
+     */
+    public Allocation convertOut(int converting, AllocationSource to, UUID actorId) {
+        checkActive();
+        if (converting <= 0 || converting > remainingQuantity()) {
+            throw new IllegalStateException("전환 수량이 남은 수량을 넘습니다: " + id);
+        }
+        consumedQuantity += converting;
+        if (consumedQuantity == quantity) {
+            status = AllocationStatus.CONSUMED;
+        }
+        touch(actorId);
+        Allocation a = new Allocation();
+        a.productId = productId;
+        a.quantity = converting;
+        a.targetType = targetType;
+        a.projectId = projectId;
+        a.loanDocumentId = loanDocumentId;
+        a.sourceType = to;
+        a.sourceTradeLineId = sourceTradeLineId;
+        a.ownerType = OwnerType.OWN;
+        a.status = AllocationStatus.ACTIVE;
+        a.note = note;
+        a.createdAt = Instant.now();
+        a.createdBy = createdBy;
+        return a;
+    }
+
+    /**
+     * 처리 취소로 전환을 되돌릴 때 전환으로 생긴 이 배정에서 {@code reverting}만큼 뺀다. 남은 수량 전부면 소진된 수량이 있으면 그만큼으로 줄여 소진, 없으면 해제
+     * 상태가 된다.
+     */
+    public void revertIn(int reverting, UUID actorId) {
+        int remaining = remainingQuantity();
+        if (reverting <= 0 || reverting > remaining) {
+            throw new IllegalStateException("되돌릴 수량이 남은 수량을 넘습니다: " + id);
+        }
+        if (reverting < remaining) {
+            quantity -= reverting;
+        } else if (consumedQuantity > 0) {
+            quantity = consumedQuantity;
+            status = AllocationStatus.CONSUMED;
+        } else {
+            status = AllocationStatus.RELEASED;
+        }
+        touch(actorId);
+    }
+
+    /** 전환·소진을 되돌려 받는다: 소진 수량에서 {@code restoring}을 빼고 활성으로 돌아간다. 해제된 배정은 부르는 쪽이 거른다. */
+    public void restore(int restoring, UUID actorId) {
+        if (status == AllocationStatus.RELEASED || restoring <= 0 || restoring > consumedQuantity) {
+            throw new IllegalStateException("되돌릴 수 없는 배정입니다: " + id);
+        }
+        consumedQuantity -= restoring;
+        status = AllocationStatus.ACTIVE;
+        touch(actorId);
+    }
+
+    /** 남은 수량 중 {@code releasing}만 푼다(자동 해제). 남은 수량 전부면 해제 상태. */
+    public AllocationEvent releasePart(int releasing, String reason, UUID actorId) {
+        checkActive();
+        if (releasing >= remainingQuantity()) {
+            return release(reason, actorId);
+        }
+        quantity -= releasing;
+        touch(actorId);
+        return AllocationEvent.of(id, AllocationAction.RELEASE, releasing, reason, actorId);
+    }
+
     /** 같은 출처·소유·장비로 다른 프로젝트에 {@code quantity}만큼 새로 배정한다(옮기기). */
     public Allocation copyTo(UUID projectId, int quantity, UUID actorId) {
         Allocation a = ofStock(
@@ -178,7 +266,7 @@ public class Allocation {
         touch(actorId);
     }
 
-    /** 출고로 {@code used}만큼 쓴다. 남은 수량이 0이 되면 소진. */
+    /** 출고로 {@code used}만큼 쓴다. 남은 수량이 0이 되면 소진. 이력의 처리 묶음은 부르는 쪽이 붙인다. */
     public AllocationEvent consume(int used, UUID actorId) {
         consumedQuantity += used;
         if (consumedQuantity == quantity) {
@@ -219,6 +307,22 @@ public class Allocation {
 
     public AllocationSource sourceType() {
         return sourceType;
+    }
+
+    public UUID sourceTradeLineId() {
+        return sourceTradeLineId;
+    }
+
+    public AllocationStatus status() {
+        return status;
+    }
+
+    public int consumedQuantity() {
+        return consumedQuantity;
+    }
+
+    public UUID createdBy() {
+        return createdBy;
     }
 
     private void touch(UUID actorId) {

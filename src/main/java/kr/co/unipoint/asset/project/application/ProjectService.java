@@ -3,10 +3,12 @@ package kr.co.unipoint.asset.project.application;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.partner.api.PartnerLookup;
+import kr.co.unipoint.asset.project.api.TradeLineAllocations;
 import kr.co.unipoint.asset.project.domain.Project;
 import kr.co.unipoint.asset.project.domain.ProjectCodes;
 import kr.co.unipoint.asset.project.domain.ProjectFields;
@@ -14,6 +16,7 @@ import kr.co.unipoint.asset.project.domain.ProjectRepository;
 import kr.co.unipoint.asset.project.domain.ProjectStatus;
 import kr.co.unipoint.asset.project.domain.TradeDocumentRepository;
 import kr.co.unipoint.asset.project.domain.TradeDocumentStatus;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -29,6 +32,7 @@ public class ProjectService {
     private final ProjectQueries queries;
     private final PartnerLookup partners;
     private final Clock clock;
+    private final ObjectProvider<TradeLineAllocations> allocations;
 
     ProjectService(
             ProjectRepository projects,
@@ -36,7 +40,9 @@ public class ProjectService {
             TradeDocumentRepository documents,
             ProjectQueries queries,
             PartnerLookup partners,
+            ObjectProvider<TradeLineAllocations> allocations,
             Clock clock) {
+        this.allocations = allocations;
         this.projects = projects;
         this.codes = codes;
         this.documents = documents;
@@ -103,8 +109,21 @@ public class ProjectService {
         projects.saveAndFlush(project);
     }
 
-    /** 완료는 작성 중·확정 문서가 없어야, 취소는 취소되지 않은 문서가 없어야 한다(INV-66). 진행 중으로 되돌리기는 막지 않는다. */
+    /**
+     * 완료는 작성 중·확정 문서가 없어야, 취소는 취소되지 않은 문서가 없어야 한다(INV-66). 둘 다 활성 배정이 없어야 한다({@code PROJECT_STATUS_BLOCKED},
+     * {@code details.reason} = {@code ACTIVE_ALLOCATIONS}). 진행 중으로 되돌리기는 막지 않는다.
+     */
     private void checkStatusChange(UUID projectId, ProjectStatus status) {
+        if (status != ProjectStatus.ACTIVE) {
+            TradeLineAllocations found = allocations.getIfAvailable();
+            if (found != null && found.anyActiveInProject(projectId)) {
+                throw new BusinessException(
+                        ErrorCode.PROJECT_STATUS_BLOCKED,
+                        "활성 배정이 있어 완료하거나 취소할 수 없습니다. 배정을 먼저 풀거나 옮겨 주세요",
+                        "INV-66",
+                        Map.of("reason", "ACTIVE_ALLOCATIONS"));
+            }
+        }
         switch (status) {
             case COMPLETED -> {
                 if (documents.existsInProject(

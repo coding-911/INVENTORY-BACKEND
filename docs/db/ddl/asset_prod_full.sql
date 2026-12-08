@@ -641,9 +641,10 @@ CREATE TABLE allocation.allocation_events (
     acted_by uuid NOT NULL,
     acted_at timestamptz NOT NULL DEFAULT now(),
     related_allocation_id uuid,
+    transaction_id uuid,
     CONSTRAINT pk_allocation_events PRIMARY KEY (id),
     CONSTRAINT ck_allocation_events_1 CHECK (action IN ('ALLOCATE', 'CHANGE', 'RELEASE', 'CONSUME', 'CONVERT', 'MOVE_OUT', 'MOVE_IN')),
-    CONSTRAINT ck_allocation_events_2 CHECK ((action IN ('MOVE_OUT', 'MOVE_IN')) = (related_allocation_id IS NOT NULL))
+    CONSTRAINT ck_allocation_events_2 CHECK ((action IN ('MOVE_OUT', 'MOVE_IN', 'CONVERT')) = (related_allocation_id IS NOT NULL))
 );
 
 CREATE TABLE delivery.deliveries (
@@ -1067,6 +1068,7 @@ ALTER TABLE allocation.allocations ADD CONSTRAINT fk_allocations_owner_partner_i
 ALTER TABLE allocation.allocations ADD CONSTRAINT fk_allocations_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment.equipment (id);
 ALTER TABLE allocation.allocation_events ADD CONSTRAINT fk_allocation_events_allocation_id FOREIGN KEY (allocation_id) REFERENCES allocation.allocations (id);
 ALTER TABLE allocation.allocation_events ADD CONSTRAINT fk_allocation_events_related_allocation_id FOREIGN KEY (related_allocation_id) REFERENCES allocation.allocations (id);
+ALTER TABLE allocation.allocation_events ADD CONSTRAINT fk_allocation_events_transaction_id FOREIGN KEY (transaction_id) REFERENCES inventory.stock_transactions (id);
 ALTER TABLE delivery.deliveries ADD CONSTRAINT fk_deliveries_project_id FOREIGN KEY (project_id) REFERENCES project.projects (id);
 ALTER TABLE delivery.deliveries ADD CONSTRAINT fk_deliveries_sales_document_id FOREIGN KEY (sales_document_id) REFERENCES project.trade_documents (id);
 ALTER TABLE delivery.deliveries ADD CONSTRAINT fk_deliveries_customer_partner_id FOREIGN KEY (customer_partner_id) REFERENCES partner.partners (id);
@@ -1179,6 +1181,7 @@ CREATE INDEX ix_allocations_owner_partner_id ON allocation.allocations (owner_pa
 CREATE INDEX ix_allocations_equipment_id ON allocation.allocations (equipment_id);
 CREATE INDEX ix_allocation_events_allocation_id ON allocation.allocation_events (allocation_id);
 CREATE INDEX ix_allocation_events_related_allocation_id ON allocation.allocation_events (related_allocation_id);
+CREATE INDEX ix_allocation_events_transaction_id ON allocation.allocation_events (transaction_id);
 CREATE INDEX ix_deliveries_project_id ON delivery.deliveries (project_id);
 CREATE INDEX ix_deliveries_sales_document_id ON delivery.deliveries (sales_document_id);
 CREATE INDEX ix_deliveries_customer_partner_id ON delivery.deliveries (customer_partner_id);
@@ -1766,7 +1769,8 @@ COMMENT ON COLUMN allocation.allocation_events.quantity IS '수량';
 COMMENT ON COLUMN allocation.allocation_events.reason IS '사유';
 COMMENT ON COLUMN allocation.allocation_events.acted_by IS '처리자';
 COMMENT ON COLUMN allocation.allocation_events.acted_at IS '처리 시각';
-COMMENT ON COLUMN allocation.allocation_events.related_allocation_id IS '옮김의 상대 배정';
+COMMENT ON COLUMN allocation.allocation_events.related_allocation_id IS '옮김·전환의 상대 배정';
+COMMENT ON COLUMN allocation.allocation_events.transaction_id IS '이 이력을 만든 재고 처리 묶음';
 COMMENT ON TABLE delivery.deliveries IS '납품 회차';
 COMMENT ON COLUMN delivery.deliveries.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN delivery.deliveries.delivery_no IS '납품 번호';

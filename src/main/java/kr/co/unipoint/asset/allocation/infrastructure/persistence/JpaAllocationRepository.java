@@ -65,4 +65,31 @@ interface JpaAllocationRepository extends JpaRepository<Allocation, UUID>, Alloc
             ORDER BY a.id
             """)
     List<Allocation> lockActiveQuantity(UUID projectId, Collection<UUID> productIds);
+
+    @Override
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT a FROM Allocation a
+            WHERE a.sourceTradeLineId = :tradeLineId
+              AND a.status = kr.co.unipoint.asset.allocation.domain.AllocationStatus.ACTIVE
+              AND a.sourceType = kr.co.unipoint.asset.allocation.domain.AllocationSource.PLANNED
+            ORDER BY a.id
+            """)
+    List<Allocation> lockActivePlanned(UUID tradeLineId);
+
+    @Override
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT a FROM Allocation a
+            WHERE a.productId IN :productIds
+              AND a.status = kr.co.unipoint.asset.allocation.domain.AllocationStatus.ACTIVE
+              AND a.sourceType = kr.co.unipoint.asset.allocation.domain.AllocationSource.RECEIVED
+            ORDER BY a.id
+            """)
+    List<Allocation> lockActiveReceived(Collection<UUID> productIds);
+
+    @Override
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM Allocation a WHERE a.id IN :ids ORDER BY a.id")
+    List<Allocation> lockAll(Collection<UUID> ids);
 }

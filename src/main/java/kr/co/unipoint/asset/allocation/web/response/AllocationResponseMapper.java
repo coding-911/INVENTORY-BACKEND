@@ -18,4 +18,6 @@ public interface AllocationResponseMapper {
     AvailableAllocationResponse.AvailableOwnerResponse toResponse(AvailableView.Owner owner);
 
     AvailableAllocationResponse.AvailableEquipmentResponse toResponse(AvailableView.Equipment equipment);
+
+    AvailableAllocationResponse.PlannedCandidateResponse toResponse(AvailableView.PlannedCandidate candidate);
 }

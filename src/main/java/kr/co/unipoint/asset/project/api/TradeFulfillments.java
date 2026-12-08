@@ -13,11 +13,16 @@ public interface TradeFulfillments {
     /** 문서 행을 잠그고(FOR UPDATE) 빼지 않은 품목과 함께 준다. 없거나 삭제됐으면 빈 값. 구분·상태는 부르는 쪽이 본다. */
     Optional<FulfillmentDocument> lock(UUID documentId);
 
+    /** 그 품목의 문서 행을 잠그고 {@link #lock}처럼 준다. 품목이 없거나 빠졌으면 빈 값. 예정 배정이 발주 잔량을 볼 때 쓴다. */
+    Optional<FulfillmentDocument> lockByLine(UUID tradeLineId);
+
     /**
      * 입고·출고 수량을 품목의 처리 수량에 더하고, 마감 사유가 있으면 남은 잔량을 마감한다. 잔량이 마감된 품목(정정)은 더한 만큼 마감 수량에서 뺀다. 모든 품목의
-     * 잔량이 0이 되면 문서를 완료로 바꾼다. {@link #lock} 뒤에 부른다.
+     * 잔량이 0이 되면 문서를 완료로 바꾼다. 마감한 품목의 예정 배정은 풀린다({@link TradeLineAllocations#releaseForClosedLine}). {@link #lock} 뒤에 부른다.
+     *
+     * @param transactionId 이 처리 묶음. 풀린 배정이 가리킨다
      */
-    void record(UUID documentId, List<LineFulfillment> fulfillments, UUID actorId);
+    void record(UUID documentId, List<LineFulfillment> fulfillments, UUID transactionId, UUID actorId);
 
     /**
      * 입고·출고 취소로 품목의 처리 수량을 되돌린다. 잔량이 마감된 품목은 되돌린 만큼 마감 수량에 더해 종결을 유지한다. 완료된 문서에 잔량이 생기면 확정으로 돌린다.

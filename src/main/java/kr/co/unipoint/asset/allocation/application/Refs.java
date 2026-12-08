@@ -28,6 +28,16 @@ public final class Refs {
     /** 배정 대상. 차입 상환({@code LOAN_REPAY})은 대차 묶음에서 {@code loanDocument}를 더한다. */
     public record AllocationTargetRef(AllocationTarget type, ProjectRef project) {}
 
+    /**
+     * 거래 문서 품목. 예정 배정의 출처, 입고로 전환된 배정의 출처 발주 품목.
+     *
+     * @param tradeType {@code PURCHASE}·{@code PRE_ORDER}
+     * @param documentNo 문서번호가 없으면 null
+     * @param partner 공급사
+     */
+    public record TradeLineRef(
+            UUID id, int lineNo, UUID documentId, String documentNo, String tradeType, PartnerRef partner) {}
+
     /** 다른 배정. 옮김 이력의 상대 배정에 쓴다. */
     public record AllocationRef(UUID id, AllocationTargetRef target) {}
 }

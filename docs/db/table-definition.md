@@ -21,7 +21,7 @@
 
 | 파일 | 용도 | 내용 |
 |---|---|---|
-| `asset_v1_create.sql` | ① 처음 생성용 (개발·테스트 DB) | 스키마, 테이블, PK·FK·NOT NULL·기본값, 조회 인덱스, 주석, 초기 데이터 + 핵심 제약 26개 + 나중 마이그레이션(V3·V5·V9–V23·V25·V26)이 건 제약·시퀀스·인덱스 34개(배정 보강 제안 P1·P2 2건 포함). Flyway V1~V26을 적용한 DB와 구조·초기 데이터가 같다 |
+| `asset_v1_create.sql` | ① 처음 생성용 (개발·테스트 DB) | 스키마, 테이블, PK·FK·NOT NULL·기본값, 조회 인덱스, 주석, 초기 데이터 + 핵심 제약 26개 + 나중 마이그레이션(V3·V5·V9–V23·V25–V27)이 건 제약·시퀀스·인덱스 34개(배정 보강 제안 P1·P2 2건 포함). Flyway V1~V27을 적용한 DB와 구조·초기 데이터가 같다 |
 | `asset_v2_constraints.sql` | ② 추후 수정용 (서비스 테스트 후) | v1에서 미룬 제약 85개(코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 부분 유니크) + v1에 없는 보강 제안 9건을 ALTER로 추가 |
 | `asset_prod_full.sql` | ③ 운영 최종본 | v1 + v2를 한 파일로 합친 것. 2026-11-24 Flyway를 도입해 운영 DB도 마이그레이션으로 만들므로, 이 파일은 v2까지 다 적용한 최종 구조를 한 파일로 보는 참고용이다 |
 | `asset_schema_erdcloud_mysql.sql` | ERDCloud 가져오기용 | MySQL 문법. DB 생성에는 쓰지 않는다 ([ERD](https://app.notion.com/p/0f6b5085ff894ff79cdce72b84e74cc4) 2절) |
@@ -37,7 +37,7 @@
 
 **적용 순서**
 
-1. 개발·테스트 DB: v1 적용 → 서비스 개발·테스트 (2026-11-24부터 Flyway 마이그레이션으로 적용한다. v1 = Flyway V1~V26)
+1. 개발·테스트 DB: v1 적용 → 서비스 개발·테스트 (2026-11-24부터 Flyway 마이그레이션으로 적용한다. v1 = Flyway V1~V27)
 2. 서비스 테스트가 끝나면 v2 적용. ADD CONSTRAINT는 기존 데이터를 검사하므로, 막히면 에러의 제약 이름으로 서비스 버그나 잘못된 데이터를 찾는다. 파일 전체가 한 트랜잭션이라 중간 상태로 남지 않는다
 3. 운영 DB: Flyway 마이그레이션으로 만든다(예전 계획은 운영 최종본 하나만 적용)
 
@@ -412,7 +412,7 @@ CHECK (opening_fulfilled_quantity + fulfilled_quantity + closed_quantity \<= qua
 | status | varchar(20) | N | CHECK IN ('ACTIVE','RELEASED','CONSUMED') |  |
 | note, [AUD] |  |  |  |  |
 
-"배정 합계 ≤ 배정 가능 수량(정상 상태)"은 여러 행에 걸친 조건이라 CHECK로 걸 수 없다. 배정 시 해당 stock_balances 행(또는 발주 품목 행)을 잠그고 트랜잭션에서 검증한다 (ALLOC-02). allocation_events에는 배정·변경·해제·소진·전환(CONVERT: 예정 → 검수 대기 → 보유)·옮김(MOVE_OUT 원래 배정, MOVE_IN 새 배정) 이력(id, allocation_id, action, quantity, reason, acted_by, acted_at, related_allocation_id)을 남긴다. related_allocation_id는 옮김 두 줄에만 있고 서로 상대 배정을 가리킨다(V26, ck_allocation_events_2).
+"배정 합계 ≤ 배정 가능 수량(정상 상태)"은 여러 행에 걸친 조건이라 CHECK로 걸 수 없다. 배정 시 해당 stock_balances 행(또는 발주 품목 행)을 잠그고 트랜잭션에서 검증한다 (ALLOC-02). allocation_events에는 배정·변경·해제·소진·전환(CONVERT: 예정 → 검수 대기 → 보유)·옮김(MOVE_OUT 원래 배정, MOVE_IN 새 배정) 이력(id, allocation_id, action, quantity, reason, acted_by, acted_at, related_allocation_id, transaction_id)을 남긴다. related_allocation_id는 옮김·전환 두 줄에만 있고 서로 상대 배정을 가리킨다(V26·V27, ck_allocation_events_2). transaction_id는 그 이력을 만든 재고 처리 묶음(입고·검수 전환, 출고 소진, 자동 해제)이고, 처리를 취소하면 이 묶음의 전환·소진을 되돌린다(음수 이력, V27).
 
 ### 5.8 delivery.deliveries / delivery_lines / delivery_returns — 납품
 

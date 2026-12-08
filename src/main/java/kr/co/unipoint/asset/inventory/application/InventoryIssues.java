@@ -98,6 +98,14 @@ class InventoryIssues {
             }
         }
         ledger.checkCounting(keys, canCorrectRecords);
+        // 소진 이력이 출고 묶음을 가리키도록 묶음을 먼저 저장한다(출고 취소가 이 묶음으로 소진을 되돌린다).
+        StockTransaction transaction = ledger.start(
+                TransactionType.ISSUE,
+                date,
+                requestId,
+                issue.note(),
+                t -> t.from(issue.sourceType(), issue.sourceId(), issue.customerPartnerId(), issue.referenceNo()),
+                actorId);
         allocations.ifAvailable(a -> a.consumeForIssue(
                 issue.projectId(),
                 lines.stream()
@@ -106,6 +114,7 @@ class InventoryIssues {
                                 line.quantity(),
                                 line.equipmentIds()))
                         .toList(),
+                transaction.id(),
                 actorId));
         StockPosting posting = new StockPosting();
         for (int i = 0; i < lines.size(); i++) {
@@ -129,13 +138,6 @@ class InventoryIssues {
             equipments.lockAt(expected, date);
         }
 
-        StockTransaction transaction = ledger.start(
-                TransactionType.ISSUE,
-                date,
-                requestId,
-                issue.note(),
-                t -> t.from(issue.sourceType(), issue.sourceId(), issue.customerPartnerId(), issue.referenceNo()),
-                actorId);
         List<LedgerEntry> entries = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             IssueLine line = lines.get(i);

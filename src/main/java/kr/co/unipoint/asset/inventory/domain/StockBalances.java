@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import kr.co.unipoint.asset.inventory.api.OwnedProduct;
+import kr.co.unipoint.asset.inventory.api.StockCondition;
 
 /** 현재 재고 행 ({@code inventory.stock_balances}, INV-03·04·05). 구현은 {@code infrastructure/persistence}. */
 public interface StockBalances {
@@ -21,7 +22,12 @@ public interface StockBalances {
     void add(Map<StockKey, Integer> deltas);
 
     /** 그 제품·소유들의 자사 창고 위치 정상 재고 행(수량 0인 행 포함)의 키. 잠그지 않는다. 보유 배정 검사(INV-35)가 잠글 키를 고른다. */
-    List<StockKey> internalAvailable(Collection<OwnedProduct> owned);
+    default List<StockKey> internalAvailable(Collection<OwnedProduct> owned) {
+        return internalKeys(owned, StockCondition.AVAILABLE);
+    }
+
+    /** 그 제품·소유들의 자사 창고 위치 {@code condition} 재고 행(수량 0인 행 포함)의 키. 잠그지 않는다. 검수 대기 배정 검사(INV-81)도 쓴다. */
+    List<StockKey> internalKeys(Collection<OwnedProduct> owned, StockCondition condition);
 
     /** 주어진 위치 중 자사 창고 위치. */
     Set<UUID> internalLocations(Collection<UUID> locationIds);

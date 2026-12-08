@@ -8,6 +8,9 @@ import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
 import kr.co.unipoint.asset.inventory.api.StockAllocations;
+import kr.co.unipoint.asset.inventory.application.Refs.ProductRef;
+import kr.co.unipoint.asset.inventory.application.Refs.ProjectRef;
+import kr.co.unipoint.asset.inventory.application.Refs.ReleasedAllocationRef;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -61,7 +64,7 @@ public class StockQueryService {
         return page.map(row -> row.withSerial(serials));
     }
 
-    /** 줄 번호 순서로 줄을 붙인다. 장비 시리얼은 장비 모듈에 한 번에 묻는다. 없으면 404. */
+    /** 줄 번호 순서로 줄을 붙인다. 장비 시리얼은 장비 모듈에, 자동으로 풀린 배정은 배정 모듈에 묻는다. 없으면 404. */
     @Transactional(readOnly = true)
     public StockTransactionView transaction(UUID id) {
         StockTransactionView view =
@@ -74,6 +77,16 @@ public class StockQueryService {
                 .distinct()
                 .toList();
         Map<UUID, String> serials = equipmentIds.isEmpty() ? Map.of() : equipments.serialsOf(equipmentIds);
-        return view.withLines(lines, serials);
+        StockAllocations found = allocations.getIfAvailable();
+        List<ReleasedAllocationRef> released = found == null
+                ? List.of()
+                : found.releasedBy(id).stream()
+                        .map(r -> new ReleasedAllocationRef(
+                                r.id(),
+                                new ProjectRef(r.projectId(), r.projectCode(), r.projectName()),
+                                new ProductRef(r.productId(), r.itemCode(), r.productName()),
+                                r.quantity()))
+                        .toList();
+        return view.withLines(lines, serials).withReleased(released);
     }
 }

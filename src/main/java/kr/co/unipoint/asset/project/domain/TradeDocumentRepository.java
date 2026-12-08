@@ -14,6 +14,9 @@ public interface TradeDocumentRepository {
     /** 삭제된 것은 없다고 본다. */
     Optional<TradeDocument> findById(UUID id);
 
+    /** 빼지 않은 품목의 문서 id. 잠그지 않는다. */
+    Optional<UUID> findDocumentIdByLine(UUID lineId);
+
     TradeDocument saveAndFlush(TradeDocument document);
 
     /** 문서의 가장 큰 줄 번호(뺀 줄 포함). 줄이 없으면 0. */

@@ -28,6 +28,12 @@ interface JpaTradeDocumentRepository extends JpaRepository<TradeDocument, UUID>,
 
     @Override
     @Query(
+            value = "SELECT document_id FROM project.trade_lines WHERE id = :lineId AND deleted_at IS NULL",
+            nativeQuery = true)
+    Optional<UUID> findDocumentIdByLine(UUID lineId);
+
+    @Override
+    @Query(
             value = "SELECT coalesce(max(line_no), 0) FROM project.trade_lines WHERE document_id = :documentId",
             nativeQuery = true)
     int maxLineNo(UUID documentId);

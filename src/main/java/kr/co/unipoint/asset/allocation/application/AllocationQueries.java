@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
+import kr.co.unipoint.asset.inventory.api.StockAllocations;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -13,6 +14,21 @@ import org.springframework.data.domain.Pageable;
 public interface AllocationQueries {
 
     Page<AllocationView> findPage(AllocationFilter filter, Pageable pageable);
+
+    /** 목록 조건(상태 빼고)에 맞는 활성 배정의 남은 수량을 출처마다 합친다. */
+    AllocationSummary summary(AllocationFilter filter);
+
+    /** 그 품목들을 출처로 한 활성 배정이 있는지. */
+    boolean anyActiveByLine(Collection<UUID> tradeLineIds);
+
+    /** 품목마다 활성 예정 배정의 남은 수량 합. 없는 품목은 결과에 없다. */
+    Map<UUID, Integer> plannedByLine(Collection<UUID> tradeLineIds);
+
+    /** 그 프로젝트에 활성 배정이 있는지. */
+    boolean anyActiveInProject(UUID projectId);
+
+    /** 그 재고 처리 묶음이 자동으로 푼 배정과 수량. 오래된 것부터. */
+    List<StockAllocations.ReleasedAllocation> releasedBy(UUID transactionId);
 
     /** 이력 없이. */
     Optional<AllocationView> find(UUID id);

@@ -154,14 +154,27 @@ class JdbcIntegrityResults implements IntegrityResults {
                            GROUP BY 1, 2) g ON g.loan_id = c.loan_id AND g.product_id = s.product_id
                 WHERE s.stored <> coalesce(g.qty, 0)
                 """);
+        // 소진 이력 = 출고 소진(CONSUME) + 전환 전 쪽의 전환(CONVERT, 예정 → 검수 대기 → 보유 순서로 앞쪽)
         SQL.put(IntegrityCheck.C10, """
+                WITH ev AS (
+                    SELECT e.allocation_id, e.quantity
+                    FROM allocation.allocation_events e
+                    WHERE e.action = 'CONSUME'
+                    UNION ALL
+                    SELECT e.allocation_id, e.quantity
+                    FROM allocation.allocation_events e
+                    JOIN allocation.allocations s ON s.id = e.allocation_id
+                    JOIN allocation.allocations r ON r.id = e.related_allocation_id
+                    WHERE e.action = 'CONVERT'
+                      AND array_position(ARRAY['PLANNED', 'RECEIVED', 'STOCK']::varchar[], s.source_type)
+                          < array_position(ARRAY['PLANNED', 'RECEIVED', 'STOCK']::varchar[], r.source_type)
+                )
                 SELECT 'ALLOCATION' AS target_type, a.id::text AS target_key, a.status AS "status", a.quantity AS "quantity",
-                       a.consumed_quantity AS "consumedQuantity",
-                       coalesce(sum(ev.quantity) FILTER (WHERE ev.action = 'CONSUME'), 0) AS "consumedByEvents"
+                       a.consumed_quantity AS "consumedQuantity", coalesce(sum(ev.quantity), 0) AS "consumedByEvents"
                 FROM allocation.allocations a
-                LEFT JOIN allocation.allocation_events ev ON ev.allocation_id = a.id
+                LEFT JOIN ev ON ev.allocation_id = a.id
                 GROUP BY a.id, a.status, a.quantity, a.consumed_quantity
-                HAVING a.consumed_quantity <> coalesce(sum(ev.quantity) FILTER (WHERE ev.action = 'CONSUME'), 0)
+                HAVING a.consumed_quantity <> coalesce(sum(ev.quantity), 0)
                     OR (a.status = 'CONSUMED' AND a.consumed_quantity <> a.quantity)
                     OR (a.status = 'ACTIVE' AND a.consumed_quantity >= a.quantity)
                 """);

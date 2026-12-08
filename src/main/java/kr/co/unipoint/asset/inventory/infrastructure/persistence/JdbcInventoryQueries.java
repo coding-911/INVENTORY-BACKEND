@@ -530,7 +530,8 @@ class JdbcInventoryQueries implements InventoryQueries {
                 t.createdBy(),
                 t.createdAt(),
                 t.lines(),
-                List.copyOf(reversed));
+                List.copyOf(reversed),
+                null);
     }
 
     private static StockTransactionView transaction(ResultSet rs, List<LedgerLineView> lines, List<ReversedBy> reversed)
@@ -554,7 +555,8 @@ class JdbcInventoryQueries implements InventoryQueries {
                 user(rs, "created_by", "created_by_name"),
                 seoul(rs.getObject("created_at", OffsetDateTime.class)),
                 lines,
-                reversed);
+                reversed,
+                null);
     }
 
     /** 정렬을 주지 않았으면 기본 정렬. */

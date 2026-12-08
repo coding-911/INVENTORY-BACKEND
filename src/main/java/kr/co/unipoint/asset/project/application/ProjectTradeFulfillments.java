@@ -29,28 +29,35 @@ class ProjectTradeFulfillments implements TradeFulfillments {
 
     @Override
     public Optional<FulfillmentDocument> lock(UUID documentId) {
-        return documents
-                .findForUpdate(documentId)
-                .map(d -> new FulfillmentDocument(
-                        d.id(),
-                        d.projectId(),
-                        d.tradeType().name(),
-                        d.status().name(),
-                        d.partnerId(),
-                        d.lines().stream()
-                                .map(line -> new FulfillmentLine(
-                                        line.id(),
-                                        line.lineNo(),
-                                        line.productId(),
-                                        line.route() == TradeRoute.DIRECT,
-                                        line.fulfilledQuantity(),
-                                        line.remainingQuantity(),
-                                        line.closed()))
-                                .toList()));
+        return documents.findForUpdate(documentId).map(ProjectTradeFulfillments::fulfillment);
     }
 
     @Override
-    public void record(UUID documentId, List<LineFulfillment> fulfillments, UUID actorId) {
+    public Optional<FulfillmentDocument> lockByLine(UUID tradeLineId) {
+        return documents.findDocumentIdByLine(tradeLineId).flatMap(this::lock);
+    }
+
+    private static FulfillmentDocument fulfillment(TradeDocument d) {
+        return new FulfillmentDocument(
+                d.id(),
+                d.projectId(),
+                d.tradeType().name(),
+                d.status().name(),
+                d.partnerId(),
+                d.lines().stream()
+                        .map(line -> new FulfillmentLine(
+                                line.id(),
+                                line.lineNo(),
+                                line.productId(),
+                                line.route() == TradeRoute.DIRECT,
+                                line.fulfilledQuantity(),
+                                line.remainingQuantity(),
+                                line.closed()))
+                        .toList());
+    }
+
+    @Override
+    public void record(UUID documentId, List<LineFulfillment> fulfillments, UUID transactionId, UUID actorId) {
         TradeDocument document = documents
                 .findForUpdate(documentId)
                 .orElseThrow(() -> new IllegalStateException("잠근 문서가 없습니다: " + documentId));
@@ -64,7 +71,8 @@ class ProjectTradeFulfillments implements TradeFulfillments {
         // 입고 중 잔량 마감도 발주 예정 배정을 푼다(#88).
         fulfillments.stream()
                 .filter(f -> f.closeReason() != null)
-                .forEach(f -> allocations.ifAvailable(a -> a.releaseForClosedLine(f.tradeLineId(), actorId)));
+                .forEach(f ->
+                        allocations.ifAvailable(a -> a.releaseForClosedLine(f.tradeLineId(), transactionId, actorId)));
     }
 
     @Override

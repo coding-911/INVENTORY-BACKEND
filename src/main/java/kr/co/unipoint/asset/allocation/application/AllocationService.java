@@ -20,6 +20,9 @@ import kr.co.unipoint.asset.product.api.ProductLookup;
 import kr.co.unipoint.asset.product.api.ProductSnapshot;
 import kr.co.unipoint.asset.project.api.ProjectLookup;
 import kr.co.unipoint.asset.project.api.ProjectLookup.ProjectState;
+import kr.co.unipoint.asset.project.api.TradeFulfillments;
+import kr.co.unipoint.asset.project.api.TradeFulfillments.FulfillmentDocument;
+import kr.co.unipoint.asset.project.api.TradeFulfillments.FulfillmentLine;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -27,7 +30,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 보유 재고 배정 (API 목록 "배정 …", INV-24·35·37·38). 배정 가능 수량 = 그 제품·소유의 자사 창고 정상 재고 − 활성 보유 배정의 남은 수량. 늘리는 처리는 그
+ * 보유 재고 배정과 발주 예정 배정 (API 목록 "배정 …", INV-24·35·37·38, #88). 배정 가능 수량 = 그 제품·소유의 자사 창고 정상 재고 − 활성 보유 배정의 남은 수량. 늘리는 처리는 그
  * 재고 행을 모두 잠근 뒤 보므로 동시에 하면 한 사람만 성공한다. 잠금 순서: 배정 → 프로젝트·제품(공유) → 재고 행 → 장비. 배정이 바뀌어도 원장은 쓰지 않는다.
  */
 @Service
@@ -41,6 +44,7 @@ public class AllocationService {
     private final AllocatableStock stock;
     private final ProjectLookup projects;
     private final ProductLookup products;
+    private final TradeFulfillments tradeDocuments;
 
     AllocationService(
             AllocationRepository allocations,
@@ -48,18 +52,25 @@ public class AllocationService {
             AllocationQueries queries,
             AllocatableStock stock,
             ProjectLookup projects,
-            ProductLookup products) {
+            ProductLookup products,
+            TradeFulfillments tradeDocuments) {
         this.allocations = allocations;
         this.events = events;
         this.queries = queries;
         this.stock = stock;
         this.projects = projects;
         this.products = products;
+        this.tradeDocuments = tradeDocuments;
     }
 
     @Transactional(readOnly = true)
     public Page<AllocationView> list(AllocationFilter filter, Pageable pageable) {
         return queries.findPage(filter, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public AllocationSummary summary(AllocationFilter filter) {
+        return queries.summary(filter);
     }
 
     /** 이력을 붙인다. 없으면 404. */
@@ -100,6 +111,64 @@ public class AllocationService {
                 : quantityAllocation(command, actorId);
         Allocation saved = save(allocation);
         events.saveAndFlush(AllocationEvent.of(saved.id(), AllocationAction.ALLOCATE, saved.quantity(), null, actorId));
+        return saved.id();
+    }
+
+    /**
+     * 발주 예정 물량 배정(#88). 품목의 활성 예정 배정 합계 + 요청 수량 ≤ 발주 잔량(수량 − 기준일 이전 처리 − 처리 − 마감). 문서 행을 잠가 입고·잔량 마감·다른 예정
+     * 배정과 차례를 맞춘다(잠금 순서: 프로젝트(공유) → 문서 → 제품(공유)). 검사 순서: 프로젝트(없음·스탁·진행 중 아님 400) → 품목(없음 400) → 문서(매출 {@code
+     * TRADE_LINE_MISMATCH}, 확정 아님 {@code TRADE_DOCUMENT_STATE_INVALID}) → 품목(직납 {@code TRADE_LINE_MISMATCH}, 잔량 마감 {@code
+     * TRADE_LINE_CLOSED}) → 제품(사용 중지 {@code PRODUCT_INACTIVE}) → 발주 잔량({@code ALLOCATION_EXCEEDS_REMAINING}).
+     */
+    @Transactional
+    public UUID allocatePlanned(UUID projectId, UUID tradeLineId, int quantity, String note, UUID actorId) {
+        checkProject(projectId);
+        FulfillmentDocument document = tradeDocuments
+                .lockByLine(tradeLineId)
+                .orElseThrow(() -> BusinessException.invalidField("sourceTradeLineId", "NOT_FOUND", "없는 품목입니다"));
+        FulfillmentLine line = document.lines().stream()
+                .filter(l -> l.id().equals(tradeLineId))
+                .findFirst()
+                .orElseThrow(() -> BusinessException.invalidField("sourceTradeLineId", "NOT_FOUND", "없는 품목입니다"));
+        Map<String, Object> lineRef = Map.of("tradeLineId", tradeLineId, "lineNo", line.lineNo());
+        if ("SALES".equals(document.tradeType())) {
+            throw new BusinessException(
+                    ErrorCode.TRADE_LINE_MISMATCH, "매입·선발주 문서의 품목만 예정 배정할 수 있습니다", "INV-38", lineRef);
+        }
+        if (!"CONFIRMED".equals(document.status())) {
+            throw new BusinessException(
+                    ErrorCode.TRADE_DOCUMENT_STATE_INVALID,
+                    "확정된 문서의 품목만 예정 배정할 수 있습니다",
+                    null,
+                    Map.of("tradeDocumentId", document.id(), "status", document.status()));
+        }
+        if (line.direct()) {
+            throw new BusinessException(ErrorCode.TRADE_LINE_MISMATCH, "직납 품목은 예정 배정하지 않습니다", "INV-27", lineRef);
+        }
+        if (line.closed()) {
+            throw new BusinessException(ErrorCode.TRADE_LINE_CLOSED, "잔량 마감된 품목입니다", "INV-28", lineRef);
+        }
+        ProductSnapshot product =
+                products.lockForStock(List.of(line.productId())).get(line.productId());
+        if (product == null || !product.active()) {
+            throw new BusinessException(
+                    ErrorCode.PRODUCT_INACTIVE, null, "INV-70", Map.of("productId", line.productId()));
+        }
+        int planned = queries.plannedByLine(List.of(tradeLineId)).getOrDefault(tradeLineId, 0);
+        int plannable = Math.max(0, line.remaining() - planned);
+        if (quantity > plannable) {
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("tradeLineId", tradeLineId);
+            details.put("lineNo", line.lineNo());
+            details.put("remainingQuantity", line.remaining());
+            details.put("plannedQuantity", planned);
+            details.put("plannableQuantity", plannable);
+            details.put("requested", quantity);
+            throw new BusinessException(ErrorCode.ALLOCATION_EXCEEDS_REMAINING, null, "#88", details);
+        }
+        Allocation saved = allocations.saveAndFlush(
+                Allocation.ofPlanned(projectId, line.productId(), tradeLineId, quantity, note, actorId));
+        events.saveAndFlush(AllocationEvent.of(saved.id(), AllocationAction.ALLOCATE, quantity, null, actorId));
         return saved.id();
     }
 

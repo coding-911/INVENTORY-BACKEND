@@ -27,6 +27,15 @@ public interface AllocationRepository {
     /** 그 프로젝트·제품들의 활성 보유 수량 배정(장비 배정 빼고). 먼저 만든 것(id 순서)부터, 잠근다. */
     List<Allocation> lockActiveQuantity(UUID projectId, Collection<UUID> productIds);
 
+    /** 그 발주 품목의 활성 예정 배정. 먼저 만든 것(id 순서)부터, 잠근다. */
+    List<Allocation> lockActivePlanned(UUID tradeLineId);
+
+    /** 그 제품들의 활성 검수 대기 배정(자사 소유). id 순서로 잠근다. */
+    List<Allocation> lockActiveReceived(Collection<UUID> productIds);
+
+    /** 그 배정들. id 순서로 잠근다. */
+    List<Allocation> lockAll(Collection<UUID> ids);
+
     Allocation save(Allocation allocation);
 
     Allocation saveAndFlush(Allocation allocation);

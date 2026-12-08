@@ -177,6 +177,10 @@ public class LedgerEntry {
         return note;
     }
 
+    public UUID transactionId() {
+        return transactionId;
+    }
+
     public UUID createdBy() {
         return createdBy;
     }

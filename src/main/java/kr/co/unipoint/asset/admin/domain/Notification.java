@@ -21,6 +21,12 @@ public class Notification {
     /** 정합성 점검에서 새로 어긋난 것이 나왔다. {@code AUDIT_VIEW} 권한자마다 간다. */
     public static final String INTEGRITY_ALERT = "INTEGRITY_ALERT";
 
+    /** 배정이 자동으로 풀렸다(검수 불량·불량 입고·잔량 마감, #88·INV-81). 그 배정을 만든 사람에게 간다. */
+    public static final String ALLOCATION_RELEASED = "ALLOCATION_RELEASED";
+
+    /** 대상 유형: 배정. */
+    public static final String TARGET_ALLOCATION = "ALLOCATION";
+
     /** 대상 유형: 승인·확인 요청. */
     public static final String TARGET_REVIEW_REQUEST = "REVIEW_REQUEST";
 
@@ -77,6 +83,12 @@ public class Notification {
                 "새로 걸린 것 " + newCount + "건, 해결되지 않은 것 " + openCount + "건",
                 null,
                 null);
+    }
+
+    /** 배정 자동 해제 알림. 대상은 그 배정이다. */
+    public static Notification allocationReleased(UUID recipient, UUID allocationId, String message) {
+        return new Notification(
+                recipient, ALLOCATION_RELEASED, "배정이 자동으로 풀렸습니다", message, TARGET_ALLOCATION, allocationId);
     }
 
     /** 반려 알림. 요청 요약과 반려 사유를 보이고, 대상은 그 요청이다. */

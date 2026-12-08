@@ -8,6 +8,7 @@ import kr.co.unipoint.asset.allocation.application.Refs.AllocationTargetRef;
 import kr.co.unipoint.asset.allocation.application.Refs.EquipmentRef;
 import kr.co.unipoint.asset.allocation.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.allocation.application.Refs.ProductRef;
+import kr.co.unipoint.asset.allocation.application.Refs.TradeLineRef;
 import kr.co.unipoint.asset.allocation.application.Refs.UserRef;
 import kr.co.unipoint.asset.allocation.domain.AllocationAction;
 import kr.co.unipoint.asset.allocation.domain.AllocationSource;
@@ -17,6 +18,7 @@ import kr.co.unipoint.asset.inventory.api.OwnerType;
 /**
  * 배정 하나 (응답 객체 {@code Allocation}, API 명세서 3절).
  *
+ * @param sourceTradeLine 예정 배정과 입고로 전환된 배정의 출처 발주 품목, 보유 재고 배정이면 null
  * @param ownerPartner 타사 소유면 소유 업체, 아니면 null
  * @param equipment 장비 배정이면 그 장비, 아니면 null
  * @param remainingQuantity 활성이면 배정 수량 − 소진 수량, 아니면 0
@@ -27,6 +29,7 @@ public record AllocationView(
         AllocationTargetRef target,
         ProductRef product,
         AllocationSource sourceType,
+        TradeLineRef sourceTradeLine,
         OwnerType ownerType,
         PartnerRef ownerPartner,
         EquipmentRef equipment,
@@ -47,6 +50,7 @@ public record AllocationView(
                 target,
                 product,
                 sourceType,
+                sourceTradeLine,
                 ownerType,
                 ownerPartner,
                 equipment,
@@ -65,7 +69,7 @@ public record AllocationView(
     /**
      * 배정 이력 한 줄. 수량의 뜻은 {@link AllocationAction}.
      *
-     * @param relatedAllocation 옮김이면 상대 배정(내보냄 = 새 배정, 받음 = 원래 배정), 아니면 null
+     * @param relatedAllocation 옮김·전환이면 상대 배정(내보냄·전환 전 = 새 배정, 받음·전환 뒤 = 원래 배정), 아니면 null
      */
     public record Event(
             AllocationAction action,

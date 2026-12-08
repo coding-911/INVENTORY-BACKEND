@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,7 @@ import kr.co.unipoint.asset.partner.api.PartnerLookup;
 import kr.co.unipoint.asset.product.api.ProductLookup;
 import kr.co.unipoint.asset.product.api.ProductSnapshot;
 import kr.co.unipoint.asset.project.api.TradeLineAllocations;
+import kr.co.unipoint.asset.project.api.TradeLineAllocations.ReleasedAllocation;
 import kr.co.unipoint.asset.project.application.TradeDocumentUpdate.LineUpdate;
 import kr.co.unipoint.asset.project.domain.DeletedDocument;
 import kr.co.unipoint.asset.project.domain.DuplicateDocument;
@@ -166,6 +168,7 @@ public class TradeDocumentService {
             checkDocumentNo(partnerId, documentNo, id);
         }
         checkLines(plan);
+        checkPlanned(plan);
         if (!plan.openings().isEmpty()) {
             checkOpenings(plan, canAdjustStock);
         }
@@ -292,7 +295,7 @@ public class TradeDocumentService {
      * {@code TRADE_LINE_CLOSED}).
      */
     @Transactional
-    public TradeDocumentView closeLine(UUID id, UUID lineId, int version, String reason, UUID actorId) {
+    public ClosedLine closeLine(UUID id, UUID lineId, int version, String reason, UUID actorId) {
         TradeDocument document = find(id);
         document.checkVersion(version);
         if (document.status() != TradeDocumentStatus.CONFIRMED) {
@@ -313,9 +316,18 @@ public class TradeDocumentService {
         documents.saveAndFlush(document);
         changes.saveAll(List.of(
                 TradeDocumentChange.of(id, lineId, "closedQuantity", before, line.closedQuantity(), reason, actorId)));
-        allocations.ifAvailable(a -> a.releaseForClosedLine(lineId, actorId));
-        return read(id);
+        TradeLineAllocations found = allocations.getIfAvailable();
+        List<ReleasedAllocation> released =
+                found == null ? List.of() : found.releaseForClosedLine(lineId, null, actorId);
+        return new ClosedLine(read(id), released);
     }
+
+    /**
+     * 잔량 마감 결과.
+     *
+     * @param released 풀린 예정 배정
+     */
+    public record ClosedLine(TradeDocumentView document, List<ReleasedAllocation> released) {}
 
     /**
      * 매입·선발주 문서를 같은 프로젝트의 작성 중 매출 문서로 복사한다(PRJ-04). 품목의 제품·경로와 잔량 마감한 수량을 뺀 수량을 가져온다. 검사 순서: 없음 404 →
@@ -437,7 +449,7 @@ public class TradeDocumentService {
 
     /**
      * 재고 원장 처리 규칙 11.2. 새로 고른 제품은 있고 사용 중이어야 한다(INV-70). 처리된 수량(기준일 이전 처리 포함)이 있는 줄은 제품을 바꾸거나 뺄 수 없고,
-     * 수량은 처리된 수량보다 줄일 수 없다({@code TRADE_LINE_REDUCE_BLOCKED}). 배정 수량 검사는 배정 모듈(3단계)에서 더한다.
+     * 수량은 처리된 수량보다 줄일 수 없다({@code TRADE_LINE_REDUCE_BLOCKED}). 예정 배정은 {@link #checkPlanned}가 본다.
      */
     private void checkLines(LinePlan plan) {
         Set<UUID> newProducts = new LinkedHashSet<>();
@@ -477,6 +489,54 @@ public class TradeDocumentService {
         if (plan.removed().stream().anyMatch(line -> line.processedQuantity() > 0)) {
             throw BusinessException.invalidField(
                     "lines", "HAS_PROCESSING", "처리된 수량이 있는 품목은 뺄 수 없습니다. 수량을 줄이거나 잔량을 마감해 주세요");
+        }
+    }
+
+    /**
+     * 예정 배정이 걸린 품목(#88): 수량은 처리된 수량(기준일 이전 처리를 바꾸면 새 값) + 예정 배정보다 줄일 수 없고({@code TRADE_LINE_REDUCE_BLOCKED}), 제품을
+     * 바꾸거나 직납으로 바꾸거나 뺄 수 없다(400 {@code HAS_PLANNED}).
+     */
+    private void checkPlanned(LinePlan plan) {
+        TradeLineAllocations found = allocations.getIfAvailable();
+        if (found == null || plan.existing().isEmpty()) {
+            return;
+        }
+        Map<UUID, Integer> planned = found.plannedByLine(plan.existing().keySet());
+        if (planned.isEmpty()) {
+            return;
+        }
+        Map<UUID, Integer> openings = new HashMap<>();
+        plan.openings().stream()
+                .filter(o -> o.line() != null)
+                .forEach(o -> openings.put(o.line().id(), o.newValue()));
+        for (int i = 0; i < plan.requests().size(); i++) {
+            LineUpdate request = plan.requests().get(i);
+            TradeLine line = request.id() == null ? null : plan.existing().get(request.id());
+            Integer plannedQuantity = line == null ? null : planned.get(line.id());
+            if (plannedQuantity == null) {
+                continue;
+            }
+            if (!line.productId().equals(request.fields().productId())) {
+                throw BusinessException.invalidField(
+                        "lines[" + i + "].productId", "HAS_PLANNED", "예정 배정이 걸린 품목은 제품을 바꿀 수 없습니다. 배정을 먼저 풀어 주세요");
+            }
+            if (request.fields().route() == TradeRoute.DIRECT) {
+                throw BusinessException.invalidField(
+                        "lines[" + i + "].route", "HAS_PLANNED", "예정 배정이 걸린 품목은 직납으로 바꿀 수 없습니다. 배정을 먼저 풀어 주세요");
+            }
+            int processed = openings.getOrDefault(line.id(), line.openingFulfilledQuantity())
+                    + line.fulfilledQuantity()
+                    + line.closedQuantity();
+            if (request.fields().quantity() < processed + plannedQuantity) {
+                Map<String, Object> details = new LinkedHashMap<>();
+                details.put("lineNo", line.lineNo());
+                details.put("processedQuantity", processed);
+                details.put("plannedQuantity", plannedQuantity);
+                throw new BusinessException(ErrorCode.TRADE_LINE_REDUCE_BLOCKED, null, "#88", details);
+            }
+        }
+        if (plan.removed().stream().anyMatch(line -> planned.containsKey(line.id()))) {
+            throw BusinessException.invalidField("lines", "HAS_PLANNED", "예정 배정이 걸린 품목은 뺄 수 없습니다. 배정을 먼저 풀어 주세요");
         }
     }
 

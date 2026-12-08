@@ -1,15 +1,12 @@
 package kr.co.unipoint.asset.project;
 
+import static kr.co.unipoint.asset.support.StockFixtures.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.http.Cookie;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import kr.co.unipoint.asset.project.api.TradeLineAllocations;
 import kr.co.unipoint.asset.support.TestLogins;
 import kr.co.unipoint.asset.support.TestcontainersConfiguration;
 import org.junit.jupiter.api.AfterEach;
@@ -17,7 +14,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
@@ -27,12 +23,12 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
- * 거래 문서 취소·품목 잔량 마감·매입을 매출로 복사·복구와 삭제된 문서 목록 (API 목록 "거래 문서 취소" 등, INV-28·54·66·70). 배정은 아직 없는 모듈이라
- * {@link Allocations}로 대신한다.
+ * 거래 문서 취소·품목 잔량 마감·매입을 매출로 복사·복구와 삭제된 문서 목록 (API 목록 "거래 문서 취소" 등, INV-28·54·66·70, #88). 배정은 예정 배정
+ * API로 만든다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import({TestcontainersConfiguration.class, TradeDocumentActionApiTest.Allocations.class})
+@Import(TestcontainersConfiguration.class)
 class TradeDocumentActionApiTest {
 
     private static final String BASE = "/api/v1/project/trade-document";
@@ -73,24 +69,6 @@ class TradeDocumentActionApiTest {
         project = fixtures.project("ACTIVE");
         partner = fixtures.partner(true);
         product = fixtures.product(true);
-    }
-
-    /** 품목을 출처로 한 활성 배정이 있는 것처럼 꾸미고, 잔량 마감으로 풀라고 받은 품목을 모은다. */
-    @TestConfiguration
-    static class Allocations implements TradeLineAllocations {
-
-        static final Set<UUID> ACTIVE = ConcurrentHashMap.newKeySet();
-        static final Set<UUID> RELEASED = ConcurrentHashMap.newKeySet();
-
-        @Override
-        public boolean anyActive(Collection<UUID> tradeLineIds) {
-            return tradeLineIds.stream().anyMatch(ACTIVE::contains);
-        }
-
-        @Override
-        public void releaseForClosedLine(UUID tradeLineId, UUID actorId) {
-            RELEASED.add(tradeLineId);
-        }
     }
 
     @Test
@@ -134,7 +112,7 @@ class TradeDocumentActionApiTest {
         UUID processed = fixtures.document(project, partner, "CONFIRMED", null);
         fakeFulfilled(fixtures.line(processed, 1, product, 3), 1);
         UUID allocated = fixtures.document(project, partner, "CONFIRMED", null);
-        Allocations.ACTIVE.add(fixtures.line(allocated, 1, product, 3));
+        plan(fixtures.line(allocated, 1, product, 3), 1);
 
         assertThat(cancel(manager, processed, 0))
                 .bodyJson()
@@ -166,6 +144,7 @@ class TradeDocumentActionApiTest {
         UUID id = fixtures.document(project, partner, "CONFIRMED", null);
         UUID first = fixtures.line(id, 1, product, 5);
         UUID second = fixtures.line(id, 2, fixtures.product(true), 2);
+        UUID planned = plan(first, 2);
 
         MvcTestResult closed = close(manager, id, first, 0);
         int version = fixtures.version("trade_documents", id);
@@ -188,7 +167,34 @@ class TradeDocumentActionApiTest {
                 .isEqualTo("단가 협의 결렬");
         assertThat(closed).bodyJson().doesNotHavePath("$.data.lines[1].closedReason");
         assertThat(done).bodyJson().extractingPath("$.data.status").isEqualTo("COMPLETED");
-        assertThat(Allocations.RELEASED).contains(first, second);
+        assertThat(closed)
+                .bodyJson()
+                .extractingPath("$.data.releasedAllocations[*].id")
+                .asArray()
+                .containsExactly(planned.toString());
+        assertThat(closed)
+                .bodyJson()
+                .extractingPath("$.data.releasedAllocations[0].quantity")
+                .isEqualTo(2);
+        assertThat(closed)
+                .bodyJson()
+                .extractingPath("$.data.releasedAllocations[0].product.id")
+                .isEqualTo(product.toString());
+        assertThat(done)
+                .bodyJson()
+                .extractingPath("$.data.releasedAllocations")
+                .asArray()
+                .isEmpty();
+        assertThat(jdbc.sql("SELECT status FROM allocation.allocations WHERE id = :id")
+                        .param("id", planned)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("RELEASED");
+        assertThat(jdbc.sql("""
+                        SELECT count(*) FROM admin.notifications
+                        WHERE notification_type = 'ALLOCATION_RELEASED' AND target_id = :id
+                        """).param("id", planned).query(Long.class).single())
+                .isEqualTo(1L);
         assertThat(again).bodyJson().extractingPath("$.code").isEqualTo("TRADE_DOCUMENT_STATE_INVALID");
         assertThat(jdbc.sql("""
                         SELECT field_name || ':' || old_value || '>' || new_value
@@ -351,6 +357,19 @@ class TradeDocumentActionApiTest {
                 "{\"reason\":\"단가 협의 결렬\",\"version\":" + version + "}",
                 id,
                 lineId);
+    }
+
+    /** 이 품목을 출처로 문서와 같은 프로젝트에 예정 배정을 만든다. */
+    private UUID plan(UUID line, int quantity) {
+        Cookie operator = logins.loginWithPermissions("STOCK_OPERATE");
+        MvcTestResult result = fixtures.postWithKey(
+                operator,
+                "/api/v1/allocation/planned",
+                UUID.randomUUID(),
+                "{\"projectId\":\"%s\",\"sourceTradeLineId\":\"%s\",\"quantity\":%d}"
+                        .formatted(project, line, quantity));
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        return UUID.fromString(read(result, "$.data.id"));
     }
 
     private void fakeFulfilled(UUID line, int quantity) {
