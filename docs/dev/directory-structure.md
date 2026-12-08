@@ -185,7 +185,7 @@ admin ──(ReviewDecided 이벤트)──▶ 대상 모듈이 승인·반려 �
 | equipment | product, warehouse, inventory, partner, project(기준일 전 납품 장비), admin, user, common |
 | project | product, partner, inventory(월 마감 여부, api만), admin(변경 이력 제공), user, common |
 | allocation | inventory, equipment, warehouse·partner(조회 표시), project, delivery, product, admin(배정 해제 알림), user, common |
-| delivery | project, inventory, equipment, product, partner, user, common. allocation·loan은 모른다 (규칙 8) |
+| delivery | project, inventory, equipment(api), product, partner, user, common. allocation·loan은 모른다 (규칙 8) |
 | loan | inventory, equipment, allocation, project, delivery(정산 방식 바꾸기의 납품 회차), partner, product, admin, user, common |
 | cost | project, product, loan, inventory, delivery, equipment, allocation(마진·재고 평가액 계산), admin(금액 변경 이력), user, common |
 | dashboard | project, inventory, product, admin(대기 건수), user, common (조회 API만) |
@@ -198,7 +198,7 @@ admin ──(ReviewDecided 이벤트)──▶ 대상 모듈이 승인·반려 �
 
 1. **원장을 쓰는 곳은 inventory 하나뿐이다.** delivery가 창고 경유 출고를 할 때도 `InventoryCommands`를 호출할 뿐 원장 테이블에 직접 쓰지 않는다.
 2. **inventory는 업무 모듈(project·delivery·allocation)을 모른다.** 요청 출처는 `source_type`, `source_id`, `reference_no`로만 기록한다.
-3. **직납은 inventory를 호출하지 않는다.** delivery와 equipment만 갱신한다 (WH-08).
+3. **직납은 재고를 움직이지 않는다.** delivery·equipment(`equipment/api/DirectDeliveries`)·거래 문서 처리 수량만 갱신한다. inventory는 업무 날짜·월 마감 확인(`inventory/api/BusinessDates`)만 부른다 (WH-08, INV-34).
 4. **project의 매입·매출 수량은 재고를 바꾸지 않는다** (PO-04). 차이 수량 표시는 조회만 한다.
 5. **삭제는 그 데이터를 가진 모듈 안에서 끝난다.** 삭제 표시는 각 테이블의 `deleted_at`·`deleted_by`이고, 여러 모듈을 모으는 삭제 목록·삭제 기록은 없다. 삭제는 되돌리지 않는다. 예외인 거래 문서·대차 문서 복구(PRJ-05)도 각각 project·loan이 한다. 복구가 입출고·배정·납품·정산을 다시 만들지 않는다 (NFR-05, INV-54)
 6. **순환 의존 금지. 아래 모듈(의존을 받는 쪽, 먼저 만드는 단계)은 위 모듈을 모른다.** 같은 트랜잭션의 후속 처리는 아래 모듈이 동기 이벤트를 발행하고 위 모듈이 받는다. 리스너가 예외를 던지면 전체가 롤백된다.

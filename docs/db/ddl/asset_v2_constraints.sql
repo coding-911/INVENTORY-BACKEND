@@ -2,7 +2,7 @@
 -- 재고관리 시스템 PostgreSQL DDL — ② 추후 수정용 (v2, 제약 추가)
 -- 생성: 2026-12-08 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
--- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V27가 적용된 DB)
+-- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V28이 적용된 DB)
 -- 내용: v1에서 뺀 CHECK·UNIQUE·부분 유니크 + 보강 제안 P1~P5
 -- 주의: ADD CONSTRAINT는 기존 데이터를 검사한다. 위반 데이터가 있으면 실패하고
 --       전체가 롤백되므로, 실패 메시지의 제약 이름으로 데이터를 정리한 뒤 다시 실행한다.
@@ -61,7 +61,7 @@ ALTER TABLE equipment.equipment ADD CONSTRAINT ck_equipment_2 CHECK (status IN (
 ALTER TABLE equipment.equipment ADD CONSTRAINT ck_equipment_3 CHECK (owner_type IN ('OWN', 'THIRD_PARTY'));
 ALTER TABLE equipment.equipment ADD CONSTRAINT ck_equipment_4 CHECK ((owner_type = 'OWN' AND owner_partner_id IS NULL) OR (owner_type = 'THIRD_PARTY' AND owner_partner_id IS NOT NULL));
 ALTER TABLE equipment.equipment ADD CONSTRAINT ck_equipment_5 CHECK (serial_status = 'UNKNOWN' OR serial_no IS NOT NULL);
-ALTER TABLE equipment.equipment ADD CONSTRAINT ck_equipment_6 CHECK (origin_type IN ('LEDGER', 'PRE_CUTOVER_DELIVERY'));
+ALTER TABLE equipment.equipment ADD CONSTRAINT ck_equipment_6 CHECK (origin_type IN ('LEDGER', 'PRE_CUTOVER_DELIVERY', 'DIRECT_DELIVERY'));
 
 -- equipment.warranties — 보증
 ALTER TABLE equipment.warranties ADD CONSTRAINT uq_warranties_equipment_id UNIQUE (equipment_id);

@@ -23,19 +23,43 @@ public class DeliveryLine {
 
     private UUID salesLineId;
 
+    private UUID purchaseLineId;
+
     private UUID equipmentId;
 
     private int returnedQuantity;
 
     protected DeliveryLine() {}
 
-    static DeliveryLine of(int lineNo, UUID productId, int quantity, UUID salesLineId, UUID equipmentId) {
+    static DeliveryLine of(
+            int lineNo, UUID productId, int quantity, UUID salesLineId, UUID purchaseLineId, UUID equipmentId) {
         DeliveryLine line = new DeliveryLine();
         line.lineNo = lineNo;
         line.productId = productId;
         line.quantity = quantity;
         line.salesLineId = salesLineId;
+        line.purchaseLineId = purchaseLineId;
         line.equipmentId = equipmentId;
         return line;
+    }
+
+    public int quantity() {
+        return quantity;
+    }
+
+    public UUID salesLineId() {
+        return salesLineId;
+    }
+
+    public UUID purchaseLineId() {
+        return purchaseLineId;
+    }
+
+    public UUID equipmentId() {
+        return equipmentId;
+    }
+
+    public int returnedQuantity() {
+        return returnedQuantity;
     }
 }

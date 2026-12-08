@@ -20,6 +20,12 @@ public class EquipmentEvent {
     /** 출처 유형: 거래 문서. */
     public static final String SOURCE_TRADE_DOCUMENT = "TRADE_DOCUMENT";
 
+    /** 출처 유형: 납품 회차(직납). */
+    public static final String SOURCE_DELIVERY = "DELIVERY";
+
+    /** 직납 취소 이력 유형. */
+    public static final String DIRECT_DELIVERY_CANCELLED = "DIRECT_DELIVERY_CANCELLED";
+
     @Id
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
@@ -100,6 +106,28 @@ public class EquipmentEvent {
             event.sourceType = SOURCE_TRADE_DOCUMENT;
             event.sourceId = salesDocumentId;
         }
+        event.note = note;
+        event.createdAt = Instant.now();
+        event.createdBy = actorId;
+        return event;
+    }
+
+    /**
+     * 현장 직납(이력 유형 {@code DIRECT_DELIVERY}·납품 완료가 됨) 또는 그 취소({@code DIRECT_DELIVERY_CANCELLED}·입고 취소가 됨). 날짜는 납품일, 출처는
+     * 납품 회차다.
+     *
+     * @param note 취소면 사유
+     */
+    public static EquipmentEvent directDelivery(
+            UUID equipmentId, boolean cancelled, LocalDate deliveryDate, UUID deliveryId, String note, UUID actorId) {
+        EquipmentEvent event = new EquipmentEvent();
+        event.equipmentId = equipmentId;
+        event.eventType = cancelled ? DIRECT_DELIVERY_CANCELLED : OriginType.DIRECT_DELIVERY.name();
+        event.businessDate = deliveryDate;
+        event.fromStatus = cancelled ? EquipmentStatus.DELIVERED : null;
+        event.toStatus = cancelled ? EquipmentStatus.RECEIPT_CANCELLED : EquipmentStatus.DELIVERED;
+        event.sourceType = SOURCE_DELIVERY;
+        event.sourceId = deliveryId;
         event.note = note;
         event.createdAt = Instant.now();
         event.createdBy = actorId;

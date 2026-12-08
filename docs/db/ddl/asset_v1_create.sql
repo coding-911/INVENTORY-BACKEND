@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V27를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V28을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5(Flyway가 건 것 빼고)
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -629,6 +629,7 @@ CREATE TABLE delivery.deliveries (
     status varchar(20) NOT NULL DEFAULT 'DRAFT',
     transaction_id uuid,
     note text,
+    cancel_reason text,
     created_at timestamptz NOT NULL DEFAULT now(),
     created_by uuid NOT NULL,
     updated_at timestamptz,
@@ -1101,6 +1102,7 @@ CREATE INDEX ix_allocations_equipment_id ON allocation.allocations (equipment_id
 CREATE INDEX ix_allocation_events_allocation_id ON allocation.allocation_events (allocation_id);
 CREATE INDEX ix_allocation_events_related_allocation_id ON allocation.allocation_events (related_allocation_id);
 CREATE INDEX ix_allocation_events_transaction_id ON allocation.allocation_events (transaction_id);
+CREATE INDEX ix_deliveries_delivery_date ON delivery.deliveries (delivery_date);
 CREATE INDEX ix_deliveries_project_id ON delivery.deliveries (project_id);
 CREATE INDEX ix_deliveries_sales_document_id ON delivery.deliveries (sales_document_id);
 CREATE INDEX ix_deliveries_customer_partner_id ON delivery.deliveries (customer_partner_id);
@@ -1668,6 +1670,7 @@ COMMENT ON COLUMN delivery.deliveries.bundle_set_quantity IS '세트 수';
 COMMENT ON COLUMN delivery.deliveries.status IS '상태';
 COMMENT ON COLUMN delivery.deliveries.transaction_id IS '창고 출고 묶음';
 COMMENT ON COLUMN delivery.deliveries.note IS '비고';
+COMMENT ON COLUMN delivery.deliveries.cancel_reason IS '직납 취소 사유';
 COMMENT ON COLUMN delivery.deliveries.created_at IS '생성 시각';
 COMMENT ON COLUMN delivery.deliveries.created_by IS '생성자';
 COMMENT ON COLUMN delivery.deliveries.updated_at IS '수정 시각';

@@ -129,6 +129,20 @@ public class Equipment {
         return equipment;
     }
 
+    /** 현장 직납으로 고객사에 바로 간 장비(창고 재고 없음, WH-08). */
+    public static Equipment directDelivery(
+            UUID productId,
+            String serialNo,
+            UUID deliveredPartnerId,
+            UUID projectId,
+            LocalDate deliveredDate,
+            UUID actorId) {
+        Equipment equipment =
+                preCutoverDelivery(productId, serialNo, deliveredPartnerId, projectId, deliveredDate, null, actorId);
+        equipment.originType = OriginType.DIRECT_DELIVERY;
+        return equipment;
+    }
+
     /** 받은 version이 지금과 다르면 409 {@code VERSION_CONFLICT}(API 명세서 1.6). 다른 검사보다 먼저 부른다. */
     public void checkVersion(int expectedVersion) {
         if (version != expectedVersion) {
@@ -184,6 +198,13 @@ public class Equipment {
         this.status = EquipmentStatus.LOST;
         this.lastEventDate = businessDate;
         touch(actorId);
+    }
+
+    /** 직납을 취소했다. 받은 적이 없는 기록이라 입고 취소와 같이 끝낸다(시리얼 겹침에서 빠짐). */
+    public void cancelDirectDelivery(LocalDate businessDate, UUID actorId) {
+        this.projectId = null;
+        this.deliveredPartnerId = null;
+        cancelReceipt(businessDate, actorId);
     }
 
     /** 들여온 처리(초기 재고·입고)를 취소했다. 재고 자리를 비우고 입고 취소로 끝낸다. 지우지 않는다(재고 원장 처리 규칙 10절). */

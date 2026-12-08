@@ -459,7 +459,7 @@ CREATE TABLE equipment.equipment (
     CONSTRAINT ck_equipment_3 CHECK (owner_type IN ('OWN', 'THIRD_PARTY')),
     CONSTRAINT ck_equipment_4 CHECK ((owner_type = 'OWN' AND owner_partner_id IS NULL) OR (owner_type = 'THIRD_PARTY' AND owner_partner_id IS NOT NULL)),
     CONSTRAINT ck_equipment_5 CHECK (serial_status = 'UNKNOWN' OR serial_no IS NOT NULL),
-    CONSTRAINT ck_equipment_6 CHECK (origin_type IN ('LEDGER', 'PRE_CUTOVER_DELIVERY'))
+    CONSTRAINT ck_equipment_6 CHECK (origin_type IN ('LEDGER', 'PRE_CUTOVER_DELIVERY', 'DIRECT_DELIVERY'))
 );
 
 CREATE TABLE equipment.equipment_events (
@@ -661,6 +661,7 @@ CREATE TABLE delivery.deliveries (
     status varchar(20) NOT NULL DEFAULT 'DRAFT',
     transaction_id uuid,
     note text,
+    cancel_reason text,
     created_at timestamptz NOT NULL DEFAULT now(),
     created_by uuid NOT NULL,
     updated_at timestamptz,
@@ -1182,6 +1183,7 @@ CREATE INDEX ix_allocations_equipment_id ON allocation.allocations (equipment_id
 CREATE INDEX ix_allocation_events_allocation_id ON allocation.allocation_events (allocation_id);
 CREATE INDEX ix_allocation_events_related_allocation_id ON allocation.allocation_events (related_allocation_id);
 CREATE INDEX ix_allocation_events_transaction_id ON allocation.allocation_events (transaction_id);
+CREATE INDEX ix_deliveries_delivery_date ON delivery.deliveries (delivery_date);
 CREATE INDEX ix_deliveries_project_id ON delivery.deliveries (project_id);
 CREATE INDEX ix_deliveries_sales_document_id ON delivery.deliveries (sales_document_id);
 CREATE INDEX ix_deliveries_customer_partner_id ON delivery.deliveries (customer_partner_id);
@@ -1785,6 +1787,7 @@ COMMENT ON COLUMN delivery.deliveries.bundle_set_quantity IS '세트 수';
 COMMENT ON COLUMN delivery.deliveries.status IS '상태';
 COMMENT ON COLUMN delivery.deliveries.transaction_id IS '창고 출고 묶음';
 COMMENT ON COLUMN delivery.deliveries.note IS '비고';
+COMMENT ON COLUMN delivery.deliveries.cancel_reason IS '직납 취소 사유';
 COMMENT ON COLUMN delivery.deliveries.created_at IS '생성 시각';
 COMMENT ON COLUMN delivery.deliveries.created_by IS '생성자';
 COMMENT ON COLUMN delivery.deliveries.updated_at IS '수정 시각';

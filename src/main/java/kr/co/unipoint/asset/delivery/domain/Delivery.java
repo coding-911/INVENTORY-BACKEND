@@ -15,11 +15,13 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.BusinessException;
+import kr.co.unipoint.asset.common.api.ErrorCode;
 import org.hibernate.annotations.UuidGenerator;
 
 /**
  * 납품 회차 쓰기용 ({@code delivery.deliveries}, 테이블 정의서 5.8). 품목({@link DeliveryLine})을 함께 저장한다. 창고 출고는 ISSUE 처리 묶음을
- * 가리킨다({@code transaction_id}).
+ * 가리키고({@code transaction_id}), 직납은 처리 묶음 없이 매출·발주 품목만 가리킨다(WH-08).
  */
 @Entity
 @Table(schema = "delivery", name = "deliveries")
@@ -50,6 +52,8 @@ public class Delivery {
     private UUID transactionId;
 
     private String note;
+
+    private String cancelReason;
 
     @OneToMany(cascade = CascadeType.ALL)
     @JoinColumn(name = "delivery_id", nullable = false, updatable = false)
@@ -100,9 +104,30 @@ public class Delivery {
         return delivery;
     }
 
+    /** 현장 직납으로 확정된 회차(route DIRECT, status POSTED, 처리 묶음 없음). */
+    public static Delivery direct(
+            String deliveryNo,
+            UUID projectId,
+            UUID salesDocumentId,
+            UUID customerPartnerId,
+            LocalDate deliveryDate,
+            String place,
+            String note,
+            UUID actorId) {
+        Delivery delivery = warehouseIssue(
+                deliveryNo, projectId, salesDocumentId, customerPartnerId, deliveryDate, place, null, note, actorId);
+        delivery.route = DeliveryRoute.DIRECT;
+        return delivery;
+    }
+
     /** 품목을 더한다. 줄 번호는 1부터 차례로 붙는다. */
     public void addLine(UUID productId, int quantity, UUID salesLineId, UUID equipmentId) {
-        lines.add(DeliveryLine.of(lines.size() + 1, productId, quantity, salesLineId, equipmentId));
+        addLine(productId, quantity, salesLineId, null, equipmentId);
+    }
+
+    /** @param purchaseLineId 직납이면 공급사 발주 품목 */
+    public void addLine(UUID productId, int quantity, UUID salesLineId, UUID purchaseLineId, UUID equipmentId) {
+        lines.add(DeliveryLine.of(lines.size() + 1, productId, quantity, salesLineId, purchaseLineId, equipmentId));
     }
 
     /** 출고 처리를 취소했다(재고 원장 처리 규칙 10절). 회차와 품목은 지우지 않고 남긴다. */
@@ -110,6 +135,39 @@ public class Delivery {
         this.status = DeliveryStatus.CANCELLED;
         this.updatedAt = Instant.now();
         this.updatedBy = actorId;
+    }
+
+    /** 직납을 취소했다. 회차와 품목은 남기고 사유를 적는다. */
+    public void cancelDirect(String reason, UUID actorId) {
+        this.cancelReason = reason.strip();
+        cancel(actorId);
+    }
+
+    /** 받은 version이 지금과 다르면 409 {@code VERSION_CONFLICT}(API 명세서 1.6). 다른 검사보다 먼저 부른다. */
+    public void checkVersion(int expectedVersion) {
+        if (version != expectedVersion) {
+            throw new BusinessException(ErrorCode.VERSION_CONFLICT, null, null, null);
+        }
+    }
+
+    public DeliveryRoute route() {
+        return route;
+    }
+
+    public DeliveryStatus status() {
+        return status;
+    }
+
+    public LocalDate deliveryDate() {
+        return deliveryDate;
+    }
+
+    public UUID salesDocumentId() {
+        return salesDocumentId;
+    }
+
+    public List<DeliveryLine> lines() {
+        return List.copyOf(lines);
     }
 
     /** 이 회차를 만든 ISSUE 처리 묶음. */

@@ -8,9 +8,11 @@ import kr.co.unipoint.asset.delivery.domain.DeliveryStatus;
 
 /**
  * 납품 회차 (응답 객체 {@code Delivery}, API 명세서 3절). 참조 record는 응답에서도 그대로 쓴다. OpenAPI 스키마 이름이 클래스 이름이라 다른 모듈의 같은 이름
- * 참조와 필드를 똑같이 둔다. 묶음 납품·직납·대차·반품 칸은 그 기능(3단계)에서 더한다.
+ * 참조와 필드를 똑같이 둔다. 묶음 납품·대차 칸은 그 기능(3단계)에서 더한다.
  *
  * @param transactionId 창고 출고 처리 묶음. 직납이면 null
+ * @param cancelReason 취소한 직납의 사유. 아니면 null
+ * @param returns 반품 기록(상세 조회만). 목록이면 null
  */
 public record DeliveryView(
         UUID id,
@@ -24,7 +26,9 @@ public record DeliveryView(
         DeliveryStatus status,
         UUID transactionId,
         String note,
-        List<Line> lines) {
+        String cancelReason,
+        List<Line> lines,
+        List<Return> returns) {
 
     public DeliveryView withLines(List<Line> value) {
         return new DeliveryView(
@@ -39,11 +43,32 @@ public record DeliveryView(
                 status,
                 transactionId,
                 note,
+                cancelReason,
+                value,
+                returns);
+    }
+
+    public DeliveryView withReturns(List<Return> value) {
+        return new DeliveryView(
+                id,
+                deliveryNo,
+                project,
+                salesDocument,
+                customer,
+                deliveryDate,
+                place,
+                route,
+                status,
+                transactionId,
+                note,
+                cancelReason,
+                lines,
                 value);
     }
 
     /**
      * @param salesLine 매출 문서 품목
+     * @param purchaseLine 직납이면 공급사 발주 품목. 아니면 null
      * @param equipment 시리얼 장비 줄이면 그 장비(수량 1). 아니면 null
      */
     public record Line(
@@ -53,7 +78,14 @@ public record DeliveryView(
             int quantity,
             int returnedQuantity,
             SalesLineRef salesLine,
+            PurchaseLineRef purchaseLine,
             EquipmentRef equipment) {}
+
+    /** @param transactionId 반품을 받은 처리 묶음 */
+    public record Return(UUID deliveryLineId, int quantity, LocalDate returnDate, String reason, UUID transactionId) {}
+
+    /** 직납한 발주 품목. */
+    public record PurchaseLineRef(UUID id, int lineNo, UUID documentId, String documentNo) {}
 
     public record ProjectRef(UUID id, String projectCode, String projectName) {}
 
