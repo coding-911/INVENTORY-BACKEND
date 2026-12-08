@@ -9,6 +9,7 @@ import kr.co.unipoint.asset.project.domain.TradeType;
 /**
  * 거래 문서 목록 검색 조건 (API 목록 "거래 문서 목록"). 모두 주지 않으면 조건 없음.
  *
+ * @param tradeTypes 구분 중 하나(예: 발주서·선발주 = 입고할 문서). 비었으면 보지 않는다
  * @param statuses 상태 중 하나. 비었으면 보지 않는다
  * @param documentNo 문서번호에 들어 있는 글자(대소문자 무시). 비었으면 null
  * @param documentDateFrom 문서일 시작(포함)
@@ -19,7 +20,7 @@ import kr.co.unipoint.asset.project.domain.TradeType;
  */
 public record TradeDocumentFilter(
         UUID projectId,
-        TradeType tradeType,
+        List<TradeType> tradeTypes,
         UUID partnerId,
         List<TradeDocumentStatus> statuses,
         String documentNo,
@@ -30,6 +31,7 @@ public record TradeDocumentFilter(
         boolean deleted) {
 
     public TradeDocumentFilter {
+        tradeTypes = tradeTypes == null ? List.of() : List.copyOf(tradeTypes);
         statuses = statuses == null ? List.of() : List.copyOf(statuses);
         documentNo = documentNo == null || documentNo.isBlank() ? null : documentNo.strip();
     }

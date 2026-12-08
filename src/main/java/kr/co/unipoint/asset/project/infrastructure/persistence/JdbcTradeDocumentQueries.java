@@ -85,9 +85,11 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
             conditions.add("d.project_id = :projectId");
             params.put("projectId", filter.projectId());
         }
-        if (filter.tradeType() != null) {
-            conditions.add("d.trade_type = :tradeType");
-            params.put("tradeType", filter.tradeType().name());
+        if (!filter.tradeTypes().isEmpty()) {
+            conditions.add("d.trade_type IN (:tradeTypes)");
+            params.put(
+                    "tradeTypes",
+                    filter.tradeTypes().stream().map(TradeType::name).toList());
         }
         if (filter.partnerId() != null) {
             conditions.add("d.partner_id = :partnerId");

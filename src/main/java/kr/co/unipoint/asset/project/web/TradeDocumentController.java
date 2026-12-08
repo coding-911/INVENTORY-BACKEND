@@ -69,6 +69,7 @@ class TradeDocumentController {
     /**
      * 품목은 넣지 않는다.
      *
+     * @param tradeType 구분, 여러 개 가능(입고할 문서는 PURCHASE·PRE_ORDER)
      * @param status 상태, 여러 개 가능
      * @param documentNo 문서번호에 들어 있는 글자
      * @param documentDateFrom 문서일 시작(포함)
@@ -81,7 +82,7 @@ class TradeDocumentController {
     @GetMapping
     ApiResponse<PageResponse<TradeDocumentResponse>> list(
             @RequestParam(required = false) UUID projectId,
-            @RequestParam(required = false) TradeType tradeType,
+            @RequestParam(required = false) List<TradeType> tradeType,
             @RequestParam(required = false) UUID partnerId,
             @RequestParam(required = false) List<TradeDocumentStatus> status,
             @RequestParam(required = false) String documentNo,
