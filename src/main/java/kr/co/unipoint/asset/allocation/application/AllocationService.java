@@ -141,12 +141,11 @@ public class AllocationService {
             throw BusinessException.invalidField("projectId", "SAME_PROJECT", "지금 배정된 프로젝트입니다");
         }
         int moving = quantity == null ? from.remainingQuantity() : quantity;
-        AllocationEvent released = from.releaseForMove(moving, reason, actorId);
+        from.moveOut(moving, actorId);
         // 장비 배정은 원래 배정을 먼저 풀어야 활성 장비 배정 유니크 인덱스에 걸리지 않는다
         allocations.saveAndFlush(from);
         Allocation to = save(from.copyTo(projectId, moving, actorId));
-        events.saveAllAndFlush(
-                List.of(released, AllocationEvent.of(to.id(), AllocationAction.ALLOCATE, moving, reason, actorId)));
+        events.saveAllAndFlush(AllocationEvent.moved(from.id(), to.id(), moving, reason, actorId));
         return new Moved(from.id(), to.id());
     }
 

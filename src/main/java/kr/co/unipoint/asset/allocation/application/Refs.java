@@ -27,4 +27,7 @@ public final class Refs {
 
     /** 배정 대상. 차입 상환({@code LOAN_REPAY})은 대차 묶음에서 {@code loanDocument}를 더한다. */
     public record AllocationTargetRef(AllocationTarget type, ProjectRef project) {}
+
+    /** 다른 배정. 옮김 이력의 상대 배정에 쓴다. */
+    public record AllocationRef(UUID id, AllocationTargetRef target) {}
 }

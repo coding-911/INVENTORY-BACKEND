@@ -628,9 +628,11 @@ T("allocation", "allocation_events", "배정 이력", [
     C("quantity", "integer", True, comment="수량"),
     C("reason", "text", comment="사유"),
     C("acted_by", "uuid", True, comment="처리자"),
-    C("acted_at", "timestamptz", True, "now()", "처리 시각")],
-  checks=[inlist("action", ["ALLOCATE", "CHANGE", "RELEASE", "CONSUME", "CONVERT"])],
-  fks=[("allocation_id", "allocations")])
+    C("acted_at", "timestamptz", True, "now()", "처리 시각"),
+    C("related_allocation_id", "uuid", comment="옮김의 상대 배정")],
+  checks=[inlist("action", ["ALLOCATE", "CHANGE", "RELEASE", "CONSUME", "CONVERT", "MOVE_OUT", "MOVE_IN"]),
+          "(action IN ('MOVE_OUT', 'MOVE_IN')) = (related_allocation_id IS NOT NULL)"],
+  fks=[("allocation_id", "allocations"), ("related_allocation_id", "allocations")])
 
 # ================================================================ delivery
 T("delivery", "deliveries", "납품 회차", [

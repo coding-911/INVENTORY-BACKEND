@@ -3,6 +3,7 @@ package kr.co.unipoint.asset.allocation.application;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.allocation.application.Refs.AllocationRef;
 import kr.co.unipoint.asset.allocation.application.Refs.AllocationTargetRef;
 import kr.co.unipoint.asset.allocation.application.Refs.EquipmentRef;
 import kr.co.unipoint.asset.allocation.application.Refs.PartnerRef;
@@ -61,7 +62,16 @@ public record AllocationView(
                 List.copyOf(list));
     }
 
-    /** 배정 이력 한 줄. 수량의 뜻은 {@link AllocationAction}. */
+    /**
+     * 배정 이력 한 줄. 수량의 뜻은 {@link AllocationAction}.
+     *
+     * @param relatedAllocation 옮김이면 상대 배정(내보냄 = 새 배정, 받음 = 원래 배정), 아니면 null
+     */
     public record Event(
-            AllocationAction action, int quantity, String reason, UserRef actedBy, OffsetDateTime actedAt) {}
+            AllocationAction action,
+            int quantity,
+            String reason,
+            UserRef actedBy,
+            OffsetDateTime actedAt,
+            AllocationRef relatedAllocation) {}
 }

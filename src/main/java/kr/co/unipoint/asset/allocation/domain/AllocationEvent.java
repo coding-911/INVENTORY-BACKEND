@@ -6,6 +6,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.hibernate.annotations.UuidGenerator;
 
@@ -31,6 +32,8 @@ public class AllocationEvent {
 
     private Instant actedAt;
 
+    private UUID relatedAllocationId;
+
     protected AllocationEvent() {}
 
     public static AllocationEvent of(
@@ -43,5 +46,15 @@ public class AllocationEvent {
         e.actedBy = actorId;
         e.actedAt = Instant.now();
         return e;
+    }
+
+    /** 옮김 두 줄: 원래 배정의 {@code MOVE_OUT}과 새 배정의 {@code MOVE_IN}. 서로 상대 배정을 가리킨다. */
+    public static List<AllocationEvent> moved(UUID fromId, UUID toId, int quantity, String reason, UUID actorId) {
+        AllocationEvent out = of(fromId, AllocationAction.MOVE_OUT, quantity, reason, actorId);
+        out.relatedAllocationId = toId;
+        AllocationEvent in = of(toId, AllocationAction.MOVE_IN, quantity, reason, actorId);
+        in.relatedAllocationId = fromId;
+        in.actedAt = out.actedAt;
+        return List.of(out, in);
     }
 }

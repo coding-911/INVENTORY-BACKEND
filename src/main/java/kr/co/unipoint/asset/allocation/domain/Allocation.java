@@ -162,19 +162,20 @@ public class Allocation {
     }
 
     /**
-     * 다른 대상으로 옮길 {@code moving}만큼 푼다. 남은 수량 전부면 해제, 아니면 배정 수량을 줄인다. 남은 수량보다 많으면 400.
+     * 다른 대상으로 {@code moving}만큼 내보낸다. 남은 수량 전부면 해제 상태가 되고, 아니면 배정 수량을 줄인다. 남은 수량보다 많으면 400. 이력은 새 배정을
+     * 만든 뒤 {@link AllocationEvent#moved}로 남긴다.
      */
-    public AllocationEvent releaseForMove(int moving, String reason, UUID actorId) {
+    public void moveOut(int moving, UUID actorId) {
         checkActive();
         if (moving > remainingQuantity()) {
             throw BusinessException.invalidField("quantity", "EXCEEDS_REMAINING", "남은 배정 수량보다 많이 옮길 수 없습니다");
         }
         if (moving == remainingQuantity()) {
-            return release(reason, actorId);
+            status = AllocationStatus.RELEASED;
+        } else {
+            quantity -= moving;
         }
-        quantity -= moving;
         touch(actorId);
-        return AllocationEvent.of(id, AllocationAction.RELEASE, moving, reason, actorId);
     }
 
     /** 출고로 {@code used}만큼 쓴다. 남은 수량이 0이 되면 소진. */
