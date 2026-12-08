@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.project.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.project.application.Refs.ProjectRef;
+import kr.co.unipoint.asset.project.application.Refs.ReleasedAllocationRef;
 import kr.co.unipoint.asset.project.application.Refs.TradeDocumentRef;
 import kr.co.unipoint.asset.project.application.Refs.UserRef;
 import kr.co.unipoint.asset.project.domain.TradeDocumentStatus;
@@ -20,6 +21,7 @@ import kr.co.unipoint.asset.project.domain.TradeType;
  * @param copiedFromDocument 매입·선발주를 복사한 매출 문서만(PRJ-04)
  * @param deletedAt 삭제된 문서만
  * @param deletedBy 삭제된 문서만
+ * @param releasedAllocations 잔량 마감 응답에만: 마감으로 풀린 예정 배정(#88)
  */
 public record TradeDocumentResponse(
         UUID id,
@@ -36,4 +38,5 @@ public record TradeDocumentResponse(
         OffsetDateTime updatedAt,
         @JsonInclude(JsonInclude.Include.NON_NULL) OffsetDateTime deletedAt,
         @JsonInclude(JsonInclude.Include.NON_NULL) UserRef deletedBy,
-        int version) {}
+        int version,
+        @JsonInclude(JsonInclude.Include.NON_NULL) List<ReleasedAllocationRef> releasedAllocations) {}

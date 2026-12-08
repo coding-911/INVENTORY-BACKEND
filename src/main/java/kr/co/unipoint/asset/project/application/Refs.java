@@ -21,5 +21,12 @@ public final class Refs {
 
     public record UserRef(UUID id, String name) {}
 
+    /**
+     * 처리가 자동으로 푼 배정(#88).
+     *
+     * @param quantity 풀린 수량
+     */
+    public record ReleasedAllocationRef(UUID id, ProjectRef project, ProductRef product, int quantity) {}
+
     public record TradeDocumentRef(UUID id, String documentNo, TradeType tradeType, TradeDocumentStatus status) {}
 }

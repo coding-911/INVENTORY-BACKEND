@@ -8,6 +8,7 @@ import kr.co.unipoint.asset.allocation.application.Refs.AllocationTargetRef;
 import kr.co.unipoint.asset.allocation.application.Refs.EquipmentRef;
 import kr.co.unipoint.asset.allocation.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.allocation.application.Refs.ProductRef;
+import kr.co.unipoint.asset.allocation.application.Refs.TradeLineRef;
 import kr.co.unipoint.asset.allocation.application.Refs.UserRef;
 import kr.co.unipoint.asset.allocation.domain.AllocationSource;
 import kr.co.unipoint.asset.allocation.domain.AllocationStatus;
@@ -16,6 +17,7 @@ import kr.co.unipoint.asset.inventory.api.OwnerType;
 /**
  * 응답 객체 {@code Allocation} (API 명세서 3절).
  *
+ * @param sourceTradeLine 예정 배정과 입고로 전환된 배정의 출처 발주 품목, 보유 재고 배정이면 null
  * @param ownerPartner 타사 소유면 소유 업체, 아니면 null
  * @param equipment 장비 배정이면 그 장비, 아니면 null
  * @param remainingQuantity 활성이면 배정 수량 − 소진 수량, 아니면 0
@@ -27,6 +29,7 @@ public record AllocationResponse(
         AllocationTargetRef target,
         ProductRef product,
         AllocationSource sourceType,
+        TradeLineRef sourceTradeLine,
         OwnerType ownerType,
         PartnerRef ownerPartner,
         EquipmentRef equipment,

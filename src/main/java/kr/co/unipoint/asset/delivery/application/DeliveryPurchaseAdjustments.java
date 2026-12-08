@@ -74,7 +74,7 @@ class DeliveryPurchaseAdjustments implements PurchaseAdjustments {
             }
         }
         if (!added.isEmpty()) {
-            documents.record(document.id(), added, actorId);
+            documents.record(document.id(), added, null, actorId);
         }
         if (!removed.isEmpty()) {
             documents.revert(document.id(), removed, actorId);

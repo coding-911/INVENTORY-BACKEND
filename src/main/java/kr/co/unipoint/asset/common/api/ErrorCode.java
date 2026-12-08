@@ -62,6 +62,7 @@ public enum ErrorCode {
     ALLOCATION_SHORTAGE(HttpStatus.BAD_REQUEST, "처리하면 정상 재고가 배정보다 적어집니다. 배정을 먼저 조정해 주세요"),
     ALLOCATED_TO_OTHER_PROJECT(HttpStatus.BAD_REQUEST, "다른 프로젝트에 배정된 재고·장비입니다"),
     ALLOCATION_EXCEEDS_AVAILABLE(HttpStatus.BAD_REQUEST, "배정 가능 수량을 넘습니다"),
+    ALLOCATION_EXCEEDS_REMAINING(HttpStatus.BAD_REQUEST, "예정 배정이 발주 잔량을 넘습니다"),
     ALLOCATION_STATE_INVALID(HttpStatus.BAD_REQUEST, "활성 배정만 바꾸거나 옮기거나 해제할 수 있습니다"),
     EQUIPMENT_ALREADY_ALLOCATED(HttpStatus.BAD_REQUEST, "이미 배정된 장비입니다"),
     EQUIPMENT_STATE_INVALID(HttpStatus.BAD_REQUEST, "장비 상태가 맞지 않아 처리할 수 없습니다"),

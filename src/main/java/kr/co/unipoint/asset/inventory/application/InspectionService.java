@@ -2,6 +2,7 @@ package kr.co.unipoint.asset.inventory.application;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,6 +12,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
+import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.EquipmentAt;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.LedgerEvent;
@@ -31,8 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 검수 판정 (API 목록 "검수 판정", 재고 원장 처리 규칙 5.2, #68). 유형 INSPECTION_RESULT. 같은 위치·소유 안에서 상태만 바꾸고, 줄마다 빠지는 줄과 들어오는
  * 줄을 짝(pairId)으로 만든다. 시리얼 제품은 장비마다 짝을 만든다.
- *
- * <p>배정 확인({@code ALLOCATION_SHORTAGE})과 검수 대기 배정 전환·자동 해제(#88)는 배정 기능(3단계)에서 더한다.
+ * 정상 판정 수량만큼 검수 대기 배정을 보유 배정으로 전환하고(#88 ③), 검수 대기 재고가 검수 대기 배정보다 적어지면 원장 줄을 쓸 때 자동으로 푼다(INV-81).
  */
 @Service
 public class InspectionService {
@@ -133,6 +134,15 @@ public class InspectionService {
 
         StockTransaction transaction =
                 ledger.start(TransactionType.INSPECTION_RESULT, date, requestId, command.note(), actorId);
+        Map<UUID, Integer> normal = new HashMap<>();
+        for (Line line : lines) {
+            if (line.fromCondition() == StockCondition.INSPECTION
+                    && line.toCondition() == StockCondition.AVAILABLE
+                    && line.ownerType() == OwnerType.OWN) {
+                normal.merge(line.productId(), line.quantity(), Integer::sum);
+            }
+        }
+        ledger.convertInspected(transaction.id(), normal, actorId);
         List<LedgerEntry> entries = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             Line line = lines.get(i);

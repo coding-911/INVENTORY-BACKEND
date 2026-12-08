@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 import kr.co.unipoint.asset.allocation.application.AllocationFilter;
 import kr.co.unipoint.asset.allocation.application.AllocationQueries;
+import kr.co.unipoint.asset.allocation.application.AllocationSummary;
 import kr.co.unipoint.asset.allocation.application.AllocationView;
 import kr.co.unipoint.asset.allocation.application.AvailableView;
 import kr.co.unipoint.asset.allocation.application.Refs.AllocationRef;
@@ -22,6 +23,7 @@ import kr.co.unipoint.asset.allocation.application.Refs.LocationRef;
 import kr.co.unipoint.asset.allocation.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.allocation.application.Refs.ProductRef;
 import kr.co.unipoint.asset.allocation.application.Refs.ProjectRef;
+import kr.co.unipoint.asset.allocation.application.Refs.TradeLineRef;
 import kr.co.unipoint.asset.allocation.application.Refs.UserRef;
 import kr.co.unipoint.asset.allocation.domain.AllocationAction;
 import kr.co.unipoint.asset.allocation.domain.AllocationSource;
@@ -29,6 +31,7 @@ import kr.co.unipoint.asset.allocation.domain.AllocationStatus;
 import kr.co.unipoint.asset.allocation.domain.AllocationTarget;
 import kr.co.unipoint.asset.common.api.SortColumns;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
+import kr.co.unipoint.asset.inventory.api.StockAllocations.ReleasedAllocation;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -48,7 +51,9 @@ class JdbcAllocationQueries implements AllocationQueries {
             SELECT a.id, a.target_type, a.project_id, pj.project_code, pj.project_name,
                    a.product_id, p.item_code, p.product_name, a.source_type, a.owner_type, a.owner_partner_id,
                    op.partner_name AS op_name, a.equipment_id, e.serial_no, a.quantity, a.consumed_quantity, a.status,
-                   a.note, a.created_by, cu.name AS created_by_name, a.created_at, a.updated_at, a.version
+                   a.note, a.created_by, cu.name AS created_by_name, a.created_at, a.updated_at, a.version,
+                   a.source_trade_line_id, tl.line_no, tl.document_id, td.document_no, td.trade_type,
+                   td.partner_id AS tp_id, tp.partner_name AS tp_name
             """;
 
     private static final String FROM = """
@@ -58,6 +63,9 @@ class JdbcAllocationQueries implements AllocationQueries {
             LEFT JOIN partner.partners op ON op.id = a.owner_partner_id
             LEFT JOIN equipment.equipment e ON e.id = a.equipment_id
             LEFT JOIN auth.users cu ON cu.id = a.created_by
+            LEFT JOIN project.trade_lines tl ON tl.id = a.source_trade_line_id
+            LEFT JOIN project.trade_documents td ON td.id = tl.document_id
+            LEFT JOIN partner.partners tp ON tp.id = td.partner_id
             """;
 
     /** 배정 목록에서 정렬할 수 있는 항목 (API 목록 "배정 목록"). */
@@ -76,10 +84,46 @@ class JdbcAllocationQueries implements AllocationQueries {
 
     @Override
     public Page<AllocationView> findPage(AllocationFilter filter, Pageable pageable) {
-        List<String> conditions = new ArrayList<>();
         Map<String, Object> params = new HashMap<>();
+        List<String> conditions = conditions(filter, params);
         conditions.add("a.status IN (:status)");
         params.put("status", filter.status().stream().map(Enum::name).toList());
+        String where = "WHERE " + String.join(" AND ", conditions) + "\n";
+        long total = jdbc.sql("SELECT count(*) " + FROM + where)
+                .params(params)
+                .query(Long.class)
+                .single();
+        List<AllocationView> items = total == 0
+                ? List.of()
+                : jdbc.sql(COLUMNS + FROM + where + SORT.orderBy(pageable.getSort()) + " LIMIT :limit OFFSET :offset")
+                        .params(params)
+                        .param("limit", pageable.getPageSize())
+                        .param("offset", pageable.getOffset())
+                        .query(JdbcAllocationQueries::allocation)
+                        .list();
+        return new PageImpl<>(items, pageable, total);
+    }
+
+    @Override
+    public AllocationSummary summary(AllocationFilter filter) {
+        Map<String, Object> params = new HashMap<>();
+        List<String> conditions = conditions(filter, params);
+        conditions.add("a.status = 'ACTIVE'");
+        return jdbc.sql("""
+                        SELECT coalesce(sum(a.quantity - a.consumed_quantity) FILTER (WHERE a.source_type = 'STOCK'), 0) AS stock,
+                               coalesce(sum(a.quantity - a.consumed_quantity) FILTER (WHERE a.source_type = 'RECEIVED'), 0) AS received,
+                               coalesce(sum(a.quantity - a.consumed_quantity) FILTER (WHERE a.source_type = 'PLANNED'), 0) AS planned
+                        FROM allocation.allocations a
+                        """ + "WHERE " + String.join(" AND ", conditions))
+                .params(params)
+                .query((rs, n) ->
+                        new AllocationSummary(rs.getLong("stock"), rs.getLong("received"), rs.getLong("planned")))
+                .single();
+    }
+
+    /** 상태를 뺀 목록 조건. */
+    private static List<String> conditions(AllocationFilter filter, Map<String, Object> params) {
+        List<String> conditions = new ArrayList<>();
         if (filter.projectId() != null) {
             conditions.add("a.project_id = :projectId");
             params.put("projectId", filter.projectId());
@@ -96,20 +140,63 @@ class JdbcAllocationQueries implements AllocationQueries {
             conditions.add("a.equipment_id = :equipmentId");
             params.put("equipmentId", filter.equipmentId());
         }
-        String where = "WHERE " + String.join(" AND ", conditions) + "\n";
-        long total = jdbc.sql("SELECT count(*) " + FROM + where)
-                .params(params)
-                .query(Long.class)
-                .single();
-        List<AllocationView> items = total == 0
-                ? List.of()
-                : jdbc.sql(COLUMNS + FROM + where + SORT.orderBy(pageable.getSort()) + " LIMIT :limit OFFSET :offset")
-                        .params(params)
-                        .param("limit", pageable.getPageSize())
-                        .param("offset", pageable.getOffset())
-                        .query(JdbcAllocationQueries::allocation)
-                        .list();
-        return new PageImpl<>(items, pageable, total);
+        return conditions;
+    }
+
+    @Override
+    public boolean anyActiveByLine(Collection<UUID> tradeLineIds) {
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM allocation.allocations
+                                       WHERE source_trade_line_id IN (:ids) AND status = 'ACTIVE')
+                        """).param("ids", tradeLineIds).query(Boolean.class).single();
+    }
+
+    @Override
+    public Map<UUID, Integer> plannedByLine(Collection<UUID> tradeLineIds) {
+        Map<UUID, Integer> result = new HashMap<>();
+        jdbc.sql("""
+                        SELECT source_trade_line_id, sum(quantity - consumed_quantity) AS planned
+                        FROM allocation.allocations
+                        WHERE source_trade_line_id IN (:ids) AND status = 'ACTIVE' AND source_type = 'PLANNED'
+                        GROUP BY source_trade_line_id
+                        """)
+                .param("ids", tradeLineIds)
+                .query((rs, n) -> result.put(rs.getObject("source_trade_line_id", UUID.class), rs.getInt("planned")))
+                .list();
+        return result;
+    }
+
+    @Override
+    public boolean anyActiveInProject(UUID projectId) {
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM allocation.allocations
+                                       WHERE project_id = :projectId AND status = 'ACTIVE')
+                        """).param("projectId", projectId).query(Boolean.class).single();
+    }
+
+    @Override
+    public List<ReleasedAllocation> releasedBy(UUID transactionId) {
+        return jdbc.sql("""
+                        SELECT a.id, a.project_id, pj.project_code, pj.project_name,
+                               a.product_id, p.item_code, p.product_name, ev.quantity
+                        FROM allocation.allocation_events ev
+                        JOIN allocation.allocations a ON a.id = ev.allocation_id
+                        JOIN product.products p ON p.id = a.product_id
+                        LEFT JOIN project.projects pj ON pj.id = a.project_id
+                        WHERE ev.transaction_id = :transactionId AND ev.action = 'RELEASE'
+                        ORDER BY ev.acted_at, ev.id
+                        """)
+                .param("transactionId", transactionId)
+                .query((rs, n) -> new ReleasedAllocation(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("project_id", UUID.class),
+                        rs.getString("project_code"),
+                        rs.getString("project_name"),
+                        rs.getObject("product_id", UUID.class),
+                        rs.getString("item_code"),
+                        rs.getString("product_name"),
+                        rs.getInt("quantity")))
+                .list();
     }
 
     @Override
@@ -224,7 +311,55 @@ class JdbcAllocationQueries implements AllocationQueries {
         long available = owners.stream()
                 .mapToLong(AvailableView.Owner::availableQuantity)
                 .sum();
-        return new AvailableView(productId, available, owners, equipment);
+        return new AvailableView(productId, available, owners, equipment, plannedCandidates(productId));
+    }
+
+    /** 확정 매입·선발주 문서의 창고 경유·마감 전·잔량 있는 품목과 그 품목의 활성 예정 배정. 품목은 {@code ix_trade_lines_product_id}로 찾는다. */
+    private List<AvailableView.PlannedCandidate> plannedCandidates(UUID productId) {
+        return jdbc.sql("""
+                        SELECT tl.id AS source_trade_line_id, tl.line_no, tl.document_id, td.document_no, td.trade_type,
+                               td.partner_id AS tp_id, tp.partner_name AS tp_name,
+                               pj.id AS project_id, pj.project_code, pj.project_name,
+                               tl.quantity - tl.opening_fulfilled_quantity - tl.fulfilled_quantity - tl.closed_quantity
+                                   AS remaining,
+                               coalesce((SELECT sum(a.quantity - a.consumed_quantity) FROM allocation.allocations a
+                                         WHERE a.source_trade_line_id = tl.id AND a.status = 'ACTIVE'
+                                           AND a.source_type = 'PLANNED'), 0) AS planned
+                        FROM project.trade_lines tl
+                        JOIN project.trade_documents td ON td.id = tl.document_id
+                        JOIN project.projects pj ON pj.id = td.project_id
+                        LEFT JOIN partner.partners tp ON tp.id = td.partner_id
+                        WHERE tl.product_id = :productId AND tl.deleted_at IS NULL AND tl.route = 'WAREHOUSE'
+                          AND tl.closed_quantity = 0
+                          AND td.deleted_at IS NULL AND td.status = 'CONFIRMED'
+                          AND td.trade_type IN ('PURCHASE', 'PRE_ORDER')
+                          AND tl.quantity - tl.opening_fulfilled_quantity - tl.fulfilled_quantity - tl.closed_quantity > 0
+                        ORDER BY td.document_date, td.id, tl.line_no
+                        """)
+                .param("productId", productId)
+                .query((rs, n) -> new AvailableView.PlannedCandidate(
+                        tradeLine(rs),
+                        new ProjectRef(
+                                rs.getObject("project_id", UUID.class),
+                                rs.getString("project_code"),
+                                rs.getString("project_name")),
+                        rs.getInt("remaining"),
+                        rs.getInt("planned")))
+                .list();
+    }
+
+    /** {@code source_trade_line_id}·{@code line_no}·{@code document_id}·{@code document_no}·{@code trade_type}·{@code tp_id}·{@code tp_name} 칸. */
+    private static TradeLineRef tradeLine(ResultSet rs) throws SQLException {
+        UUID id = rs.getObject("source_trade_line_id", UUID.class);
+        return id == null
+                ? null
+                : new TradeLineRef(
+                        id,
+                        rs.getInt("line_no"),
+                        rs.getObject("document_id", UUID.class),
+                        rs.getString("document_no"),
+                        rs.getString("trade_type"),
+                        partner(rs, "tp_id", "tp_name"));
     }
 
     private static String ownerConditions(
@@ -264,6 +399,7 @@ class JdbcAllocationQueries implements AllocationQueries {
                         rs.getString("item_code"),
                         rs.getString("product_name")),
                 AllocationSource.valueOf(rs.getString("source_type")),
+                tradeLine(rs),
                 rs.getString("owner_type") == null ? null : OwnerType.valueOf(rs.getString("owner_type")),
                 partner(rs, "owner_partner_id", "op_name"),
                 equipmentId == null ? null : new EquipmentRef(equipmentId, rs.getString("serial_no")),

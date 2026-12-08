@@ -43,4 +43,13 @@ public final class Refs {
      * @param lineNo 취소된 이 처리의 줄 번호
      */
     public record ReversedBy(UUID transactionId, int lineNo) {}
+
+    public record ProjectRef(UUID id, String projectCode, String projectName) {}
+
+    /**
+     * 처리가 자동으로 푼 배정(#88, INV-81).
+     *
+     * @param quantity 풀린 수량
+     */
+    public record ReleasedAllocationRef(UUID id, ProjectRef project, ProductRef product, int quantity) {}
 }

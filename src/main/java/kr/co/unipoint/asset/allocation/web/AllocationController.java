@@ -12,8 +12,10 @@ import kr.co.unipoint.asset.allocation.domain.AllocationStatus;
 import kr.co.unipoint.asset.allocation.web.request.AllocationChangeRequest;
 import kr.co.unipoint.asset.allocation.web.request.AllocationCreateRequest;
 import kr.co.unipoint.asset.allocation.web.request.AllocationMoveRequest;
+import kr.co.unipoint.asset.allocation.web.request.AllocationPlannedRequest;
 import kr.co.unipoint.asset.allocation.web.request.AllocationReleaseRequest;
 import kr.co.unipoint.asset.allocation.web.response.AllocationMoveResponse;
+import kr.co.unipoint.asset.allocation.web.response.AllocationPageResponse;
 import kr.co.unipoint.asset.allocation.web.response.AllocationResponse;
 import kr.co.unipoint.asset.allocation.web.response.AllocationResponseMapper;
 import kr.co.unipoint.asset.allocation.web.response.AvailableAllocationResponse;
@@ -63,7 +65,7 @@ class AllocationController {
      * @param pageable 정렬할 수 있는 항목: createdAt, itemCode, projectCode. 기본 createdAt 내림차순
      */
     @GetMapping
-    ApiResponse<PageResponse<AllocationResponse>> list(
+    ApiResponse<AllocationPageResponse> list(
             @RequestParam(required = false) UUID projectId,
             @RequestParam(required = false) UUID productId,
             @RequestParam(required = false) AllocationSource sourceType,
@@ -71,7 +73,8 @@ class AllocationController {
             @RequestParam(required = false) UUID equipmentId,
             @ParameterObject @SortDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         AllocationFilter filter = new AllocationFilter(projectId, productId, sourceType, status, equipmentId);
-        return ApiResponse.ok(PageResponse.from(service.list(filter, pageable).map(mapper::toResponse)));
+        return ApiResponse.ok(AllocationPageResponse.of(
+                PageResponse.from(service.list(filter, pageable).map(mapper::toResponse)), service.summary(filter)));
     }
 
     /**
@@ -118,6 +121,31 @@ class AllocationController {
         return (ResponseEntity<ApiResponse<AllocationResponse>>) idempotency.execute(
                 key, user.id(), "allocation.allocate", request, () -> {
                     UUID id = service.allocate(command, user.id());
+                    return ResponseEntity.status(HttpStatus.CREATED)
+                            .body(ApiResponse.created(mapper.toResponse(service.get(id))));
+                });
+    }
+
+    /**
+     * 확정 매입·선발주 문서의 창고 경유 품목에서 아직 들어오지 않은 수량을 진행 중인 프로젝트(스탁 제외)에 배정한다(#88). 품목의 예정 배정 합계가 발주 잔량을
+     * 넘으면 400 {@code ALLOCATION_EXCEEDS_REMAINING}({@code details.plannableQuantity}). 창고 재고·배정 가능 수량은 바뀌지 않는다. 입고하면 받은
+     * 수량만큼 보유·검수 대기 배정으로 바뀌고, 잔량을 마감하면 풀린다. 201.
+     */
+    @PostMapping("/planned")
+    @PreAuthorize("hasAuthority('STOCK_OPERATE')")
+    @SuppressWarnings("unchecked")
+    ResponseEntity<ApiResponse<AllocationResponse>> allocatePlanned(
+            @AuthenticationPrincipal LoginUser user,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @Valid @RequestBody AllocationPlannedRequest request) {
+        return (ResponseEntity<ApiResponse<AllocationResponse>>) idempotency.execute(
+                key, user.id(), "allocation.planned", request, () -> {
+                    UUID id = service.allocatePlanned(
+                            request.projectId(),
+                            request.sourceTradeLineId(),
+                            request.quantity(),
+                            request.note(),
+                            user.id());
                     return ResponseEntity.status(HttpStatus.CREATED)
                             .body(ApiResponse.created(mapper.toResponse(service.get(id))));
                 });

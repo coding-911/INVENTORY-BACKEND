@@ -15,8 +15,11 @@ import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.Corrected;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.Correction;
+import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.ReversalEvent;
+import kr.co.unipoint.asset.inventory.api.StockAllocations.ReversedStock;
+import kr.co.unipoint.asset.inventory.api.StockCondition;
 import kr.co.unipoint.asset.inventory.api.TransactionReversals;
 import kr.co.unipoint.asset.inventory.api.TransactionReversals.Reversal;
 import kr.co.unipoint.asset.inventory.api.TransactionReversals.ReversedTradeLine;
@@ -189,6 +192,7 @@ public class ReversalService {
         Reversal reversal = new Reversal(
                 transactionId, type.name(), original.sourceType(), original.sourceId(), whole, tradeLines(selected));
         sources.orderedStream().forEach(source -> source.lock(reversal));
+        ledger.revertAllocations(transactionId, reversedStock(selected), actorId);
         StockPosting posting = new StockPosting();
         for (LedgerEntry entry : selected) {
             posting.add(entry.key(), -entry.quantityDelta());
@@ -325,6 +329,24 @@ public class ReversalService {
             throw notAllowed("INV-12", details);
         }
     }
+
+    /** 취소하는 줄 중 들어왔던(양수) 자사 소유 정상·검수 대기 수량. 제품·상태마다 합친다. 배정 전환을 되돌리는 한도다. */
+    private static List<ReversedStock> reversedStock(List<LedgerEntry> selected) {
+        Map<StockKeyPart, Integer> sums = new LinkedHashMap<>();
+        for (LedgerEntry entry : selected) {
+            StockCondition condition = entry.stockCondition();
+            if (entry.quantityDelta() > 0
+                    && entry.key().ownerType() == OwnerType.OWN
+                    && (condition == StockCondition.AVAILABLE || condition == StockCondition.INSPECTION)) {
+                sums.merge(new StockKeyPart(entry.key().productId(), condition), entry.quantityDelta(), Integer::sum);
+            }
+        }
+        return sums.entrySet().stream()
+                .map(e -> new ReversedStock(e.getKey().productId(), e.getKey().condition(), e.getValue()))
+                .toList();
+    }
+
+    private record StockKeyPart(UUID productId, StockCondition condition) {}
 
     /** 거래 품목마다 원래 처리가 더한 수량(양수). */
     private static List<ReversedTradeLine> tradeLines(List<LedgerEntry> selected) {

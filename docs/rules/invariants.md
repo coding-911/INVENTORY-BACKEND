@@ -80,7 +80,7 @@
 | INV-59 | 수리 입고는 수리 출고 건에 연결한다. 초기 재고 기록에 연결할 수 있는 것은 그 장비(또는 수량)가 기준일에 바로 그 수리처에 초기 재고로 들어간 경우뿐이다. 수량 품목은 그 초기 재고 수량을 넘어 돌아올 수 없다 | TX | 확정 사항 #55, 재고 원장 처리 규칙 9.4 |
 | INV-60 | 대여처 위치에 자사 재고가 생기는 것은 승인된 대여 출고이거나, `STOCK_ADJUST` 권한자가 대차 문서에 연결해 넣은 초기 재고뿐이다. 타사 소유 초기 재고도 그 업체의 대차 문서(차입)에 연결돼야 한다 | TX | 확정 사항 #44·#54·#56, INV-41·42 |
 | INV-65 | 스탁 상시 프로젝트는 하나만 있고(예약 코드 STOCK) 완료·취소·삭제되지 않는다 | DB (코드) + TX | `uq_projects_project_code`, 확정 사항 #65 |
-| INV-66 | 프로젝트는 연결 문서(삭제된 문서 포함)가 없을 때만 삭제된다. 작성 중·확정 문서가 남아 있으면 완료되지 않고, 모든 문서가 취소됐거나 문서가 없을 때만 취소된다 | TX | 확정 사항 #66 |
+| INV-66 | 프로젝트는 연결 문서(삭제된 문서 포함)가 없을 때만 삭제된다. 작성 중·확정 문서나 활성 배정이 남아 있으면 완료되지 않고, 모든 문서가 취소됐거나 문서가 없고 활성 배정이 없을 때만 취소된다 | TX | 확정 사항 #66 |
 | INV-67 | 완료된 문서에서 바꿀 수 있는 것은 메모와 금액뿐이고, 금액은 `COST_EDIT` 권한자만 바꾼다. 취소된 문서는 금액도 바꿀 수 없다. 귀속월이 마감된 금액은 바꾸거나 비울 수 없다(INV-85) | TX | 확정 사항 #73·#103, COST-04 |
 | INV-70 | 사용 중지되거나 삭제된 제품은 새 거래 품목·입고·초기 재고·대차 품목에 쓸 수 없다(복구한 문서가 삭제된 제품을 가리킬 수 있다) | TX | 확정 사항 #78, `products.is_active` |
 | INV-71 | 재고(모든 위치·상태·소유), 작성 중·확정 문서의 품목, 활성 배정, 대차 잔량이 남은 제품은 사용 중지할 수 없다. 이력이 있는 제품은 삭제되지 않는다 | TX (+ DB FK) | 확정 사항 #78, PROD-04. 삭제는 참조 FK가 한 번 더 막는다 |
@@ -331,13 +331,24 @@ LEFT JOIN (SELECT ll.loan_id, st.settled_product_id AS product_id, SUM(st.quanti
 WHERE s.stored <> COALESCE(g.qty, 0);
 
 -- C10 배정 소진 수량 = 소진 이력 합계, 상태와 수량이 맞음 (INV-75)
---   출고 취소로 소진이 되돌아가면 CONSUME 이력을 음수 수량으로 남긴다
-SELECT a.id, a.status, a.quantity, a.consumed_quantity,
-       COALESCE(SUM(ev.quantity) FILTER (WHERE ev.action = 'CONSUME'), 0) AS consumed_by_events
+--   소진 이력 = 출고 소진(CONSUME) + 전환 전 쪽의 전환(CONVERT, 예정 → 검수 대기 → 보유 순서로 앞쪽)
+--   처리 취소로 되돌아가면 같은 동작을 음수 수량으로 남긴다
+WITH ev AS (
+    SELECT e.allocation_id, e.quantity FROM allocation.allocation_events e WHERE e.action = 'CONSUME'
+    UNION ALL
+    SELECT e.allocation_id, e.quantity
+    FROM allocation.allocation_events e
+    JOIN allocation.allocations s ON s.id = e.allocation_id
+    JOIN allocation.allocations r ON r.id = e.related_allocation_id
+    WHERE e.action = 'CONVERT'
+      AND array_position(ARRAY['PLANNED', 'RECEIVED', 'STOCK']::varchar[], s.source_type)
+          < array_position(ARRAY['PLANNED', 'RECEIVED', 'STOCK']::varchar[], r.source_type)
+)
+SELECT a.id, a.status, a.quantity, a.consumed_quantity, COALESCE(SUM(ev.quantity), 0) AS consumed_by_events
 FROM allocation.allocations a
-LEFT JOIN allocation.allocation_events ev ON ev.allocation_id = a.id
+LEFT JOIN ev ON ev.allocation_id = a.id
 GROUP BY a.id, a.status, a.quantity, a.consumed_quantity
-HAVING a.consumed_quantity <> COALESCE(SUM(ev.quantity) FILTER (WHERE ev.action = 'CONSUME'), 0)
+HAVING a.consumed_quantity <> COALESCE(SUM(ev.quantity), 0)
     OR (a.status = 'CONSUMED' AND a.consumed_quantity <> a.quantity)
     OR (a.status = 'ACTIVE' AND a.consumed_quantity >= a.quantity);
 

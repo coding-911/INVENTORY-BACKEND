@@ -23,8 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 발주 입고 (API 목록 "발주 입고", 재고 원장 처리 규칙 8절, INV-26·27·28). delivery가 문서와 잔량을 보고 inventory가 RECEIPT 처리를 만든다. 한 문서의 여러
  * 품목을 한 번에, 잔량보다 적게(부분 입고) 넣을 수 있다. 모든 품목의 잔량이 0이 되면 문서가 완료된다.
- *
- * <p>발주 예정 배정의 전환(#88)은 배정 기능(3단계)에서 더한다.
+ * 발주 예정 배정의 전환(#88)은 inventory가 원장을 쓰며 한다({@code StockAllocations#convertReceipt}).
  */
 @Service
 public class ReceiptService {
@@ -177,6 +176,7 @@ public class ReceiptService {
                 requested.entrySet().stream()
                         .map(e -> new LineFulfillment(e.getKey(), e.getValue(), closeReasons.get(e.getKey())))
                         .toList(),
+                transactionId,
                 actorId);
         return transactionId;
     }

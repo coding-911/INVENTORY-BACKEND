@@ -1,8 +1,11 @@
 package kr.co.unipoint.asset.project.web.response;
 
+import java.util.List;
 import kr.co.unipoint.asset.common.api.CommonMapperConfig;
 import kr.co.unipoint.asset.project.application.ProjectView;
 import kr.co.unipoint.asset.project.application.PurchaseSalesComparisonView;
+import kr.co.unipoint.asset.project.application.Refs;
+import kr.co.unipoint.asset.project.application.TradeDocumentService;
 import kr.co.unipoint.asset.project.application.TradeDocumentView;
 import kr.co.unipoint.asset.project.application.TradeLineView;
 import org.mapstruct.Mapper;
@@ -17,7 +20,37 @@ public interface ProjectResponseMapper {
 
     ProjectDocumentResponse toResponse(ProjectView.DocumentSummary document);
 
+    @Mapping(target = "releasedAllocations", ignore = true)
     TradeDocumentResponse toResponse(TradeDocumentView document);
+
+    /** 잔량 마감 응답: 문서 + 풀린 예정 배정. */
+    default TradeDocumentResponse toResponse(TradeDocumentService.ClosedLine closed) {
+        TradeDocumentResponse d = toResponse(closed.document());
+        List<Refs.ReleasedAllocationRef> released = closed.released().stream()
+                .map(r -> new Refs.ReleasedAllocationRef(
+                        r.id(),
+                        new Refs.ProjectRef(r.projectId(), r.projectCode(), r.projectName()),
+                        new Refs.ProductRef(r.productId(), r.itemCode(), r.productName()),
+                        r.quantity()))
+                .toList();
+        return new TradeDocumentResponse(
+                d.id(),
+                d.project(),
+                d.tradeType(),
+                d.partner(),
+                d.documentNo(),
+                d.documentDate(),
+                d.status(),
+                d.note(),
+                d.copiedFromDocument(),
+                d.lines(),
+                d.createdAt(),
+                d.updatedAt(),
+                d.deletedAt(),
+                d.deletedBy(),
+                d.version(),
+                released);
+    }
 
     TradeLineResponse toResponse(TradeLineView line);
 

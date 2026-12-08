@@ -689,12 +689,14 @@ CREATE TABLE `allocation_events` (
     `reason` TEXT NULL COMMENT '사유',
     `acted_by` CHAR(36) NOT NULL COMMENT '처리자',
     `acted_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '처리 시각',
-    `related_allocation_id` CHAR(36) NULL COMMENT '옮김의 상대 배정',
+    `related_allocation_id` CHAR(36) NULL COMMENT '옮김·전환의 상대 배정',
+    `transaction_id` CHAR(36) NULL COMMENT '이 이력을 만든 재고 처리 묶음',
     PRIMARY KEY (`id`),
     CONSTRAINT `fk_allocation_events_allocation_id` FOREIGN KEY (`allocation_id`) REFERENCES `allocations` (`id`),
     CONSTRAINT `fk_allocation_events_related_allocation_id` FOREIGN KEY (`related_allocation_id`) REFERENCES `allocations` (`id`),
+    CONSTRAINT `fk_allocation_events_transaction_id` FOREIGN KEY (`transaction_id`) REFERENCES `stock_transactions` (`id`),
     CONSTRAINT `ck_allocation_events_1` CHECK (action IN ('ALLOCATE', 'CHANGE', 'RELEASE', 'CONSUME', 'CONVERT', 'MOVE_OUT', 'MOVE_IN')),
-    CONSTRAINT `ck_allocation_events_2` CHECK ((action IN ('MOVE_OUT', 'MOVE_IN')) = (related_allocation_id IS NOT NULL))
+    CONSTRAINT `ck_allocation_events_2` CHECK ((action IN ('MOVE_OUT', 'MOVE_IN', 'CONVERT')) = (related_allocation_id IS NOT NULL))
 ) COMMENT = '[allocation] 배정 이력';
 
 CREATE TABLE `deliveries` (

@@ -18,7 +18,10 @@ import java.util.stream.Collectors;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.api.OwnedProduct;
+import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.StockAllocations;
+import kr.co.unipoint.asset.inventory.api.StockAllocations.ReceivedStock;
+import kr.co.unipoint.asset.inventory.api.StockAllocations.ReversedStock;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
 import kr.co.unipoint.asset.inventory.domain.BusinessDateRule;
 import kr.co.unipoint.asset.inventory.domain.ClosingRecords;
@@ -115,11 +118,22 @@ class StockLedger {
      * @param issuing 창고 출고면 true. 배정 부족을 {@code ALLOCATED_TO_OTHER_PROJECT}로 알린다
      */
     void apply(StockPosting posting, LocalDate businessDate, boolean issuing) {
+        PENDING_RECEIVED.remove();
         StockAllocations guard = allocations.getIfAvailable();
-        Set<OwnedProduct> shrinking = guard == null ? Set.of() : shrinkingInternal(posting);
+        Set<OwnedProduct> shrinking =
+                guard == null ? Set.of() : shrinkingInternal(posting, StockCondition.AVAILABLE, false);
+        Set<OwnedProduct> inspectionShrinking =
+                guard == null ? Set.of() : shrinkingInternal(posting, StockCondition.INSPECTION, true);
+        if (!inspectionShrinking.isEmpty()) {
+            guard.lockReceived(
+                    inspectionShrinking.stream().map(OwnedProduct::productId).collect(Collectors.toSet()));
+        }
         Set<StockKey> internalKeys = new TreeSet<>(balances.internalAvailable(shrinking));
+        Set<StockKey> inspectionKeys =
+                new TreeSet<>(balances.internalKeys(inspectionShrinking, StockCondition.INSPECTION));
         Set<StockKey> lockKeys = new TreeSet<>(posting.deltas().keySet());
         lockKeys.addAll(internalKeys);
+        lockKeys.addAll(inspectionKeys);
         Map<StockKey, Integer> current = balances.lock(lockKeys);
         posting.checkAvailable(current);
         Set<StockKey> decreasing = posting.decreasingKeys();
@@ -131,13 +145,25 @@ class StockLedger {
         if (deferred != null) {
             deferred.owned.addAll(shrinking);
             deferred.issuing |= issuing && !shrinking.isEmpty();
+            inspectionShrinking.forEach(o -> deferred.inspection.add(o.productId()));
             return;
+        }
+        if (!inspectionShrinking.isEmpty()) {
+            Map<UUID, Integer> after = new HashMap<>();
+            inspectionShrinking.forEach(o -> after.put(o.productId(), 0));
+            Set<StockKey> counted = new HashSet<>(inspectionKeys);
+            counted.addAll(internalPostingKeys(posting, inspectionShrinking, StockCondition.INSPECTION));
+            for (StockKey key : counted) {
+                int now = current.getOrDefault(key, 0) + posting.deltas().getOrDefault(key, 0);
+                after.merge(key.productId(), now, Integer::sum);
+            }
+            PENDING_RECEIVED.set(after);
         }
         if (!shrinking.isEmpty()) {
             Map<OwnedProduct, Integer> after = new HashMap<>();
             shrinking.forEach(o -> after.put(o, 0));
             Set<StockKey> counted = new HashSet<>(internalKeys);
-            counted.addAll(internalPostingKeys(posting, shrinking));
+            counted.addAll(internalPostingKeys(posting, shrinking, StockCondition.AVAILABLE));
             for (StockKey key : counted) {
                 int now = current.getOrDefault(key, 0) + posting.deltas().getOrDefault(key, 0);
                 after.merge(owned(key), now, Integer::sum);
@@ -146,15 +172,21 @@ class StockLedger {
         }
     }
 
-    /** 이 처리로 자사 창고 정상 재고 합이 주는 제품·소유. 자사 창고 위치끼리 옮기기처럼 합이 그대로면 넣지 않는다. */
-    private Set<OwnedProduct> shrinkingInternal(StockPosting posting) {
+    /**
+     * 이 처리로 자사 창고 {@code condition} 재고 합이 주는 제품·소유. 자사 창고 위치끼리 옮기기처럼 합이 그대로면 넣지 않는다.
+     *
+     * @param ownOnly 자사 소유만 본다(검수 대기 배정은 자사 소유, INV-81)
+     */
+    private Set<OwnedProduct> shrinkingInternal(StockPosting posting, StockCondition condition, boolean ownOnly) {
         Set<UUID> internal = balances.internalLocations(posting.deltas().keySet().stream()
-                .filter(k -> k.condition() == StockCondition.AVAILABLE)
+                .filter(k -> k.condition() == condition)
                 .map(StockKey::locationId)
                 .collect(Collectors.toSet()));
         Map<OwnedProduct, Integer> net = new HashMap<>();
         posting.deltas().forEach((key, delta) -> {
-            if (key.condition() == StockCondition.AVAILABLE && internal.contains(key.locationId())) {
+            if (key.condition() == condition
+                    && internal.contains(key.locationId())
+                    && (!ownOnly || key.ownerType() == OwnerType.OWN)) {
                 net.merge(owned(key), delta, Integer::sum);
             }
         });
@@ -164,10 +196,10 @@ class StockLedger {
                 .collect(Collectors.toSet());
     }
 
-    /** 처리의 재고 키 중 그 제품·소유의 자사 창고 정상 재고 키(아직 행이 없던 키 포함). */
-    private Set<StockKey> internalPostingKeys(StockPosting posting, Set<OwnedProduct> owned) {
+    /** 처리의 재고 키 중 그 제품·소유의 자사 창고 {@code condition} 재고 키(아직 행이 없던 키 포함). */
+    private Set<StockKey> internalPostingKeys(StockPosting posting, Set<OwnedProduct> owned, StockCondition condition) {
         Set<StockKey> keys = posting.deltas().keySet().stream()
-                .filter(k -> k.condition() == StockCondition.AVAILABLE && owned.contains(owned(k)))
+                .filter(k -> k.condition() == condition && owned.contains(owned(k)))
                 .collect(Collectors.toSet());
         Set<UUID> internal = balances.internalLocations(
                 keys.stream().map(StockKey::locationId).collect(Collectors.toSet()));
@@ -229,7 +261,39 @@ class StockLedger {
         }
         List<LedgerEntry> saved = entries.saveAllAndFlush(lines);
         recount.afterWrite(saved);
+        if (!saved.isEmpty()) {
+            LedgerEntry first = saved.getFirst();
+            if (deferred != null) {
+                deferred.transactionId = first.transactionId();
+                deferred.actorId = first.createdBy();
+            } else {
+                Map<UUID, Integer> pending = PENDING_RECEIVED.get();
+                PENDING_RECEIVED.remove();
+                if (pending != null && guard != null) {
+                    guard.releaseUncoveredReceived(pending, first.transactionId(), first.createdBy());
+                }
+            }
+        }
         return saved;
+    }
+
+    /** 발주 입고의 예정 배정 전환(#88, {@link StockAllocations#convertReceipt}). 처리 묶음을 저장한 뒤·원장 줄을 쓰기 전에 부른다. */
+    void convertReceipt(UUID transactionId, List<ReceivedStock> lines, UUID actorId) {
+        if (!lines.isEmpty()) {
+            allocations.ifAvailable(a -> a.convertReceipt(transactionId, lines, actorId));
+        }
+    }
+
+    /** 검수 정상 판정의 검수 대기 배정 전환(#88, {@link StockAllocations#convertInspected}). 원장 줄을 쓰기 전에 부른다. */
+    void convertInspected(UUID transactionId, Map<UUID, Integer> normalByProduct, UUID actorId) {
+        if (!normalByProduct.isEmpty()) {
+            allocations.ifAvailable(a -> a.convertInspected(transactionId, normalByProduct, actorId));
+        }
+    }
+
+    /** 처리 취소의 전환·소진 되돌리기({@link StockAllocations#revertForReversal}). 재고 행을 잠그기 전에 부른다. */
+    void revertAllocations(UUID transactionId, List<ReversedStock> reversed, UUID actorId) {
+        allocations.ifAvailable(a -> a.revertForReversal(transactionId, reversed, actorId));
     }
 
     /**
@@ -244,6 +308,7 @@ class StockLedger {
         }
         Deferred deferred = new Deferred();
         DEFERRED.set(deferred);
+        PENDING_RECEIVED.remove();
         T result;
         try {
             result = work.get();
@@ -264,16 +329,37 @@ class StockLedger {
         if (!leaving.isEmpty()) {
             guard.checkEquipmentLeaving(leaving);
         }
+        if (!deferred.inspection.isEmpty() && deferred.transactionId != null) {
+            Map<UUID, Integer> after = new HashMap<>();
+            deferred.inspection.forEach(p -> after.put(p, 0));
+            List<OwnedProduct> own = deferred.inspection.stream()
+                    .map(p -> new OwnedProduct(p, OwnerType.OWN, null))
+                    .toList();
+            balances.lock(new TreeSet<>(balances.internalKeys(own, StockCondition.INSPECTION)))
+                    .forEach((key, quantity) -> after.merge(key.productId(), quantity, Integer::sum));
+            guard.releaseUncoveredReceived(after, deferred.transactionId, deferred.actorId);
+        }
         return result;
     }
 
     private static final ThreadLocal<Deferred> DEFERRED = new ThreadLocal<>();
 
-    /** 미룬 배정 검사: 줄어든 제품·소유, 장비마다 정상 재고 줄 수량 합(나감 −1, 들어옴 +1). */
+    /**
+     * {@link #apply}가 자사 창고 검수 대기 재고(자사 소유)를 줄였으면 제품마다 바뀐 뒤 수량. 이어서 부르는 {@link #write}가 처리 묶음·처리자와 함께
+     * 검수 대기 배정을 맞춘다(INV-81). {@link #apply}마다 새로 정한다.
+     */
+    private static final ThreadLocal<Map<UUID, Integer>> PENDING_RECEIVED = new ThreadLocal<>();
+
+    /**
+     * 미룬 배정 검사: 줄어든 제품·소유, 장비마다 정상 재고 줄 수량 합(나감 −1, 들어옴 +1), 검수 대기 재고가 준 제품과 마지막으로 쓴 처리 묶음·처리자.
+     */
     private static final class Deferred {
         private final Set<OwnedProduct> owned = new HashSet<>();
         private final Map<UUID, Integer> equipment = new HashMap<>();
+        private final Set<UUID> inspection = new HashSet<>();
         private boolean issuing;
+        private UUID transactionId;
+        private UUID actorId;
     }
 
     /** 정상 재고 줄 중 수량이 {@code sign}(+1·−1)인 장비. */

@@ -16,6 +16,7 @@ import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.LedgerEvent;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.NewEquipment;
+import kr.co.unipoint.asset.inventory.api.StockAllocations.ReceivedStock;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
 import kr.co.unipoint.asset.inventory.domain.LedgerEntry;
 import kr.co.unipoint.asset.inventory.domain.StockKey;
@@ -117,6 +118,16 @@ class InventoryReceipts {
                     extra.accept(t);
                 },
                 actorId);
+        if (type == TransactionType.RECEIPT) {
+            ledger.convertReceipt(
+                    transaction.id(),
+                    lines.stream()
+                            .filter(line -> line.tradeLineId() != null)
+                            .map(line -> new ReceivedStock(
+                                    line.tradeLineId(), line.productId(), line.stockCondition(), line.quantity()))
+                            .toList(),
+                    actorId);
+        }
         List<NewEquipment> newEquipment = new ArrayList<>();
         for (ReceiptLine line : lines) {
             for (String serialNo : line.serialNos()) {
