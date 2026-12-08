@@ -1,6 +1,7 @@
 package kr.co.unipoint.asset.allocation.application;
 
 import java.util.UUID;
+import kr.co.unipoint.asset.allocation.domain.AllocationSource;
 import kr.co.unipoint.asset.allocation.domain.AllocationTarget;
 
 /**
@@ -38,6 +39,10 @@ public final class Refs {
     public record TradeLineRef(
             UUID id, int lineNo, UUID documentId, String documentNo, String tradeType, PartnerRef partner) {}
 
-    /** 다른 배정. 옮김 이력의 상대 배정에 쓴다. */
-    public record AllocationRef(UUID id, AllocationTargetRef target) {}
+    /**
+     * 다른 배정. 옮김·전환 이력의 상대 배정에 쓴다.
+     *
+     * @param sourceType 전환 이력에서 상대가 전환 전(앞 단계)인지 전환 뒤인지 화면이 가린다
+     */
+    public record AllocationRef(UUID id, AllocationTargetRef target, AllocationSource sourceType) {}
 }
