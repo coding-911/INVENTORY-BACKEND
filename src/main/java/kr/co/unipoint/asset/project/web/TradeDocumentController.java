@@ -13,6 +13,7 @@ import kr.co.unipoint.asset.project.application.TradeDocumentUpdate;
 import kr.co.unipoint.asset.project.domain.TradeDocumentFields;
 import kr.co.unipoint.asset.project.domain.TradeDocumentStatus;
 import kr.co.unipoint.asset.project.domain.TradeLineFields;
+import kr.co.unipoint.asset.project.domain.TradeRoute;
 import kr.co.unipoint.asset.project.domain.TradeType;
 import kr.co.unipoint.asset.project.web.request.CopyToSalesRequest;
 import kr.co.unipoint.asset.project.web.request.ReasonRequest;
@@ -75,7 +76,9 @@ class TradeDocumentController {
      * @param documentDateFrom 문서일 시작(포함)
      * @param documentDateTo 문서일 끝(포함)
      * @param productId 이 제품의 품목이 있는 문서
-     * @param hasRemaining true면 잔량이 남은 품목이 있는 문서, false면 없는 문서
+     * @param route 이 경로의 품목이 있는 문서(입고·출고할 문서는 WAREHOUSE, 직납할 문서는 DIRECT)
+     * @param hasRemaining true면 잔량이 남은 품목이 있는 문서, false면 없는 문서. productId·route를 함께 주면 그 제품·경로의 품목만
+     *     본다
      * @param deleted true면 삭제된 문서만(복구 화면), 아니면 삭제되지 않은 문서만
      * @param pageable 정렬할 수 있는 항목: documentDate, documentNo, createdAt, deletedAt. 기본 documentDate 내림차순
      */
@@ -89,6 +92,7 @@ class TradeDocumentController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate documentDateFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate documentDateTo,
             @RequestParam(required = false) UUID productId,
+            @RequestParam(required = false) TradeRoute route,
             @RequestParam(required = false) Boolean hasRemaining,
             @RequestParam(defaultValue = "false") boolean deleted,
             @ParameterObject @SortDefault(sort = "documentDate", direction = Sort.Direction.DESC) Pageable pageable) {
@@ -101,6 +105,7 @@ class TradeDocumentController {
                 documentDateFrom,
                 documentDateTo,
                 productId,
+                route,
                 hasRemaining,
                 deleted);
         return ApiResponse.ok(
