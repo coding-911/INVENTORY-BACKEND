@@ -1,20 +1,24 @@
 package kr.co.unipoint.asset.delivery.web.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.delivery.application.DeliveryView.PartnerRef;
 import kr.co.unipoint.asset.delivery.application.DeliveryView.ProjectRef;
+import kr.co.unipoint.asset.delivery.application.DeliveryView.Return;
 import kr.co.unipoint.asset.delivery.application.DeliveryView.SalesDocumentRef;
 import kr.co.unipoint.asset.delivery.domain.DeliveryRoute;
 import kr.co.unipoint.asset.delivery.domain.DeliveryStatus;
 
 /**
- * 응답 객체 {@code Delivery} (API 명세서 3절). 묶음 납품·직납·대차·반품 칸은 그 기능(3단계)에서 더한다.
+ * 응답 객체 {@code Delivery} (API 명세서 3절). 묶음 납품·대차 칸은 그 기능(3단계)에서 더한다.
  *
  * @param deliveryDate 납품일
  * @param place 납품 장소
  * @param transactionId 창고 출고 처리 묶음. 직납이면 null
+ * @param cancelReason 취소한 직납의 사유
+ * @param returns 반품 기록(상세 조회만)
  */
 public record DeliveryResponse(
         UUID id,
@@ -28,4 +32,6 @@ public record DeliveryResponse(
         DeliveryStatus status,
         UUID transactionId,
         String note,
-        List<DeliveryLineResponse> lines) {}
+        @JsonInclude(JsonInclude.Include.NON_NULL) String cancelReason,
+        List<DeliveryLineResponse> lines,
+        @JsonInclude(JsonInclude.Include.NON_NULL) List<Return> returns) {}

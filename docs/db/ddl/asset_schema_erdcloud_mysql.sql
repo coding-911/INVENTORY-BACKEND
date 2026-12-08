@@ -487,7 +487,7 @@ CREATE TABLE `equipment` (
     CONSTRAINT `ck_equipment_3` CHECK (owner_type IN ('OWN', 'THIRD_PARTY')),
     CONSTRAINT `ck_equipment_4` CHECK ((owner_type = 'OWN' AND owner_partner_id IS NULL) OR (owner_type = 'THIRD_PARTY' AND owner_partner_id IS NOT NULL)),
     CONSTRAINT `ck_equipment_5` CHECK (serial_status = 'UNKNOWN' OR serial_no IS NOT NULL),
-    CONSTRAINT `ck_equipment_6` CHECK (origin_type IN ('LEDGER', 'PRE_CUTOVER_DELIVERY'))
+    CONSTRAINT `ck_equipment_6` CHECK (origin_type IN ('LEDGER', 'PRE_CUTOVER_DELIVERY', 'DIRECT_DELIVERY'))
 ) COMMENT = '[equipment] 개별 장비(시리얼)';
 
 CREATE TABLE `equipment_events` (
@@ -713,6 +713,7 @@ CREATE TABLE `deliveries` (
     `status` VARCHAR(20) NOT NULL DEFAULT 'DRAFT' COMMENT '상태',
     `transaction_id` CHAR(36) NULL COMMENT '창고 출고 묶음',
     `note` TEXT NULL COMMENT '비고',
+    `cancel_reason` TEXT NULL COMMENT '직납 취소 사유',
     `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '생성 시각',
     `created_by` CHAR(36) NOT NULL COMMENT '생성자',
     `updated_at` DATETIME(6) NULL COMMENT '수정 시각',

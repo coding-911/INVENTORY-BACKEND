@@ -1,5 +1,6 @@
 package kr.co.unipoint.asset.project.application;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -35,6 +36,19 @@ class ProjectTradeFulfillments implements TradeFulfillments {
     @Override
     public Optional<FulfillmentDocument> lockByLine(UUID tradeLineId) {
         return documents.findDocumentIdByLine(tradeLineId).flatMap(this::lock);
+    }
+
+    @Override
+    public List<FulfillmentDocument> lockByLines(Collection<UUID> tradeLineIds) {
+        return tradeLineIds.stream()
+                .distinct()
+                .map(documents::findDocumentIdByLine)
+                .flatMap(Optional::stream)
+                .distinct()
+                .sorted()
+                .map(this::lock)
+                .flatMap(Optional::stream)
+                .toList();
     }
 
     private static FulfillmentDocument fulfillment(TradeDocument d) {

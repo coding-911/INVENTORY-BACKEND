@@ -4,7 +4,7 @@
             "project :: api",
             "inventory :: api",
             "inventory :: response",
-            "equipment",
+            "equipment :: api",
             "product :: api",
             "partner :: api",
             "user :: api",
