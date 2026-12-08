@@ -219,9 +219,10 @@ class DirectDeliveryApiTest {
         assertThat(status(sales)).isEqualTo("COMPLETED");
         assertThat(status(purchase)).isEqualTo("COMPLETED");
 
-        assertThat(cancel(viewer, id, 0)).hasStatus(HttpStatus.FORBIDDEN);
-        assertThat(cancel(operator, id, 5)).hasStatus(HttpStatus.CONFLICT);
-        MvcTestResult cancelled = cancel(operator, id, 1);
+        int version = read(delivered, "$.data.version");
+        assertThat(cancel(viewer, id, version)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(cancel(operator, id, version + 5)).hasStatus(HttpStatus.CONFLICT);
+        MvcTestResult cancelled = cancel(operator, id, version);
 
         assertThat(cancelled).hasStatus(HttpStatus.OK);
         assertThat(cancelled).bodyJson().extractingPath("$.data.status").isEqualTo("CANCELLED");
@@ -235,7 +236,7 @@ class DirectDeliveryApiTest {
                         .query(String.class)
                         .single())
                 .isEqualTo("RECEIPT_CANCELLED");
-        assertThat(cancel(operator, id, 2))
+        assertThat(cancel(operator, id, read(cancelled, "$.data.version")))
                 .bodyJson()
                 .extractingPath("$.data.details.reason")
                 .isEqualTo("ALREADY_REVERSED");
@@ -265,7 +266,7 @@ class DirectDeliveryApiTest {
                 """.formatted(today(), sales, line, location));
         String id = read(issued, "$.data.delivery.id");
 
-        assertThat(cancel(operator, id, 0))
+        assertThat(cancel(operator, id, read(issued, "$.data.delivery.version")))
                 .bodyJson()
                 .extractingPath("$.data.details.reason")
                 .isEqualTo("NOT_DIRECT");

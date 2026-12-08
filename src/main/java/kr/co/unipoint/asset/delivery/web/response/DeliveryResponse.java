@@ -18,6 +18,7 @@ import kr.co.unipoint.asset.delivery.domain.DeliveryStatus;
  * @param place 납품 장소
  * @param transactionId 창고 출고 처리 묶음. 직납이면 null
  * @param cancelReason 취소한 직납의 사유
+ * @param version 직납 회차 취소에 보낸다
  * @param returns 반품 기록(상세 조회만)
  */
 public record DeliveryResponse(
@@ -33,5 +34,6 @@ public record DeliveryResponse(
         UUID transactionId,
         String note,
         @JsonInclude(JsonInclude.Include.NON_NULL) String cancelReason,
+        int version,
         List<DeliveryLineResponse> lines,
         @JsonInclude(JsonInclude.Include.NON_NULL) List<Return> returns) {}
