@@ -41,7 +41,7 @@ class JdbcDeliveryQueries implements DeliveryQueries {
     private static final String COLUMNS = """
             SELECT d.id, d.delivery_no, d.project_id, pj.project_code, pj.project_name,
                    d.sales_document_id, td.document_no, d.customer_partner_id, cp.partner_name,
-                   d.delivery_date, d.place, d.route, d.status, d.transaction_id, d.note, d.cancel_reason
+                   d.delivery_date, d.place, d.route, d.status, d.transaction_id, d.note, d.cancel_reason, d.version
             """;
 
     private static final String FROM = """
@@ -171,6 +171,7 @@ class JdbcDeliveryQueries implements DeliveryQueries {
                 rs.getObject("transaction_id", UUID.class),
                 rs.getString("note"),
                 rs.getString("cancel_reason"),
+                rs.getInt("version"),
                 null,
                 null);
     }
