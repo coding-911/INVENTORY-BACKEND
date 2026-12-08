@@ -211,7 +211,7 @@ class JdbcAllocationQueries implements AllocationQueries {
     public List<AllocationView.Event> findEvents(UUID allocationId) {
         return jdbc.sql("""
                         SELECT ev.action, ev.quantity, ev.reason, ev.acted_by, u.name AS acted_by_name, ev.acted_at,
-                               ev.related_allocation_id, ra.target_type, ra.project_id, rp.project_code, rp.project_name
+                               ev.related_allocation_id, ra.target_type, ra.source_type, ra.project_id, rp.project_code, rp.project_name
                         FROM allocation.allocation_events ev
                         LEFT JOIN auth.users u ON u.id = ev.acted_by
                         LEFT JOIN allocation.allocations ra ON ra.id = ev.related_allocation_id
@@ -228,7 +228,12 @@ class JdbcAllocationQueries implements AllocationQueries {
                             rs.getString("reason"),
                             user(rs, "acted_by", "acted_by_name"),
                             seoul(rs.getObject("acted_at", OffsetDateTime.class)),
-                            related == null ? null : new AllocationRef(related, target(rs)));
+                            related == null
+                                    ? null
+                                    : new AllocationRef(
+                                            related,
+                                            target(rs),
+                                            AllocationSource.valueOf(rs.getString("source_type"))));
                 })
                 .list();
     }

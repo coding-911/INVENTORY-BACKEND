@@ -199,6 +199,10 @@ class PlannedAllocationApiTest {
                 .bodyJson()
                 .extractingPath("$.data.events[1].action")
                 .isEqualTo("CONVERT");
+        assertThat(fixtures.get(operator, BASE + "/{id}", newer))
+                .bodyJson()
+                .extractingPath("$.data.events[1].relatedAllocation.sourceType")
+                .isEqualTo("RECEIVED");
         assertThat(jdbc.sql("""
                         SELECT count(*) FROM allocation.allocations
                         WHERE product_id = :product AND source_type <> 'PLANNED' AND source_trade_line_id = :line
