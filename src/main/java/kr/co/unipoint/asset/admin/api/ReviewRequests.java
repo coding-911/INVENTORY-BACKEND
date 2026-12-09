@@ -14,6 +14,9 @@ public interface ReviewRequests {
     /** 발주 외 입고 사후 확인 (재고 원장 처리 규칙 #9). 대상은 처리 묶음. */
     String UNPLANNED_RECEIPT = "UNPLANNED_RECEIPT";
 
+    /** 폐기 승인 (재고 원장 처리 규칙 5.6, INV-77). 대상은 승인 대기 처리 묶음. 승인하면 그날로 원장에 반영한다. */
+    String DISPOSAL = "DISPOSAL";
+
     /** 실사 차이 승인 (재고 원장 처리 규칙 #36·#85). 대상은 실사. */
     String COUNT_DIFFERENCE = "COUNT_DIFFERENCE";
 

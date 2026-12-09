@@ -189,7 +189,27 @@ public class Equipment {
             this.projectId = null;
             this.deliveredPartnerId = null;
         }
+        if (this.status == EquipmentStatus.REPLACED) {
+            this.replacedByEquipmentId = null;
+        }
         moveTo(locationId, newStatus, businessDate, actorId);
+    }
+
+    /** 다른 장비로 바뀌었다(수리 받기의 다른 시리얼). 재고 자리를 비우고 교체됨으로 끝내고 새 장비를 가리킨다. 처리 취소로 되돌린다. */
+    public void replaceWith(UUID newEquipmentId, LocalDate businessDate, UUID actorId) {
+        this.currentLocationId = null;
+        this.status = EquipmentStatus.REPLACED;
+        this.replacedByEquipmentId = newEquipmentId;
+        this.lastEventDate = businessDate;
+        touch(actorId);
+    }
+
+    /** 폐기했다. 재고 자리를 비우고 폐기로 끝낸다. 이력은 남는다(재고 원장 처리 규칙 5.6). 처리 취소로 되돌린다. */
+    public void dispose(LocalDate businessDate, UUID actorId) {
+        this.currentLocationId = null;
+        this.status = EquipmentStatus.DISPOSED;
+        this.lastEventDate = businessDate;
+        touch(actorId);
     }
 
     /** 실사에서 장부에만 있었다. 재고 자리를 비우고 분실로 바꾼다(재고 원장 처리 규칙 12.2). 찾으면 실사 조정으로 되돌린다. */

@@ -275,7 +275,7 @@ CREATE TABLE inventory.stock_transactions (
     CONSTRAINT uq_stock_transactions_transaction_no UNIQUE (transaction_no),
     CONSTRAINT uq_stock_transactions_request_id UNIQUE (request_id),
     CONSTRAINT ck_stock_transactions_1 CHECK (transaction_type IN ('OPENING', 'RECEIPT', 'UNPLANNED_RECEIPT', 'ISSUE', 'TRANSFER', 'ADJUSTMENT', 'CUSTOMER_RETURN', 'INSPECTION_RESULT', 'SUPPLIER_RETURN', 'REPAIR_OUT', 'REPAIR_IN', 'EXCHANGE', 'DISPOSAL', 'LOAN_IN_RECEIPT', 'LOAN_IN_REPAY', 'LOAN_IN_RETURN', 'TEMP_INSTALL', 'LOAN_OUT_ISSUE', 'LOAN_OUT_RETURN', 'LOAN_OUT_SETTLE', 'OWNERSHIP_TRANSFER', 'REVERSAL')),
-    CONSTRAINT ck_stock_transactions_2 CHECK (status IN ('DRAFT', 'POSTED'))
+    CONSTRAINT ck_stock_transactions_2 CHECK (status IN ('DRAFT', 'POSTED', 'REJECTED'))
 );
 
 CREATE TABLE inventory.ledger_entries (
@@ -306,6 +306,25 @@ CREATE TABLE inventory.ledger_entries (
     CONSTRAINT ck_ledger_entries_2 CHECK (owner_type IN ('OWN', 'THIRD_PARTY')),
     CONSTRAINT ck_ledger_entries_3 CHECK ((owner_type = 'OWN' AND owner_partner_id IS NULL) OR (owner_type = 'THIRD_PARTY' AND owner_partner_id IS NOT NULL)),
     CONSTRAINT ck_ledger_entries_4 CHECK (quantity_delta <> 0)
+);
+
+CREATE TABLE inventory.draft_lines (
+    id uuid NOT NULL DEFAULT uuidv7(),
+    transaction_id uuid NOT NULL,
+    line_no integer NOT NULL,
+    product_id uuid NOT NULL,
+    location_id uuid NOT NULL,
+    stock_condition varchar(20) NOT NULL,
+    owner_type varchar(20) NOT NULL DEFAULT 'OWN',
+    owner_partner_id uuid,
+    quantity_delta integer NOT NULL,
+    equipment_id uuid,
+    CONSTRAINT pk_draft_lines PRIMARY KEY (id),
+    CONSTRAINT uq_draft_lines_transaction_id_line_no UNIQUE (transaction_id, line_no),
+    CONSTRAINT ck_draft_lines_1 CHECK (stock_condition IN ('AVAILABLE', 'INSPECTION', 'DEFECTIVE', 'IN_REPAIR')),
+    CONSTRAINT ck_draft_lines_2 CHECK (owner_type IN ('OWN', 'THIRD_PARTY')),
+    CONSTRAINT ck_draft_lines_3 CHECK ((owner_type = 'OWN' AND owner_partner_id IS NULL) OR (owner_type = 'THIRD_PARTY' AND owner_partner_id IS NOT NULL)),
+    CONSTRAINT ck_draft_lines_4 CHECK (quantity_delta <> 0)
 );
 
 CREATE TABLE inventory.stock_balances (
@@ -1029,6 +1048,11 @@ ALTER TABLE inventory.ledger_entries ADD CONSTRAINT fk_ledger_entries_location_i
 ALTER TABLE inventory.ledger_entries ADD CONSTRAINT fk_ledger_entries_owner_partner_id FOREIGN KEY (owner_partner_id) REFERENCES partner.partners (id);
 ALTER TABLE inventory.ledger_entries ADD CONSTRAINT fk_ledger_entries_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment.equipment (id);
 ALTER TABLE inventory.ledger_entries ADD CONSTRAINT fk_ledger_entries_reversal_of_entry_id FOREIGN KEY (reversal_of_entry_id) REFERENCES inventory.ledger_entries (id);
+ALTER TABLE inventory.draft_lines ADD CONSTRAINT fk_draft_lines_transaction_id FOREIGN KEY (transaction_id) REFERENCES inventory.stock_transactions (id);
+ALTER TABLE inventory.draft_lines ADD CONSTRAINT fk_draft_lines_product_id FOREIGN KEY (product_id) REFERENCES product.products (id);
+ALTER TABLE inventory.draft_lines ADD CONSTRAINT fk_draft_lines_location_id FOREIGN KEY (location_id) REFERENCES warehouse.locations (id);
+ALTER TABLE inventory.draft_lines ADD CONSTRAINT fk_draft_lines_owner_partner_id FOREIGN KEY (owner_partner_id) REFERENCES partner.partners (id);
+ALTER TABLE inventory.draft_lines ADD CONSTRAINT fk_draft_lines_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment.equipment (id);
 ALTER TABLE inventory.stock_balances ADD CONSTRAINT fk_stock_balances_product_id FOREIGN KEY (product_id) REFERENCES product.products (id);
 ALTER TABLE inventory.stock_balances ADD CONSTRAINT fk_stock_balances_location_id FOREIGN KEY (location_id) REFERENCES warehouse.locations (id);
 ALTER TABLE inventory.stock_balances ADD CONSTRAINT fk_stock_balances_owner_partner_id FOREIGN KEY (owner_partner_id) REFERENCES partner.partners (id);
@@ -1142,6 +1166,10 @@ CREATE INDEX ix_ledger_entries_location_id ON inventory.ledger_entries (location
 CREATE INDEX ix_ledger_entries_owner_partner_id ON inventory.ledger_entries (owner_partner_id);
 CREATE INDEX ix_ledger_entries_equipment_id ON inventory.ledger_entries (equipment_id);
 CREATE INDEX ix_ledger_entries_reversal_of_entry_id ON inventory.ledger_entries (reversal_of_entry_id);
+CREATE INDEX ix_draft_lines_product_id ON inventory.draft_lines (product_id);
+CREATE INDEX ix_draft_lines_location_id ON inventory.draft_lines (location_id);
+CREATE INDEX ix_draft_lines_owner_partner_id ON inventory.draft_lines (owner_partner_id);
+CREATE INDEX ix_draft_lines_equipment_id ON inventory.draft_lines (equipment_id);
 CREATE INDEX ix_stock_balances_product_id ON inventory.stock_balances (product_id);
 CREATE INDEX ix_stock_balances_location_id ON inventory.stock_balances (location_id);
 CREATE INDEX ix_stock_balances_owner_partner_id ON inventory.stock_balances (owner_partner_id);
@@ -1514,7 +1542,7 @@ COMMENT ON COLUMN inventory.stock_transactions.id IS 'ID (UUID v7, 앱에서 생
 COMMENT ON COLUMN inventory.stock_transactions.transaction_no IS '처리 번호';
 COMMENT ON COLUMN inventory.stock_transactions.transaction_type IS '처리 유형';
 COMMENT ON COLUMN inventory.stock_transactions.business_date IS '업무 날짜';
-COMMENT ON COLUMN inventory.stock_transactions.status IS '상태(임시/확정)';
+COMMENT ON COLUMN inventory.stock_transactions.status IS '상태(승인 대기/확정/반려)';
 COMMENT ON COLUMN inventory.stock_transactions.request_id IS '중복 요청 방지 키';
 COMMENT ON COLUMN inventory.stock_transactions.related_transaction_id IS '취소·정정 원본 묶음';
 COMMENT ON COLUMN inventory.stock_transactions.source_type IS '출처 유형';
@@ -1551,6 +1579,17 @@ COMMENT ON COLUMN inventory.ledger_entries.product_name_snapshot IS '처리 당�
 COMMENT ON COLUMN inventory.ledger_entries.note IS '비고';
 COMMENT ON COLUMN inventory.ledger_entries.created_at IS '생성 시각';
 COMMENT ON COLUMN inventory.ledger_entries.created_by IS '생성자';
+COMMENT ON TABLE inventory.draft_lines IS '승인 대기 처리의 요청 줄';
+COMMENT ON COLUMN inventory.draft_lines.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
+COMMENT ON COLUMN inventory.draft_lines.transaction_id IS '처리 묶음(승인 대기)';
+COMMENT ON COLUMN inventory.draft_lines.line_no IS '행 번호';
+COMMENT ON COLUMN inventory.draft_lines.product_id IS '제품';
+COMMENT ON COLUMN inventory.draft_lines.location_id IS '위치';
+COMMENT ON COLUMN inventory.draft_lines.stock_condition IS '재고 상태';
+COMMENT ON COLUMN inventory.draft_lines.owner_type IS '소유 구분(자사/타사)';
+COMMENT ON COLUMN inventory.draft_lines.owner_partner_id IS '타사 소유 업체';
+COMMENT ON COLUMN inventory.draft_lines.quantity_delta IS '승인하면 쓸 수량 증감';
+COMMENT ON COLUMN inventory.draft_lines.equipment_id IS '개별 장비';
 COMMENT ON TABLE inventory.stock_balances IS '현재 재고(잠금 대상)';
 COMMENT ON COLUMN inventory.stock_balances.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN inventory.stock_balances.product_id IS '제품';

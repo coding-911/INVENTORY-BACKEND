@@ -9,12 +9,15 @@ import kr.co.unipoint.asset.common.api.PageResponse;
 import kr.co.unipoint.asset.equipment.application.EquipmentFilter;
 import kr.co.unipoint.asset.equipment.application.EquipmentService;
 import kr.co.unipoint.asset.equipment.application.EquipmentUpdate;
+import kr.co.unipoint.asset.equipment.application.FieldRepairService;
 import kr.co.unipoint.asset.equipment.application.PreCutoverItem;
 import kr.co.unipoint.asset.equipment.domain.EquipmentStatus;
 import kr.co.unipoint.asset.equipment.domain.OriginType;
 import kr.co.unipoint.asset.equipment.domain.SerialStatus;
 import kr.co.unipoint.asset.equipment.web.request.EquipmentUpdateRequest;
+import kr.co.unipoint.asset.equipment.web.request.FieldRepairRequest;
 import kr.co.unipoint.asset.equipment.web.request.PreCutoverDeliveryRequest;
+import kr.co.unipoint.asset.equipment.web.response.EquipmentEventResponse;
 import kr.co.unipoint.asset.equipment.web.response.EquipmentResponse;
 import kr.co.unipoint.asset.equipment.web.response.EquipmentResponseMapper;
 import kr.co.unipoint.asset.user.api.LoginUser;
@@ -35,8 +38,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 장비 목록·상세, 시리얼·메모 수정, 기준일 이전 납품 장비 등록 (API 목록 "장비 목록 (시리얼 찾기)", "장비 상세 (이력 포함)", "장비 시리얼·메모 수정", "기준일
- * 이전 납품 장비 등록"). 조회는 로그인한 누구나, 수정은 {@code STOCK_OPERATE}, 등록은 {@code STOCK_ADJUST}와 {@code Idempotency-Key}.
+ * 장비 목록·상세, 시리얼·메모 수정, 기준일 이전 납품 장비 등록, 현장 수리 기록 (API 목록 "장비 목록 (시리얼 찾기)", "장비 상세 (이력 포함)", "장비
+ * 시리얼·메모 수정", "기준일 이전 납품 장비 등록", "현장 수리 기록"). 조회는 로그인한 누구나, 수정·현장 수리는 {@code STOCK_OPERATE}, 등록은 {@code
+ * STOCK_ADJUST}와 {@code Idempotency-Key}.
  */
 @RestController
 @RequestMapping("/api/v1/equipment")
@@ -45,12 +49,17 @@ class EquipmentController {
     private static final String RECORD_CORRECT = "RECORD_CORRECT";
 
     private final EquipmentService equipmentService;
+    private final FieldRepairService fieldRepairs;
     private final EquipmentResponseMapper mapper;
     private final IdempotencyExecutor idempotency;
 
     EquipmentController(
-            EquipmentService equipmentService, EquipmentResponseMapper mapper, IdempotencyExecutor idempotency) {
+            EquipmentService equipmentService,
+            FieldRepairService fieldRepairs,
+            EquipmentResponseMapper mapper,
+            IdempotencyExecutor idempotency) {
         this.equipmentService = equipmentService;
+        this.fieldRepairs = fieldRepairs;
         this.mapper = mapper;
         this.idempotency = idempotency;
     }
@@ -131,5 +140,22 @@ class EquipmentController {
                                 equipmentService.getAll(equipmentService.registerPreCutover(items, user.id())).stream()
                                         .map(mapper::toResponse)
                                         .toList())));
+    }
+
+    /**
+     * 고객 현장에서 고치고 끝난 수리를 장비 이력({@code FIELD_REPAIR})에만 남긴다. 재고·상태·위치·마지막 처리일은 그대로다. 납품 완료·임시 설치 장비만(아니면 400
+     * {@code EQUIPMENT_STATE_INVALID}), 날짜는 업무 날짜 규칙을 따르고 장비의 마지막 처리일 이후({@code EQUIPMENT_DATE_ORDER}). 중복 요청 키는 받지
+     * 않는다(다시 보내도 재고가 바뀌지 않는다). 없으면 404. 201, 남긴 이력.
+     */
+    @PostMapping("/{id}/field-repair")
+    @PreAuthorize("hasAuthority('STOCK_OPERATE')")
+    ResponseEntity<ApiResponse<EquipmentEventResponse>> fieldRepair(
+            @AuthenticationPrincipal LoginUser user,
+            @PathVariable UUID id,
+            @Valid @RequestBody FieldRepairRequest request) {
+        boolean canCorrectRecords = user.permissions().contains(RECORD_CORRECT);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.created(mapper.toResponse(fieldRepairs.record(
+                        id, request.businessDate(), request.note(), canCorrectRecords, user.id()))));
     }
 }

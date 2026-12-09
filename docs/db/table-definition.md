@@ -21,7 +21,7 @@
 
 | 파일 | 용도 | 내용 |
 |---|---|---|
-| `asset_v1_create.sql` | ① 처음 생성용 (개발·테스트 DB) | 스키마, 테이블, PK·FK·NOT NULL·기본값, 조회 인덱스, 주석, 초기 데이터 + 핵심 제약 26개 + 나중 마이그레이션(V3·V5·V9–V23·V25–V27·V29·V30)이 건 제약·시퀀스·인덱스 38개(배정 보강 제안 P1·P2 2건 포함). Flyway V1~V30을 적용한 DB와 구조·초기 데이터가 같다 |
+| `asset_v1_create.sql` | ① 처음 생성용 (개발·테스트 DB) | 스키마, 테이블, PK·FK·NOT NULL·기본값, 조회 인덱스, 주석, 초기 데이터 + 핵심 제약 26개 + 나중 마이그레이션(V3·V5·V9–V23·V25–V27·V29–V31)이 건 제약·시퀀스·인덱스 43개(배정 보강 제안 P1·P2 2건 포함). Flyway V1~V31을 적용한 DB와 구조·초기 데이터가 같다 |
 | `asset_v2_constraints.sql` | ② 추후 수정용 (서비스 테스트 후) | v1에서 미룬 제약 82개(코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 부분 유니크) + v1에 없는 보강 제안 9건을 ALTER로 추가 |
 | `asset_prod_full.sql` | ③ 운영 최종본 | v1 + v2를 한 파일로 합친 것. 2026-11-24 Flyway를 도입해 운영 DB도 마이그레이션으로 만들므로, 이 파일은 v2까지 다 적용한 최종 구조를 한 파일로 보는 참고용이다 |
 | `asset_schema_erdcloud_mysql.sql` | ERDCloud 가져오기용 | MySQL 문법. DB 생성에는 쓰지 않는다 ([ERD](https://app.notion.com/p/0f6b5085ff894ff79cdce72b84e74cc4) 2절) |
@@ -37,7 +37,7 @@
 
 **적용 순서**
 
-1. 개발·테스트 DB: v1 적용 → 서비스 개발·테스트 (2026-11-24부터 Flyway 마이그레이션으로 적용한다. v1 = Flyway V1~V30)
+1. 개발·테스트 DB: v1 적용 → 서비스 개발·테스트 (2026-11-24부터 Flyway 마이그레이션으로 적용한다. v1 = Flyway V1~V31)
 2. 서비스 테스트가 끝나면 v2 적용. ADD CONSTRAINT는 기존 데이터를 검사하므로, 막히면 에러의 제약 이름으로 서비스 버그나 잘못된 데이터를 찾는다. 파일 전체가 한 트랜잭션이라 중간 상태로 남지 않는다
 3. 운영 DB: Flyway 마이그레이션으로 만든다(예전 계획은 운영 최종본 하나만 적용)
 
@@ -73,7 +73,7 @@
 | product | product_categories, products, product_changes, bundles, bundle_components | product | 1 |
 | warehouse | warehouses, locations | warehouse | 1 |
 | partner | partners, partner_roles, contacts | partner | 1 |
-| inventory | stock_transactions, ledger_entries, stock_balances, cutover, period_closings, period_closing_events, monthly_stock_snapshots, stock_counts, stock_count_scopes, stock_count_lines, stock_count_serials | inventory | 2 |
+| inventory | stock_transactions, draft_lines, ledger_entries, stock_balances, cutover, period_closings, period_closing_events, monthly_stock_snapshots, stock_counts, stock_count_scopes, stock_count_lines, stock_count_serials | inventory | 2 |
 | equipment | equipment, equipment_events, warranties, warranty_changes | equipment | 2 / 4 |
 | project | projects, trade_documents, trade_lines, trade_document_changes | project | 3 |
 | allocation | allocations, allocation_events | allocation | 3 |
@@ -224,10 +224,10 @@
 | transaction_no | varchar(30) | N | UNIQUE | 화면 표시용 처리 번호. `ST-업무날짜(yyyyMMdd)-번호`, 번호는 시퀀스 `sq_stock_transactions_no` |
 | transaction_type | varchar(30) | N | CHECK (4.6 목록) | 처리 유형 |
 | business_date | date | N |  | 업무 날짜. 미래 날짜 금지, 마감 기간 금지 |
-| status | varchar(10) | N | CHECK IN ('DRAFT','POSTED') | 임시 / 확정 |
+| status | varchar(10) | N | CHECK IN ('DRAFT','POSTED','REJECTED') | 승인 대기 / 확정 / 반려. 승인 대기·반려 묶음은 원장 줄 없이 요청 줄(draft_lines)만 있다 |
 | request_id | varchar(64) | N | UNIQUE | 중복 요청 방지 키 (NFR-04) |
 | related_transaction_id | uuid | Y | FK 자기 자신 | 취소·정정 대상 원본 묶음 |
-| source_type | varchar(30) | Y |  | 요청한 업무 출처. TRADE_LINE, DELIVERY, LOAN, STOCK_COUNT 등. 재고 조정은 STOCK_COUNT(실사 건) 또는 STOCK_TRANSACTION(마감된 달의 원래 처리 묶음) 중 하나 (확정 사항 #63). inventory는 출처 모듈을 직접 참조하지 않는다 |
+| source_type | varchar(30) | Y |  | 요청한 업무 출처. TRADE_LINE, DELIVERY, LOAN, STOCK_COUNT 등. 재고 조정은 STOCK_COUNT(실사 건) 또는 STOCK_TRANSACTION(마감된 달의 원래 처리 묶음) 중 하나 (확정 사항 #63). 수리 입고는 STOCK_TRANSACTION(원래 수리 출고 또는 수리처 초기 재고 묶음, 선택). inventory는 출처 모듈을 직접 참조하지 않는다 |
 | source_id | uuid | Y |  | 출처 행 ID |
 | counterparty_partner_id | uuid | Y | FK partners | 기존 counterparty(텍스트)를 거래처 참조로 변경 |
 | reason_code | varchar(30) | Y |  | 해당 유형에서 필수. 발주 외 입고: OVER_RECEIPT, MIS_SHIPMENT, FREE_REPLACEMENT, SAMPLE, PRE_CUTOVER_RETURN, OTHER. 재고 조정: COUNT_DIFF(실사 차이), ERROR_CORRECTION(마감된 달 오류 조정). 그 밖: DISPOSAL 등 |
@@ -237,6 +237,8 @@
 | note | text | Y |  | 예: 수령 거부 메모 |
 | created_at / created_by | timestamptz / uuid | N |  |  |
 | posted_at / posted_by | timestamptz / uuid | Y |  | 확정 시각·확정자 |
+
+**inventory.draft_lines — 승인 대기 요청 줄 (V31).** 승인이 필요한 처리(폐기)를 요청할 때 줄을 여기에 둔다. 원장은 추가 전용이고 승인한 날로 기록하므로 요청 때 원장 줄을 쓰지 않는다. 승인하면 같은 줄 번호로 원장 줄을 쓴다. 컬럼: id, transaction_id FK stock_transactions, line_no (UNIQUE (transaction_id, line_no)), product_id FK, location_id FK, stock_condition, owner_type·owner_partner_id (ledger_entries와 같은 소유 제약), quantity_delta CHECK <> 0, equipment_id Y FK.
 
 ### 4.2 inventory.ledger_entries — 원장 (기존 low_data)
 

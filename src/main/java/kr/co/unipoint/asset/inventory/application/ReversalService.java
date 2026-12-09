@@ -78,7 +78,7 @@ public class ReversalService {
      * 수 있는지({@code REVERSAL_NOT_ALLOWED}) → 줄(없는 줄 400) → 실사 잠금 → 현재 재고({@code STOCK_INSUFFICIENT}·{@code
      * STOCK_NEGATIVE_ON_PAST_DATE}) → 장비 뒤 처리({@code REVERSAL_NOT_ALLOWED}).
      *
-     * <p>{@code REVERSAL_NOT_ALLOWED}의 {@code details.reason}: {@code REVERSAL_LINE}(취소 묶음), {@code ALREADY_REVERSED}({@code
+     * <p>{@code REVERSAL_NOT_ALLOWED}의 {@code details.reason}: {@code NOT_POSTED}(승인 대기·반려 묶음), {@code REVERSAL_LINE}(취소 묶음), {@code ALREADY_REVERSED}({@code
      * lineIds}), {@code WHOLE_TRANSACTION_ONLY}(출고 일부), {@code LATER_TRANSACTIONS}({@code transactions}: 뒤 처리 id·번호·유형).
      *
      * @param lineIds 비우면 아직 취소하지 않은 줄 전체
@@ -162,6 +162,9 @@ public class ReversalService {
             UUID actorId) {
         UUID transactionId = original.id();
         TransactionType type = original.transactionType();
+        if (!original.posted()) {
+            throw notAllowed(null, Map.of("reason", "NOT_POSTED"));
+        }
         boolean opening = type == TransactionType.OPENING;
         if (opening && !canAdjust) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "초기 재고 취소는 재고 조정 권한(STOCK_ADJUST)이 있어야 합니다", null, null);

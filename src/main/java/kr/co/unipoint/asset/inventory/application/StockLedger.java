@@ -229,6 +229,31 @@ class StockLedger {
         return transactions.save(transaction);
     }
 
+    /**
+     * 승인 대기 묶음을 저장하고 바로 DB에 쓴다(요청 줄이 가리킨다). 처리 번호는 {@code ST-요청한날-번호}이고 승인해 날짜가 바뀌어도 그대로다.
+     *
+     * @param details 저장 전에 사유 등을 적는다
+     */
+    StockTransaction startDraft(
+            TransactionType type,
+            LocalDate businessDate,
+            String requestId,
+            String note,
+            Consumer<StockTransaction> details,
+            UUID actorId) {
+        String number = "ST-%s-%06d".formatted(businessDate.format(NUMBER_DATE), transactions.nextNumber());
+        StockTransaction transaction = StockTransaction.draft(type, number, businessDate, requestId, note, actorId);
+        details.accept(transaction);
+        return transactions.saveAndFlush(transaction);
+    }
+
+    /**
+     * 재고를 바꾸지 않고 지금 수량으로 될지만 본다(승인 대기 요청을 받을 때). 현재 재고 행을 재고 키 순서로 잠그고 음수가 되면 {@code STOCK_INSUFFICIENT}.
+     */
+    void checkAvailable(StockPosting posting) {
+        posting.checkAvailable(balances.lock(new TreeSet<>(posting.deltas().keySet())));
+    }
+
     private StockTransaction posted(
             TransactionType type, LocalDate businessDate, String requestId, String note, UUID actorId) {
         String number = "ST-%s-%06d".formatted(businessDate.format(NUMBER_DATE), transactions.nextNumber());

@@ -20,6 +20,7 @@ import kr.co.unipoint.asset.equipment.domain.EquipmentRepository;
 import kr.co.unipoint.asset.equipment.domain.EquipmentStatus;
 import kr.co.unipoint.asset.equipment.domain.OriginType;
 import kr.co.unipoint.asset.equipment.domain.ProductSerial;
+import kr.co.unipoint.asset.equipment.domain.Warranties;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
 import org.springframework.stereotype.Component;
@@ -34,16 +35,19 @@ class LedgerSerialEquipments implements SerialEquipments {
     private final EquipmentEventRepository events;
     private final EquipmentQueries queries;
     private final SerialDuplicates serials;
+    private final Warranties warranties;
 
     LedgerSerialEquipments(
             EquipmentRepository equipment,
             EquipmentEventRepository events,
             EquipmentQueries queries,
-            SerialDuplicates serials) {
+            SerialDuplicates serials,
+            Warranties warranties) {
         this.equipment = equipment;
         this.events = events;
         this.queries = queries;
         this.serials = serials;
+        this.warranties = warranties;
     }
 
     @Override
@@ -293,6 +297,57 @@ class LedgerSerialEquipments implements SerialEquipments {
             } else {
                 e.lose(event.businessDate(), actorId);
             }
+        }
+        equipment.saveAllAndFlush(byId.values());
+        events.saveAllAndFlush(saved);
+    }
+
+    @Override
+    public void recordReplacement(List<Replacement> replacements, UUID actorId) {
+        Map<UUID, Equipment> byId =
+                lockRows(replacements.stream().map(Replacement::equipmentId).toList());
+        List<EquipmentEvent> saved = new ArrayList<>();
+        for (Replacement replacement : replacements) {
+            Equipment e = byId.get(replacement.equipmentId());
+            saved.add(EquipmentEvent.ledger(
+                    e.id(),
+                    replacement.eventType(),
+                    replacement.businessDate(),
+                    e.status(),
+                    EquipmentStatus.REPLACED,
+                    e.currentLocationId(),
+                    null,
+                    replacement.ledgerEntryId(),
+                    replacement.note(),
+                    actorId));
+            e.replaceWith(replacement.newEquipmentId(), replacement.businessDate(), actorId);
+        }
+        equipment.saveAllAndFlush(byId.values());
+        events.saveAllAndFlush(saved);
+        for (Replacement replacement : replacements) {
+            warranties.inherit(replacement.equipmentId(), replacement.newEquipmentId(), actorId);
+        }
+    }
+
+    @Override
+    public void recordDisposal(List<EndEvent> endEvents, UUID actorId) {
+        Map<UUID, Equipment> byId =
+                lockRows(endEvents.stream().map(EndEvent::equipmentId).toList());
+        List<EquipmentEvent> saved = new ArrayList<>();
+        for (EndEvent event : endEvents) {
+            Equipment e = byId.get(event.equipmentId());
+            saved.add(EquipmentEvent.ledger(
+                    e.id(),
+                    event.eventType(),
+                    event.businessDate(),
+                    e.status(),
+                    EquipmentStatus.DISPOSED,
+                    e.currentLocationId(),
+                    null,
+                    event.ledgerEntryId(),
+                    event.note(),
+                    actorId));
+            e.dispose(event.businessDate(), actorId);
         }
         equipment.saveAllAndFlush(byId.values());
         events.saveAllAndFlush(saved);

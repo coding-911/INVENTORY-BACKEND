@@ -264,7 +264,7 @@ T("inventory", "stock_transactions", "처리 묶음(원장 헤더)", [
     C("transaction_no", "varchar(30)", True, comment="처리 번호"),
     C("transaction_type", "varchar(30)", True, comment="처리 유형"),
     C("business_date", "date", True, comment="업무 날짜"),
-    C("status", "varchar(10)", True, "'DRAFT'", "상태(임시/확정)"),
+    C("status", "varchar(10)", True, "'DRAFT'", "상태(승인 대기/확정/반려)"),
     C("request_id", "varchar(64)", True, comment="중복 요청 방지 키"),
     C("related_transaction_id", "uuid", comment="취소·정정 원본 묶음"),
     C("source_type", "varchar(30)", comment="출처 유형"),
@@ -281,7 +281,7 @@ T("inventory", "stock_transactions", "처리 묶음(원장 헤더)", [
     C("posted_at", "timestamptz", comment="확정 시각"),
     C("posted_by", "uuid", comment="확정자")],
   uniques=[["transaction_no"], ["request_id"]],
-  checks=[inlist("transaction_type", TX_TYPES), inlist("status", ["DRAFT", "POSTED"])],
+  checks=[inlist("transaction_type", TX_TYPES), inlist("status", ["DRAFT", "POSTED", "REJECTED"])],
   # 처리 이력 목록의 기본 정렬(업무 날짜)과 처리 번호 ST-날짜-번호의 번호 (Flyway V15)
   indexes=[["business_date"]],
   pg_extra=["CREATE SEQUENCE inventory.sq_stock_transactions_no;"],
@@ -325,6 +325,25 @@ $$;""",
             """CREATE TRIGGER trg_ledger_entries_append_only
     BEFORE UPDATE OR DELETE ON inventory.ledger_entries
     FOR EACH ROW EXECUTE FUNCTION inventory.fn_ledger_entries_append_only();"""])
+
+# 승인 대기 처리(폐기)의 요청 줄(Flyway V31). 승인하면 이 줄대로 원장 줄을 쓰고, 반려하면 원장 없이 남는다.
+T("inventory", "draft_lines", "승인 대기 처리의 요청 줄", [
+    ID(),
+    C("transaction_id", "uuid", True, comment="처리 묶음(승인 대기)"),
+    C("line_no", "integer", True, comment="행 번호"),
+    C("product_id", "uuid", True, comment="제품"),
+    C("location_id", "uuid", True, comment="위치"),
+    C("stock_condition", "varchar(20)", True, comment="재고 상태"),
+    *OWNER(),
+    C("quantity_delta", "integer", True, comment="승인하면 쓸 수량 증감"),
+    C("equipment_id", "uuid", comment="개별 장비")],
+  uniques=[["transaction_id", "line_no"]],
+  checks=[inlist("stock_condition", CONDITIONS), inlist("owner_type", OWNER_TYPES),
+          OWNER_CHECK, "quantity_delta <> 0"],
+  fks=[("transaction_id", "stock_transactions"), ("product_id", "products"),
+       ("location_id", "locations"), ("owner_partner_id", "partners"),
+       ("equipment_id", "equipment")],
+  no_fk_index=["transaction_id"])
 
 T("inventory", "stock_balances", "현재 재고(잠금 대상)", [
     ID(),
