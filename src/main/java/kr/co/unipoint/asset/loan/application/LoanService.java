@@ -207,9 +207,12 @@ public class LoanService {
             log.always(null, "approvalStatus", document.approvalStatus(), LoanApprovalStatus.PENDING, null);
             document.requestApproval(actorId);
         }
-        documents.saveAndFlush(document);
-        // 새 줄의 id는 저장한 뒤에 생긴다.
-        added.forEach(line -> log.always(line.id(), "lineAdded", null, line.quantity(), null));
+        LoanDocument saved = documents.saveAndFlush(document);
+        // 있는 문서의 저장은 merge라 새 줄은 복사본이 저장되고 id도 복사본에 생긴다. 저장된 문서의 줄을 줄 번호로 찾는다.
+        Set<Integer> addedNos = added.stream().map(LoanLine::lineNo).collect(Collectors.toSet());
+        saved.lines().stream()
+                .filter(line -> addedNos.contains(line.lineNo()))
+                .forEach(line -> log.always(line.id(), "lineAdded", null, line.quantity(), null));
         if (reapprove) {
             reviewRequestId = submitApproval(document, update.reviewerId(), actorId);
         }
