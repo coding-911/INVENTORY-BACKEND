@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.project.domain.TradeDocumentStatus;
+import kr.co.unipoint.asset.project.domain.TradeRoute;
 import kr.co.unipoint.asset.project.domain.TradeType;
 
 /**
@@ -15,7 +16,8 @@ import kr.co.unipoint.asset.project.domain.TradeType;
  * @param documentDateFrom 문서일 시작(포함)
  * @param documentDateTo 문서일 끝(포함)
  * @param productId 이 제품의 품목이 있는 문서
- * @param hasRemaining true면 잔량이 남은 품목이 있는 문서, false면 없는 문서
+ * @param route 이 경로의 품목이 있는 문서
+ * @param hasRemaining true면 잔량이 남은 품목이 있는 문서, false면 없는 문서. productId·route를 함께 주면 그 품목만 본다
  * @param deleted true면 삭제된 문서만, 아니면 삭제되지 않은 문서만(PRJ-05)
  */
 public record TradeDocumentFilter(
@@ -27,6 +29,7 @@ public record TradeDocumentFilter(
         LocalDate documentDateFrom,
         LocalDate documentDateTo,
         UUID productId,
+        TradeRoute route,
         Boolean hasRemaining,
         boolean deleted) {
 

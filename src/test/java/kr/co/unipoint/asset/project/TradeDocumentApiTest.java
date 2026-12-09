@@ -482,6 +482,35 @@ class TradeDocumentApiTest {
     }
 
     @Test
+    void 잔량_조건은_경로와_제품을_함께_주면_그_품목만_본다() {
+        String tag = ProjectFixtures.newTag("R");
+        UUID other = fixtures.product(true);
+        // direct: 창고 품목은 잔량 마감했고 직납 품목만 남음. warehouse: 이 제품은 잔량 마감했고 다른 제품만 남음.
+        // 처리 수량을 SQL로 넣으면 원장과 어긋나 정합성 점검(마감 테스트)에 걸리므로 마감 수량으로 잔량을 없앤다.
+        UUID direct = fixtures.document(project, partner, "CONFIRMED", tag + "-1");
+        fixtures.set("trade_lines", fixtures.line(direct, 1, product, 2), "closed_quantity = 2");
+        fixtures.set("trade_lines", fixtures.line(direct, 2, product, 3), "route = 'DIRECT'");
+        UUID warehouse = fixtures.document(project, partner, "CONFIRMED", tag + "-2");
+        fixtures.set("trade_lines", fixtures.line(warehouse, 1, product, 2), "closed_quantity = 2");
+        fixtures.line(warehouse, 2, other, 1);
+        String base = BASE + "?projectId=" + project + "&documentNo=" + tag;
+
+        assertThat(ids(fixtures.get(manager, base + "&route=DIRECT"))).containsExactly(direct);
+        assertThat(ids(fixtures.get(manager, base + "&route=WAREHOUSE"))).containsExactlyInAnyOrder(direct, warehouse);
+        assertThat(ids(fixtures.get(manager, base + "&route=WAREHOUSE&hasRemaining=true")))
+                .containsExactly(warehouse);
+        assertThat(ids(fixtures.get(manager, base + "&route=DIRECT&hasRemaining=true")))
+                .containsExactly(direct);
+        assertThat(ids(fixtures.get(manager, base + "&route=WAREHOUSE&hasRemaining=false")))
+                .containsExactly(direct);
+        assertThat(ids(fixtures.get(manager, base + "&productId=" + product + "&hasRemaining=true")))
+                .containsExactly(direct);
+        assertThat(ids(fixtures.get(manager, base + "&productId=" + product + "&route=WAREHOUSE&hasRemaining=true")))
+                .isEmpty();
+        assertThat(fixtures.get(manager, base + "&route=TRUCK")).hasStatus(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
     void 목록의_구분은_여러_개를_함께_찾는다() {
         String tag = ProjectFixtures.newTag("T");
         UUID purchase = fixtures.document(project, "PURCHASE", partner, "CONFIRMED", tag + "-PO");

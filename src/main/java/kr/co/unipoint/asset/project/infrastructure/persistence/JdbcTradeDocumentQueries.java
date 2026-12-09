@@ -113,16 +113,22 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
             conditions.add("d.document_date <= :dateTo");
             params.put("dateTo", filter.documentDateTo());
         }
+        // 제품·경로 조건과 잔량은 같은 품목에서 본다(직납 잔량만 남은 문서가 입고·출고할 문서에 나오지 않게).
+        String line = "l.document_id = d.id AND l.deleted_at IS NULL";
         if (filter.productId() != null) {
-            conditions.add(
-                    "EXISTS (SELECT 1 FROM project.trade_lines l WHERE l.document_id = d.id AND l.deleted_at IS NULL AND l.product_id = :productId)");
+            line += " AND l.product_id = :productId";
             params.put("productId", filter.productId());
         }
+        if (filter.route() != null) {
+            line += " AND l.route = :route";
+            params.put("route", filter.route().name());
+        }
+        if (filter.productId() != null || filter.route() != null) {
+            conditions.add("EXISTS (SELECT 1 FROM project.trade_lines l WHERE " + line + ")");
+        }
         if (filter.hasRemaining() != null) {
-            conditions.add((filter.hasRemaining() ? "" : "NOT ")
-                    + "EXISTS (SELECT 1 FROM project.trade_lines l WHERE l.document_id = d.id AND l.deleted_at IS NULL AND "
-                    + REMAINING
-                    + " > 0)");
+            conditions.add((filter.hasRemaining() ? "" : "NOT ") + "EXISTS (SELECT 1 FROM project.trade_lines l WHERE "
+                    + line + " AND " + REMAINING + " > 0)");
         }
         String where = (filter.deleted() ? "d.deleted_at IS NOT NULL\n" : "d.deleted_at IS NULL\n")
                 + conditions.stream().map(c -> "AND " + c + "\n").reduce("", String::concat);
