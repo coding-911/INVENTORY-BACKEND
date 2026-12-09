@@ -510,6 +510,44 @@ class ReturnApiTest {
     }
 
     @Test
+    void 공급사에_반품한_발주_입고는_반품을_먼저_취소해야_취소된다() {
+        UUID product = fixtures.product(false);
+        fixtures.open(adjuster, product, location, 10, null);
+        UUID purchase = document("PURCHASE", "CONFIRMED");
+        UUID purchaseLine = line(purchase, product, 5);
+        String receipt = read(receive(purchase, purchaseLine, 5, null), "$.data.id");
+        String returned = read(supplierReturn(purchase, purchaseLine, "EXCHANGE_REQUEST", 2, null), "$.data.id");
+
+        MvcTestResult blocked = reverse(receipt);
+
+        assertThat(blocked).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(blocked).bodyJson().extractingPath("$.code").isEqualTo("REVERSAL_NOT_ALLOWED");
+        assertThat(blocked).bodyJson().extractingPath("$.data.details.reason").isEqualTo("SUPPLIER_RETURNED");
+        assertThat(fulfilled(purchaseLine)).isEqualTo(3);
+
+        assertThat(reverse(returned)).hasStatus(HttpStatus.CREATED);
+        assertThat(reverse(receipt)).hasStatus(HttpStatus.CREATED);
+        assertThat(fulfilled(purchaseLine)).isZero();
+    }
+
+    @Test
+    void 공급사에_반품한_발주_외_입고는_반품을_먼저_취소해야_취소된다() {
+        UUID product = fixtures.product(false);
+        String first = unplanned(product, 2);
+        unplanned(product, 5);
+        String returned = read(unplannedReturn(first, product, 1), "$.data.id");
+
+        MvcTestResult blocked = reverse(first);
+
+        assertThat(blocked).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(blocked).bodyJson().extractingPath("$.data.details.reason").isEqualTo("SUPPLIER_RETURNED");
+
+        assertThat(reverse(returned)).hasStatus(HttpStatus.CREATED);
+        assertThat(reverse(first)).hasStatus(HttpStatus.CREATED);
+        assertThat(fixtures.balance(product, location, "INSPECTION")).isEqualTo(5);
+    }
+
+    @Test
     void 반품_교체는_재고_처리_권한이_있어야_한다() {
         Cookie viewer = logins.loginWithPermissions();
 
@@ -560,6 +598,16 @@ class ReturnApiTest {
                  "lines":[{"tradeLineId":"%s","locationId":"%s","quantity":%d%s}]}
                 """.formatted(
                         today(), document, reasonCode, line, location, quantity, extra == null ? "" : "," + extra));
+    }
+
+    private String unplanned(UUID product, int quantity) {
+        MvcTestResult result = fixtures.post(operator, "/api/v1/inventory/unplanned-receipt", """
+                {"businessDate":"%s","counterpartyPartnerId":"%s","reasonCode":"MIS_SHIPMENT",
+                 "reason":"다른 모델 도착","reviewerId":"%s","lines":[{"productId":"%s","locationId":"%s","quantity":%d}]}
+                """.formatted(
+                        today(), fixtures.partner(), logins.approver(), product, location, quantity));
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        return read(result, "$.data.transaction.id");
     }
 
     private MvcTestResult unplannedReturn(String receipt, UUID product, int quantity) {
