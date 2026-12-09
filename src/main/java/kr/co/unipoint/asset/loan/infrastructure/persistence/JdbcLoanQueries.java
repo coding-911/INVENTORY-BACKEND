@@ -179,11 +179,34 @@ class JdbcLoanQueries implements LoanQueries {
     @Override
     public List<LoanChangeView> findChanges(UUID loanId) {
         return jdbc.sql("""
-                        SELECT l.line_no, c.field_name, c.old_value, c.new_value, c.reason, c.changed_by,
-                               u.name AS changed_by_name, c.changed_at
+                        SELECT l.line_no, c.field_name, c.reason, c.changed_by, u.name AS changed_by_name, c.changed_at,
+                               CASE c.field_name
+                                   WHEN 'partnerId' THEN COALESCE(opa.partner_name, c.old_value)
+                                   WHEN 'projectId' THEN COALESCE(opj.project_code || ' ' || opj.project_name, c.old_value)
+                                   WHEN 'productId' THEN COALESCE(opr.item_code || ' ' || opr.product_name, c.old_value)
+                                   ELSE c.old_value
+                               END AS old_value,
+                               CASE c.field_name
+                                   WHEN 'partnerId' THEN COALESCE(npa.partner_name, c.new_value)
+                                   WHEN 'projectId' THEN COALESCE(npj.project_code || ' ' || npj.project_name, c.new_value)
+                                   WHEN 'productId' THEN COALESCE(npr.item_code || ' ' || npr.product_name, c.new_value)
+                                   ELSE c.new_value
+                               END AS new_value
                         FROM loan.loan_document_changes c
                         LEFT JOIN loan.loan_lines l ON l.id = c.line_id
                         LEFT JOIN auth.users u ON u.id = c.changed_by
+                        LEFT JOIN partner.partners opa
+                               ON opa.id = CASE WHEN c.field_name = 'partnerId' THEN c.old_value::uuid END
+                        LEFT JOIN partner.partners npa
+                               ON npa.id = CASE WHEN c.field_name = 'partnerId' THEN c.new_value::uuid END
+                        LEFT JOIN project.projects opj
+                               ON opj.id = CASE WHEN c.field_name = 'projectId' THEN c.old_value::uuid END
+                        LEFT JOIN project.projects npj
+                               ON npj.id = CASE WHEN c.field_name = 'projectId' THEN c.new_value::uuid END
+                        LEFT JOIN product.products opr
+                               ON opr.id = CASE WHEN c.field_name = 'productId' THEN c.old_value::uuid END
+                        LEFT JOIN product.products npr
+                               ON npr.id = CASE WHEN c.field_name = 'productId' THEN c.new_value::uuid END
                         WHERE c.loan_id = :id
                         ORDER BY c.changed_at, c.id
                         """)

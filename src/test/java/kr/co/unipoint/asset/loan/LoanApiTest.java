@@ -243,6 +243,54 @@ class LoanApiTest {
     }
 
     @Test
+    void 변경_이력의_상대_업체와_제품은_id가_아니라_이름으로_보인다() {
+        UUID other = fixtures.product(false);
+        MvcTestResult created = create(borrow(3));
+        String id = read(created, "$.data.id");
+        String line = read(created, "$.data.lines[0].id");
+        UUID before = partner;
+        partner = fixtures.partner();
+
+        MvcTestResult updated = patch(operator, id, update(0, other, 3, line));
+
+        assertThat(updated).hasStatus(HttpStatus.OK);
+        assertThat(updated)
+                .bodyJson()
+                .extractingPath("$.data.changes[?(@.field == 'partnerId')].oldValue")
+                .asArray()
+                .containsExactly(partnerName(before));
+        assertThat(updated)
+                .bodyJson()
+                .extractingPath("$.data.changes[?(@.field == 'partnerId')].newValue")
+                .asArray()
+                .containsExactly(partnerName(partner));
+        assertThat(updated)
+                .bodyJson()
+                .extractingPath("$.data.changes[?(@.field == 'productId')].oldValue")
+                .asArray()
+                .containsExactly(productName(product));
+        assertThat(updated)
+                .bodyJson()
+                .extractingPath("$.data.changes[?(@.field == 'productId')].newValue")
+                .asArray()
+                .containsExactly(productName(other));
+    }
+
+    private String partnerName(UUID id) {
+        return jdbc.sql("SELECT partner_name FROM partner.partners WHERE id = :id")
+                .param("id", id)
+                .query(String.class)
+                .single();
+    }
+
+    private String productName(UUID id) {
+        return jdbc.sql("SELECT item_code || ' ' || product_name FROM product.products WHERE id = :id")
+                .param("id", id)
+                .query(String.class)
+                .single();
+    }
+
+    @Test
     void 받거나_내보낸_품목은_제품을_바꾸거나_빼거나_그_아래로_줄일_수_없고_문서도_지울_수_없다() {
         UUID other = fixtures.product(false);
         MvcTestResult created = create(borrow(3));
