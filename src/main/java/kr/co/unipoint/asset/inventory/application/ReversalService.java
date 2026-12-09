@@ -94,7 +94,9 @@ public class ReversalService {
      * STOCK_NEGATIVE_ON_PAST_DATE}) → 장비 뒤 처리({@code REVERSAL_NOT_ALLOWED}).
      *
      * <p>{@code REVERSAL_NOT_ALLOWED}의 {@code details.reason}: {@code NOT_POSTED}(승인 대기·반려 묶음), {@code REVERSAL_LINE}(취소 묶음), {@code ALREADY_REVERSED}({@code
-     * lineIds}), {@code WHOLE_TRANSACTION_ONLY}(출고·고객 반품·교체해 주기·공급사 반품의 일부), {@code LATER_TRANSACTIONS}({@code transactions}: 뒤 처리 id·번호·유형).
+     * lineIds}), {@code WHOLE_TRANSACTION_ONLY}(출고·고객 반품·교체해 주기·공급사 반품의 일부), {@code LATER_TRANSACTIONS}({@code transactions}: 뒤 처리 id·번호·유형),
+     * {@code SUPPLIER_RETURNED}(공급사에 반품한 것보다 적게 남는 입고 취소). 문서·납품 쪽 이유({@code RETURNED}·{@code TRADE_LINE_REMAINING})는
+     * {@code TransactionReversals} 구현이 낸다.
      *
      * @param lineIds 비우면 아직 취소하지 않은 줄 전체
      * @param canCorrectRecords {@code RECORD_CORRECT}가 있으면 7일보다 지난 날짜와 실사 중 범위도 된다
@@ -216,6 +218,7 @@ public class ReversalService {
                 whole,
                 tradeLines(selected));
         sources.orderedStream().forEach(source -> source.lock(reversal));
+        checkNotSupplierReturned(original, selected);
         ledger.revertAllocations(transactionId, reversedStock(selected), actorId);
         StockPosting posting = new StockPosting();
         for (LedgerEntry entry : selected) {
@@ -374,6 +377,33 @@ public class ReversalService {
             throw notAllowed("INV-10", alreadyReversed(already));
         }
         return selected;
+    }
+
+    /**
+     * 입고를 취소하면 공급사에 반품한 것보다 적게 남게 되면 막는다(공급사 반품을 먼저 취소). 발주 입고는 품목마다 들어와 남은 수량, 발주 외 입고는 그 입고를 출처로 한
+     * 반품을 뺀 제품마다 남은 수량과 비교한다. 문서 잠금({@code source.lock}) 뒤에 보아 같은 품목의 공급사 반품과 겹치지 않는다(발주 외 입고는 원래 묶음 잠금).
+     */
+    private void checkNotSupplierReturned(StockTransaction original, List<LedgerEntry> selected) {
+        TransactionType type = original.transactionType();
+        boolean receipt = type == TransactionType.RECEIPT;
+        if (!receipt && type != TransactionType.UNPLANNED_RECEIPT) {
+            return;
+        }
+        Map<UUID, Integer> reversing = new LinkedHashMap<>();
+        for (LedgerEntry entry : selected) {
+            UUID key = receipt ? entry.tradeLineId() : entry.key().productId();
+            if (key != null && entry.quantityDelta() > 0) {
+                reversing.merge(key, entry.quantityDelta(), Integer::sum);
+            }
+        }
+        Map<UUID, Integer> remaining = receipt
+                ? records.receivedByTradeLine(reversing.keySet())
+                : records.returnableFromUnplanned(original.id(), reversing.keySet());
+        for (Map.Entry<UUID, Integer> e : reversing.entrySet()) {
+            if (remaining.getOrDefault(e.getKey(), 0) < e.getValue()) {
+                throw notAllowed(null, Map.of("reason", "SUPPLIER_RETURNED"));
+            }
+        }
     }
 
     private void checkNoLaterTransactions(UUID transactionId, Set<UUID> equipmentIds) {
