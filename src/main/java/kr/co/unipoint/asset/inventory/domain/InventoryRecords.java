@@ -34,6 +34,12 @@ public interface InventoryRecords {
      */
     List<LaterTransaction> laterEquipmentTransactions(UUID transactionId, Collection<UUID> equipmentIds);
 
+    /**
+     * 재고 부족 오류에 붙일 제품·위치 이름({@code itemCode}·{@code productName}·{@code locationCode}·{@code locationName}). 어느
+     * 재고가 모자란지 사람이 알아보게 한다. 없는 키는 빼고 준다.
+     */
+    Map<String, Object> stockKeyLabels(UUID productId, UUID locationId);
+
     /** 뒤 처리. */
     record LaterTransaction(UUID id, String transactionNo, String transactionType) {}
 }

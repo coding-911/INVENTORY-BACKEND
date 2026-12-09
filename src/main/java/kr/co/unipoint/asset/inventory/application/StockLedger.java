@@ -7,6 +7,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -135,11 +136,13 @@ class StockLedger {
         lockKeys.addAll(internalKeys);
         lockKeys.addAll(inspectionKeys);
         Map<StockKey, Integer> current = balances.lock(lockKeys);
-        posting.checkAvailable(current);
         Set<StockKey> decreasing = posting.decreasingKeys();
-        if (businessDate.isBefore(today()) && !decreasing.isEmpty()) {
-            posting.checkPastDates(current, records.laterDeltas(decreasing, businessDate), businessDate);
-        }
+        labelled(() -> {
+            posting.checkAvailable(current);
+            if (businessDate.isBefore(today()) && !decreasing.isEmpty()) {
+                posting.checkPastDates(current, records.laterDeltas(decreasing, businessDate), businessDate);
+            }
+        });
         balances.add(posting.deltas());
         Deferred deferred = DEFERRED.get();
         if (deferred != null) {
@@ -251,7 +254,29 @@ class StockLedger {
      * 재고를 바꾸지 않고 지금 수량으로 될지만 본다(승인 대기 요청을 받을 때). 현재 재고 행을 재고 키 순서로 잠그고 음수가 되면 {@code STOCK_INSUFFICIENT}.
      */
     void checkAvailable(StockPosting posting) {
-        posting.checkAvailable(balances.lock(new TreeSet<>(posting.deltas().keySet())));
+        Map<StockKey, Integer> current =
+                balances.lock(new TreeSet<>(posting.deltas().keySet()));
+        labelled(() -> posting.checkAvailable(current));
+    }
+
+    /**
+     * 재고 검사({@code STOCK_INSUFFICIENT}·{@code STOCK_NEGATIVE_ON_PAST_DATE})가 막으면 {@code details}에 제품·위치 이름을 더해 다시
+     * 던진다. 키는 id뿐이라 여러 줄 처리에서 어느 재고가 모자란지 화면이 알려 주지 못한다.
+     */
+    private void labelled(Runnable check) {
+        try {
+            check.run();
+        } catch (BusinessException e) {
+            if (e.details() instanceof Map<?, ?> d
+                    && d.get("productId") instanceof UUID product
+                    && d.get("locationId") instanceof UUID location) {
+                Map<String, Object> details = new LinkedHashMap<>();
+                d.forEach((k, v) -> details.put(String.valueOf(k), v));
+                details.putAll(records.stockKeyLabels(product, location));
+                throw new BusinessException(e.errorCode(), e.getMessage(), e.invariant(), details);
+            }
+            throw e;
+        }
     }
 
     private StockTransaction posted(

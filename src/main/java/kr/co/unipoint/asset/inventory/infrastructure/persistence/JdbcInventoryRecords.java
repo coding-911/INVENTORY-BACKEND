@@ -119,4 +119,22 @@ class JdbcInventoryRecords implements InventoryRecords {
                         rs.getString("transaction_type")))
                 .list();
     }
+
+    @Override
+    public Map<String, Object> stockKeyLabels(UUID productId, UUID locationId) {
+        Map<String, Object> labels = new LinkedHashMap<>();
+        jdbc.sql("SELECT item_code, product_name FROM product.products WHERE id = :id")
+                .param("id", productId)
+                .query(rs -> {
+                    labels.put("itemCode", rs.getString("item_code"));
+                    labels.put("productName", rs.getString("product_name"));
+                });
+        jdbc.sql("SELECT location_code, location_name FROM warehouse.locations WHERE id = :id")
+                .param("id", locationId)
+                .query(rs -> {
+                    labels.put("locationCode", rs.getString("location_code"));
+                    labels.put("locationName", rs.getString("location_name"));
+                });
+        return labels;
+    }
 }
