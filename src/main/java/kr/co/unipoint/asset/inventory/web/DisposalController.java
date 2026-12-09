@@ -46,7 +46,8 @@ class DisposalController {
     /**
      * 유형 DISPOSAL 묶음을 승인 대기(DRAFT)로 만들고 승인 요청({@code DISPOSAL})을 올린다. 재고는 아직 그대로다. 승인하면 그날 날짜로 다시 검사해 반영하고(재고 −,
      * 장비 폐기), 반려하면 묶음은 반려(REJECTED)로 남는다. 자사 창고 위치가 아니면 400 {@code lines[i].locationId NOT_INTERNAL}, 그 위치의 자사 불량
-     * 재고가 모자라면 {@code STOCK_INSUFFICIENT}, 장비가 그 위치의 불량이 아니면 {@code EQUIPMENT_STATE_INVALID}. 201.
+     * 재고에서 승인 대기 폐기 요청 수량을 뺀 것보다 많으면 {@code STOCK_INSUFFICIENT}, 승인 대기 폐기 요청에 든 장비면 400 {@code
+     * lines[i].equipmentIds DISPOSAL_PENDING}, 장비가 그 위치의 불량이 아니면 {@code EQUIPMENT_STATE_INVALID}. 201.
      */
     @PostMapping("/disposal")
     @PreAuthorize("hasAuthority('STOCK_OPERATE')")

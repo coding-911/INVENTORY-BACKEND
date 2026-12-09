@@ -71,8 +71,9 @@ public class DisposalService {
 
     /**
      * 검사 순서: 제품(없음 400) → 시리얼 장비 수({@code SERIAL_COUNT_MISMATCH}) → 위치(없음·자사 창고 아님 400) → 승인자(비었거나 APPROVE 권한자가
-     * 아니면 400) → 지금 불량 재고({@code STOCK_INSUFFICIENT}) → 장비(그 위치의 불량이 아니면 {@code EQUIPMENT_STATE_INVALID}). 업무 날짜는 받지
-     * 않는다(승인한 날로 기록한다).
+     * 아니면 400) → 승인 대기 폐기 요청에 든 장비(400 {@code lines[i].equipmentIds DISPOSAL_PENDING}) → 지금 불량 재고에서 승인 대기 폐기 요청 수량을
+     * 뺀 것({@code STOCK_INSUFFICIENT}) → 장비(그 위치의 불량이 아니면 {@code EQUIPMENT_STATE_INVALID}). 업무 날짜는 받지 않는다(승인한 날로
+     * 기록한다). 승인 대기 요청은 재고를 잡아 두지 않으므로(다른 처리는 막지 않는다) 같은 재고를 두 번 요청하는 것만 여기서 막는다.
      */
     @Transactional
     public Result request(DisposalCommand command, String requestId, UUID actorId) {
@@ -106,9 +107,30 @@ public class DisposalService {
             }
         }
         reviews.checkReviewer(command.reviewerId());
+        List<DraftLine> pending = draftLines.pending(TransactionType.DISPOSAL, productById.keySet());
+        Set<UUID> pendingEquipment = new HashSet<>();
+        for (DraftLine line : pending) {
+            if (line.equipmentId() != null) {
+                pendingEquipment.add(line.equipmentId());
+            }
+        }
+        for (int i = 0; i < lines.size(); i++) {
+            for (UUID equipmentId : lines.get(i).equipmentIds()) {
+                if (pendingEquipment.contains(equipmentId)) {
+                    throw BusinessException.invalidField(
+                            "lines[" + i + "].equipmentIds", "DISPOSAL_PENDING", "이미 폐기 승인을 기다리는 장비입니다");
+                }
+            }
+        }
         StockPosting posting = new StockPosting();
         for (int i = 0; i < lines.size(); i++) {
             posting.add(keys.get(i), -lines.get(i).quantity());
+        }
+        Set<StockKey> requestedKeys = new HashSet<>(keys);
+        for (DraftLine line : pending) {
+            if (requestedKeys.contains(line.key())) {
+                posting.add(line.key(), line.delta());
+            }
         }
         ledger.checkAvailable(posting);
         List<EquipmentAt> expected = new ArrayList<>();
