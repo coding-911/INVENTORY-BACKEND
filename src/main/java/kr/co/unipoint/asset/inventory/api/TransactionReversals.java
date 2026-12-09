@@ -21,6 +21,7 @@ public interface TransactionReversals {
      * @param transactionType 원래 묶음의 처리 유형(예: {@code RECEIPT}, {@code ISSUE})
      * @param sourceType 원래 묶음의 출처 유형. 없으면 null
      * @param sourceId 원래 묶음의 출처. 없으면 null
+     * @param reasonCode 원래 묶음의 사유 코드(예: 공급사 반품의 {@code REFUND}). 없으면 null
      * @param whole 원래 묶음의 줄을 모두 취소했으면 true
      * @param lines 취소한 줄 중 거래 품목에 연결된 것. 거래 품목마다 하나로 합친다
      */
@@ -29,6 +30,7 @@ public interface TransactionReversals {
             String transactionType,
             String sourceType,
             UUID sourceId,
+            String reasonCode,
             boolean whole,
             List<ReversedTradeLine> lines) {}
 

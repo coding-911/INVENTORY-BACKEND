@@ -81,6 +81,54 @@ public interface SerialEquipments {
     /** 폐기 원장 줄(−1)을 저장한 뒤 부른다. 장비를 폐기로 끝내고 재고 자리를 비우고 이력을 남긴다. 장비는 {@link #lockAt}으로 먼저 본다. */
     void recordDisposal(List<EndEvent> events, UUID actorId);
 
+    /** 공급사 반품 원장 줄(−1)을 저장한 뒤 부른다. 장비를 공급사 반품으로 끝내고 재고 자리를 비우고 이력을 남긴다. 장비는 {@link #lockAt}으로 먼저 본다. */
+    void recordSupplierReturn(List<EndEvent> events, UUID actorId);
+
+    /**
+     * 고객에게서 돌려받을 장비(고객 반품·교체 회수)를 잠그고 지금 납품 완료인지 본다. 없거나 납품 완료가 아니면 400 {@code EQUIPMENT_STATE_INVALID}({@code
+     * details.equipmentIds}, INV-21), 마지막 처리일이 처리 날짜보다 뒤면 400 {@code EQUIPMENT_DATE_ORDER}(INV-22). 돌아오면 {@link
+     * #recordLedger}로 재고 자리에 넣는다(납품처·프로젝트는 비운다).
+     *
+     * @return 장비 id → 납품 정보. 요청 순서와 같다
+     */
+    Map<UUID, Delivered> lockDelivered(Collection<UUID> equipmentIds, LocalDate businessDate);
+
+    /**
+     * 교체해 주기(재고 원장 처리 규칙 5.5). 회수한 원래 장비를 대체 장비와 잇고({@code replaced_by_equipment_id}), 대체 장비의 보증을 정한다: 기간을 받지
+     * 않으면 원래 장비의 보증을 승계하고, 받으면 그 기간으로 만들고 보증 변경 이력에 남긴다. 원장 줄과 장비 이동({@link #recordLedger}·{@link
+     * #recordDelivery})을 저장한 뒤 부른다.
+     */
+    void recordExchange(List<Exchanged> exchanges, UUID actorId);
+
+    /** 교체해 주기 취소. 원래 장비와 대체 장비의 연결을 끊고 대체 장비가 승계한 보증을 지운다. 장비 자리는 취소 원장 줄로 되돌린다. */
+    void undoExchange(List<Exchanged> exchanges, UUID actorId);
+
+    /**
+     * 납품 완료 장비.
+     *
+     * @param serialNo 미확인이면 null
+     * @param customerId 납품처
+     * @param preCutover 기준일 이전 납품 장비(납품 기록 없음)
+     */
+    record Delivered(
+            UUID equipmentId,
+            UUID productId,
+            String serialNo,
+            UUID projectId,
+            UUID customerId,
+            OwnerType ownerType,
+            UUID ownerPartnerId,
+            boolean preCutover) {}
+
+    /**
+     * 교체해 주기 한 건.
+     *
+     * @param warrantyStart 정한 보증 시작일. 시작·만료일이 모두 null이면 원래 장비의 보증을 승계한다
+     * @param reason 보증을 정한 사유(보증 변경 이력)
+     */
+    record Exchanged(
+            UUID originalId, UUID replacementId, LocalDate warrantyStart, LocalDate warrantyEnd, String reason) {}
+
     /**
      * 다른 장비로 바뀐 장비.
      *

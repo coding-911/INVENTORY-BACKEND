@@ -5,7 +5,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import kr.co.unipoint.asset.inventory.api.OwnedProduct;
 import kr.co.unipoint.asset.inventory.domain.StockPosting.DailyDelta;
 
 /** 처리 검사가 읽는 inventory 기록(마감·실사·원장·기준일). 구현은 {@code infrastructure/persistence}. */
@@ -39,6 +41,29 @@ public interface InventoryRecords {
      * 재고가 모자란지 사람이 알아보게 한다. 없는 키는 빼고 준다.
      */
     Map<String, Object> stockKeyLabels(UUID productId, UUID locationId);
+
+    /** 출고 묶음에서 그 제품을 내보낸 줄의 소유(겹침 없이). 고객 반품이 같은 소유로 돌려받는다. */
+    List<OwnedProduct> issuedOwners(UUID transactionId, UUID productId);
+
+    /**
+     * 매입·선발주 품목마다 창고에 들어와 남은 수량: 그 품목을 적은 원장 줄(입고·공급사 반품·오류 조정과 그 취소)의 수량 합. 공급사 반품 한도에 쓴다. 기록이 없는
+     * 품목은 결과에 없다.
+     */
+    Map<UUID, Integer> receivedByTradeLine(Collection<UUID> tradeLineIds);
+
+    /**
+     * 발주 외 입고 묶음에서 제품마다 돌려보낼 수 있는 수량: 그 묶음의 원장 줄과 그 취소의 합 + 그 묶음을 출처로 한 공급사 반품 줄과 그 취소의 합. 기록이 없는 제품은
+     * 결과에 없다.
+     */
+    Map<UUID, Integer> returnableFromUnplanned(UUID transactionId, Collection<UUID> productIds);
+
+    /**
+     * 주어진 장비 중 그 품목(또는 그 묶음)의 취소되지 않은 원장 줄(+)로 들어온 장비. 공급사 반품에서 다른 입고로 들어온 장비를 막는다.
+     *
+     * @param tradeLineId 매입 품목. null이면 {@code transactionId}로 본다
+     * @param transactionId 발주 외 입고 묶음
+     */
+    Set<UUID> equipmentReceivedBy(Collection<UUID> equipmentIds, UUID tradeLineId, UUID transactionId);
 
     /** 뒤 처리. */
     record LaterTransaction(UUID id, String transactionNo, String transactionType) {}

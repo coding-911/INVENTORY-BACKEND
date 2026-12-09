@@ -43,6 +43,19 @@ public class DeliveryLine {
         return line;
     }
 
+    /** 고객 반품(+)·그 취소(−)로 반품 수량을 바꾼다. 납품 수량을 넘는지는 회차가 본다. */
+    void addReturned(int delta) {
+        this.returnedQuantity += delta;
+    }
+
+    public UUID id() {
+        return id;
+    }
+
+    public UUID productId() {
+        return productId;
+    }
+
     public int quantity() {
         return quantity;
     }

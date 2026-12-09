@@ -272,7 +272,7 @@ class JdbcDeliveryQueries implements DeliveryQueries {
                         SELECT r.delivery_line_id, r.quantity, r.return_date, r.reason, r.transaction_id
                         FROM delivery.delivery_returns r
                         JOIN delivery.delivery_lines dl ON dl.id = r.delivery_line_id
-                        WHERE dl.delivery_id = :id
+                        WHERE dl.delivery_id = :id AND r.cancelled_at IS NULL
                         ORDER BY r.return_date, r.created_at, r.id
                         """)
                 .param("id", deliveryId)

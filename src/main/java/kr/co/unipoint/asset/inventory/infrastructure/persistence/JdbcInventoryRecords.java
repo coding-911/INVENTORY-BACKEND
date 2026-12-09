@@ -3,11 +3,15 @@ package kr.co.unipoint.asset.inventory.infrastructure.persistence;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import kr.co.unipoint.asset.inventory.api.OwnedProduct;
+import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.domain.InventoryRecords;
 import kr.co.unipoint.asset.inventory.domain.InventoryRecords.LaterTransaction;
 import kr.co.unipoint.asset.inventory.domain.StockKey;
@@ -118,6 +122,87 @@ class JdbcInventoryRecords implements InventoryRecords {
                         rs.getString("transaction_no"),
                         rs.getString("transaction_type")))
                 .list();
+    }
+
+    @Override
+    public List<OwnedProduct> issuedOwners(UUID transactionId, UUID productId) {
+        return jdbc.sql("""
+                        SELECT DISTINCT owner_type, owner_partner_id
+                        FROM inventory.ledger_entries
+                        WHERE transaction_id = :tx AND product_id = :product AND quantity_delta < 0
+                        """)
+                .param("tx", transactionId)
+                .param("product", productId)
+                .query((rs, n) -> new OwnedProduct(
+                        productId,
+                        OwnerType.valueOf(rs.getString("owner_type")),
+                        rs.getObject("owner_partner_id", UUID.class)))
+                .list();
+    }
+
+    @Override
+    public Map<UUID, Integer> receivedByTradeLine(Collection<UUID> tradeLineIds) {
+        if (tradeLineIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Integer> result = new LinkedHashMap<>();
+        jdbc.sql("""
+                        SELECT trade_line_id, SUM(quantity_delta) AS quantity
+                        FROM inventory.ledger_entries
+                        WHERE trade_line_id IN (:ids)
+                        GROUP BY trade_line_id
+                        """).param("ids", tradeLineIds).query(rs -> {
+            result.put(rs.getObject("trade_line_id", UUID.class), rs.getInt("quantity"));
+        });
+        return result;
+    }
+
+    @Override
+    public Map<UUID, Integer> returnableFromUnplanned(UUID transactionId, Collection<UUID> productIds) {
+        if (productIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Integer> result = new LinkedHashMap<>();
+        jdbc.sql("""
+                        WITH base AS (
+                            SELECT e.id
+                            FROM inventory.ledger_entries e
+                            JOIN inventory.stock_transactions t ON t.id = e.transaction_id
+                            WHERE (e.transaction_id = :tx
+                                   OR (t.transaction_type = 'SUPPLIER_RETURN'
+                                       AND t.source_type = 'STOCK_TRANSACTION' AND t.source_id = :tx))
+                              AND e.product_id IN (:products)
+                        )
+                        SELECT e.product_id, SUM(e.quantity_delta) AS quantity
+                        FROM inventory.ledger_entries e
+                        WHERE e.id IN (SELECT id FROM base) OR e.reversal_of_entry_id IN (SELECT id FROM base)
+                        GROUP BY e.product_id
+                        """).param("tx", transactionId).param("products", productIds).query(rs -> {
+            result.put(rs.getObject("product_id", UUID.class), rs.getInt("quantity"));
+        });
+        return result;
+    }
+
+    @Override
+    public Set<UUID> equipmentReceivedBy(Collection<UUID> equipmentIds, UUID tradeLineId, UUID transactionId) {
+        if (equipmentIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(jdbc.sql("""
+                        SELECT DISTINCT e.equipment_id
+                        FROM inventory.ledger_entries e
+                        WHERE e.equipment_id IN (:ids)
+                          AND e.quantity_delta > 0
+                          AND e.reversal_of_entry_id IS NULL
+                          AND (CAST(:line AS uuid) IS NOT NULL AND e.trade_line_id = :line
+                               OR CAST(:line AS uuid) IS NULL AND e.transaction_id = :tx)
+                          AND NOT EXISTS (SELECT 1 FROM inventory.ledger_entries r WHERE r.reversal_of_entry_id = e.id)
+                        """)
+                .param("ids", equipmentIds)
+                .param("line", tradeLineId)
+                .param("tx", transactionId)
+                .query(UUID.class)
+                .list());
     }
 
     @Override

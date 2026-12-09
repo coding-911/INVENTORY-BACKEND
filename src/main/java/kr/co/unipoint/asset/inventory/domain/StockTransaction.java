@@ -270,6 +270,14 @@ public class StockTransaction {
         return sourceType;
     }
 
+    public UUID counterpartyPartnerId() {
+        return counterpartyPartnerId;
+    }
+
+    public String reasonCode() {
+        return reasonCode;
+    }
+
     public UUID sourceId() {
         return sourceId;
     }

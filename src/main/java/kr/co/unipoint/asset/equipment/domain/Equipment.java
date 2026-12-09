@@ -163,8 +163,15 @@ public class Equipment {
         touch(actorId);
     }
 
-    /** 원장 줄에 따라 위치·상태를 옮기고 마지막 처리일을 바꾼다. 날짜 순서는 처리 전에 본다({@code SerialEquipments.lockAt}). */
+    /**
+     * 원장 줄에 따라 위치·상태를 옮기고 마지막 처리일을 바꾼다. 날짜 순서는 처리 전에 본다({@code SerialEquipments.lockAt}). 납품 완료 장비가 돌아오면(고객 반품·교체
+     * 회수) 납품처·프로젝트를 비운다. 처리 취소로 다시 납품 완료가 되면 그 처리의 프로젝트·납품처를 다시 적는다.
+     */
     public void moveTo(UUID locationId, EquipmentStatus newStatus, LocalDate businessDate, UUID actorId) {
+        if (this.status == EquipmentStatus.DELIVERED) {
+            this.projectId = null;
+            this.deliveredPartnerId = null;
+        }
         this.currentLocationId = locationId;
         this.status = newStatus;
         this.lastEventDate = businessDate;
@@ -185,10 +192,6 @@ public class Equipment {
      * 처리 취소로 원래 처리 전 자리로 되돌린다. 납품 완료였으면(출고 취소) 납품처·프로젝트를 비운다. 마지막 처리일은 취소한 처리의 날짜다(재고 원장 처리 규칙 10절).
      */
     public void moveBack(UUID locationId, EquipmentStatus newStatus, LocalDate businessDate, UUID actorId) {
-        if (this.status == EquipmentStatus.DELIVERED) {
-            this.projectId = null;
-            this.deliveredPartnerId = null;
-        }
         if (this.status == EquipmentStatus.REPLACED) {
             this.replacedByEquipmentId = null;
         }
@@ -200,6 +203,26 @@ public class Equipment {
         this.currentLocationId = null;
         this.status = EquipmentStatus.REPLACED;
         this.replacedByEquipmentId = newEquipmentId;
+        this.lastEventDate = businessDate;
+        touch(actorId);
+    }
+
+    /** 교체해 주기로 회수한 장비가 대체 장비와 이어진다. 상태는 반품과 같이 검수 대기다(재고 원장 처리 규칙 5.5). 처리 취소로 끊는다. */
+    public void linkReplacement(UUID replacementId, UUID actorId) {
+        this.replacedByEquipmentId = replacementId;
+        touch(actorId);
+    }
+
+    /** 교체해 주기 취소. */
+    public void unlinkReplacement(UUID actorId) {
+        this.replacedByEquipmentId = null;
+        touch(actorId);
+    }
+
+    /** 공급사에 반품했다. 재고 자리를 비우고 공급사 반품으로 끝낸다. 처리 취소로 되돌린다. */
+    public void returnToSupplier(LocalDate businessDate, UUID actorId) {
+        this.currentLocationId = null;
+        this.status = EquipmentStatus.RETURNED_TO_SUPPLIER;
         this.lastEventDate = businessDate;
         touch(actorId);
     }
@@ -273,6 +296,18 @@ public class Equipment {
 
     public LocalDate lastEventDate() {
         return lastEventDate;
+    }
+
+    public UUID projectId() {
+        return projectId;
+    }
+
+    public UUID deliveredPartnerId() {
+        return deliveredPartnerId;
+    }
+
+    public OriginType originType() {
+        return originType;
     }
 
     private void touch(UUID actorId) {
