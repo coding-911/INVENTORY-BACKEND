@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.delivery.application.DeliveryView.BundleRef;
+import kr.co.unipoint.asset.delivery.application.DeliveryView.Component;
 import kr.co.unipoint.asset.delivery.application.DeliveryView.PartnerRef;
 import kr.co.unipoint.asset.delivery.application.DeliveryView.ProjectRef;
 import kr.co.unipoint.asset.delivery.application.DeliveryView.Return;
@@ -18,6 +19,7 @@ import kr.co.unipoint.asset.delivery.domain.DeliveryStatus;
  * @param bundle 구성 묶음 납품이면 그 묶음(코드·이름은 지금 값). 아니면 null
  * @param bundleSetQuantity 구성 묶음 납품의 세트 수. 아니면 null
  * @param componentShortage 구성품을 세트당 수량 × 세트 수보다 줄여 보낸 묶음 납품("구성품 부족", #90). 덜 보낸 수량은 매출 잔량으로 남는다
+ * @param bundleComponents 구성 묶음 납품 때의 구성(구성품·세트당 수량). 묶음 구성이 나중에 바뀌어도 그대로다. 묶음 납품이 아니면 빈 목록
  * @param deliveryDate 납품일
  * @param place 납품 장소
  * @param transactionId 창고 출고 처리 묶음. 직납이면 null
@@ -37,6 +39,7 @@ public record DeliveryResponse(
         BundleRef bundle,
         Integer bundleSetQuantity,
         boolean componentShortage,
+        List<Component> bundleComponents,
         DeliveryStatus status,
         UUID transactionId,
         String note,

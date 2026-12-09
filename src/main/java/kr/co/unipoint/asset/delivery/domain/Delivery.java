@@ -1,6 +1,8 @@
 package kr.co.unipoint.asset.delivery.domain;
 
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -13,7 +15,9 @@ import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
@@ -60,6 +64,13 @@ public class Delivery {
     private Integer bundleSetQuantity;
 
     private boolean componentShortage;
+
+    @ElementCollection
+    @CollectionTable(
+            schema = "delivery",
+            name = "delivery_bundle_components",
+            joinColumns = @JoinColumn(name = "delivery_id"))
+    private List<DeliveryBundleComponent> bundleComponents = new ArrayList<>();
 
     @OneToMany(cascade = CascadeType.ALL)
     @JoinColumn(name = "delivery_id", nullable = false, updatable = false)
@@ -127,13 +138,16 @@ public class Delivery {
     }
 
     /**
-     * 구성 묶음 납품이다(#90). 세트 수와 그때 구성품을 줄여 보냈는지를 남겨, 묶음 구성이 나중에 바뀌어도 이 회차는 그대로다.
+     * 구성 묶음 납품이다(#90). 세트 수, 그때 구성, 구성품을 줄여 보냈는지를 남겨, 묶음 구성이 나중에 바뀌거나 사용 중지돼도 이 회차는 그대로다.
      *
+     * @param components 구성품 id → 세트당 수량
      * @param componentShortage 구성품을 세트당 수량 × 세트 수보다 적게 보냈는지
      */
-    public void bundle(UUID bundleId, int setQuantity, boolean componentShortage) {
+    public void bundle(UUID bundleId, int setQuantity, Map<UUID, Integer> components, boolean componentShortage) {
         this.bundleId = bundleId;
         this.bundleSetQuantity = setQuantity;
+        components.forEach(
+                (productId, quantity) -> bundleComponents.add(new DeliveryBundleComponent(productId, quantity)));
         this.componentShortage = componentShortage;
     }
 
@@ -188,6 +202,18 @@ public class Delivery {
     }
 
     /** 이 회차를 만든 ISSUE 처리 묶음. */
+    /** 구성 묶음 납품이면 그 묶음. 아니면 null. */
+    public UUID bundleId() {
+        return bundleId;
+    }
+
+    /** 납품 때의 구성품 id → 세트당 수량. 묶음 납품이 아니면 비어 있다. */
+    public Map<UUID, Integer> bundleComponents() {
+        Map<UUID, Integer> components = new LinkedHashMap<>();
+        bundleComponents.forEach(c -> components.put(c.productId(), c.quantityPerSet()));
+        return components;
+    }
+
     public UUID transactionId() {
         return transactionId;
     }
