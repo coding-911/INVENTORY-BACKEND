@@ -145,9 +145,14 @@ class DisposalApiTest {
     void 승인할_때_불량_재고가_모자라면_승인도_저장되지_않는다() {
         UUID product = fixtures.product(false);
         open(product, "DEFECTIVE", 1, null);
-        MvcTestResult first = request(product, warehouse, 1, null);
         MvcTestResult second = request(product, warehouse, 1, null);
-        decide(read(first, "$.data.reviewRequestId"), "approve", "\"reason\":\"확인\"");
+        // 승인 대기 요청은 재고를 잡아 두지 않아 다른 처리(수리 보내기)는 그 불량 재고를 옮길 수 있다
+        assertThat(fixtures.post(operator, "/api/v1/inventory/repair-out", """
+                        {"businessDate":"%s","repairLocationId":"%s","lines":[{"productId":"%s","fromLocationId":"%s",
+                         "stockCondition":"DEFECTIVE","quantity":1}]}
+                        """.formatted(
+                                today(), fixtures.externalLocation("REPAIR"), product, warehouse)))
+                .hasStatus(HttpStatus.CREATED);
 
         MvcTestResult result = decide(read(second, "$.data.reviewRequestId"), "approve", "\"reason\":\"확인\"");
 
@@ -158,6 +163,38 @@ class DisposalApiTest {
                 .bodyJson()
                 .extractingPath("$.data.status")
                 .isEqualTo("DRAFT");
+    }
+
+    @Test
+    void 승인_대기_요청_수량을_뺀_불량_재고까지만_요청한다() {
+        UUID product = fixtures.product(false);
+        open(product, "DEFECTIVE", 2, null);
+        MvcTestResult first = request(product, warehouse, 1, null);
+
+        MvcTestResult over = request(product, warehouse, 2, null);
+        assertThat(over).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(over).bodyJson().extractingPath("$.code").isEqualTo("STOCK_INSUFFICIENT");
+        assertThat(over).bodyJson().extractingPath("$.data.details.requested").isEqualTo(3);
+
+        assertThat(request(product, warehouse, 1, null)).hasStatus(HttpStatus.CREATED);
+        decide(read(first, "$.data.reviewRequestId"), "reject", "\"reason\":\"고쳐 쓴다\"");
+        assertThat(request(product, warehouse, 1, null)).hasStatus(HttpStatus.CREATED);
+    }
+
+    @Test
+    void 승인_대기_요청에_든_장비는_다시_요청할_수_없다() {
+        UUID product = fixtures.product(true);
+        String equipment = read(open(product, "DEFECTIVE", 1, serials(1)), "$.data.lines[0].equipment.id");
+        String ids = "[\"%s\"]".formatted(equipment);
+        MvcTestResult first = request(product, warehouse, 1, ids);
+
+        MvcTestResult again = request(product, warehouse, 1, ids);
+        assertThat(again).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(again).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("lines[0].equipmentIds");
+        assertThat(again).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("DISPOSAL_PENDING");
+
+        decide(read(first, "$.data.reviewRequestId"), "reject", "\"reason\":\"고쳐 쓴다\"");
+        assertThat(request(product, warehouse, 1, ids)).hasStatus(HttpStatus.CREATED);
     }
 
     @Test
