@@ -8,8 +8,11 @@ import kr.co.unipoint.asset.delivery.domain.DeliveryStatus;
 
 /**
  * 납품 회차 (응답 객체 {@code Delivery}, API 명세서 3절). 참조 record는 응답에서도 그대로 쓴다. OpenAPI 스키마 이름이 클래스 이름이라 다른 모듈의 같은 이름
- * 참조와 필드를 똑같이 둔다. 묶음 납품·대차 칸은 그 기능(3단계)에서 더한다.
+ * 참조와 필드를 똑같이 둔다. 대차 칸은 그 기능(3단계)에서 더한다.
  *
+ * @param bundle 구성 묶음 납품이면 그 묶음. 아니면 null
+ * @param bundleSetQuantity 구성 묶음 납품의 세트 수. 아니면 null
+ * @param componentShortage 구성품을 세트당 수량 × 세트 수보다 줄여 보낸 묶음 납품인지(#90)
  * @param transactionId 창고 출고 처리 묶음. 직납이면 null
  * @param cancelReason 취소한 직납의 사유. 아니면 null
  * @param version 직납 회차 취소에 보내는 낙관적 잠금 버전
@@ -24,6 +27,9 @@ public record DeliveryView(
         LocalDate deliveryDate,
         String place,
         DeliveryRoute route,
+        BundleRef bundle,
+        Integer bundleSetQuantity,
+        boolean componentShortage,
         DeliveryStatus status,
         UUID transactionId,
         String note,
@@ -42,6 +48,9 @@ public record DeliveryView(
                 deliveryDate,
                 place,
                 route,
+                bundle,
+                bundleSetQuantity,
+                componentShortage,
                 status,
                 transactionId,
                 note,
@@ -61,6 +70,9 @@ public record DeliveryView(
                 deliveryDate,
                 place,
                 route,
+                bundle,
+                bundleSetQuantity,
+                componentShortage,
                 status,
                 transactionId,
                 note,
@@ -90,6 +102,8 @@ public record DeliveryView(
 
     /** 직납한 발주 품목. */
     public record PurchaseLineRef(UUID id, int lineNo, UUID documentId, String documentNo) {}
+
+    public record BundleRef(UUID id, String bundleCode, String bundleName) {}
 
     public record ProjectRef(UUID id, String projectCode, String projectName) {}
 

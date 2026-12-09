@@ -652,6 +652,7 @@ T("delivery", "deliveries", "납품 회차", [
     C("transaction_id", "uuid", comment="창고 출고 묶음"),
     C("note", "text", comment="비고"),
     C("cancel_reason", "text", comment="직납 취소 사유"),
+    C("component_shortage", "boolean", True, "false", "구성품 부족"),
     *AUD()],
   uniques=[["delivery_no"]],
   indexes=[["delivery_date"]],

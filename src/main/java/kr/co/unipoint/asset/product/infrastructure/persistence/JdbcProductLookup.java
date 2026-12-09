@@ -4,8 +4,11 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import kr.co.unipoint.asset.product.api.BundleSnapshot;
 import kr.co.unipoint.asset.product.api.ProductLookup;
 import kr.co.unipoint.asset.product.api.ProductSnapshot;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -53,5 +56,25 @@ class JdbcProductLookup implements ProductLookup {
         return new HashSet<>(jdbc.sql("""
                         SELECT id FROM product.product_categories WHERE id IN (:ids) AND deleted_at IS NULL ORDER BY id FOR SHARE
                         """).param("ids", ids).query(UUID.class).list());
+    }
+
+    @Override
+    public Optional<BundleSnapshot> lockBundle(UUID id) {
+        return jdbc.sql("SELECT is_active FROM product.bundles WHERE id = :id AND deleted_at IS NULL FOR SHARE")
+                .param("id", id)
+                .query(Boolean.class)
+                .optional()
+                .map(active -> new BundleSnapshot(
+                        id,
+                        active,
+                        jdbc
+                                .sql(
+                                        "SELECT product_id, quantity_per_set FROM product.bundle_components WHERE bundle_id = :id")
+                                .param("id", id)
+                                .query((rs, n) -> Map.entry(
+                                        rs.getObject("product_id", UUID.class), rs.getInt("quantity_per_set")))
+                                .list()
+                                .stream()
+                                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue))));
     }
 }

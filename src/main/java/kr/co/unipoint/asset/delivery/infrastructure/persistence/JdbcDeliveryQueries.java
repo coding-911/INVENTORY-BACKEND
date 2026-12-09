@@ -16,6 +16,7 @@ import kr.co.unipoint.asset.delivery.application.DeliveryFilter;
 import kr.co.unipoint.asset.delivery.application.DeliveryQueries;
 import kr.co.unipoint.asset.delivery.application.DeliverySummary;
 import kr.co.unipoint.asset.delivery.application.DeliveryView;
+import kr.co.unipoint.asset.delivery.application.DeliveryView.BundleRef;
 import kr.co.unipoint.asset.delivery.application.DeliveryView.EquipmentRef;
 import kr.co.unipoint.asset.delivery.application.DeliveryView.PartnerRef;
 import kr.co.unipoint.asset.delivery.application.DeliveryView.ProductRef;
@@ -41,7 +42,8 @@ class JdbcDeliveryQueries implements DeliveryQueries {
     private static final String COLUMNS = """
             SELECT d.id, d.delivery_no, d.project_id, pj.project_code, pj.project_name,
                    d.sales_document_id, td.document_no, d.customer_partner_id, cp.partner_name,
-                   d.delivery_date, d.place, d.route, d.status, d.transaction_id, d.note, d.cancel_reason, d.version
+                   d.delivery_date, d.place, d.route, d.bundle_id, b.bundle_code, b.bundle_name,
+                   d.bundle_set_quantity, d.component_shortage, d.status, d.transaction_id, d.note, d.cancel_reason, d.version
             """;
 
     private static final String FROM = """
@@ -49,6 +51,7 @@ class JdbcDeliveryQueries implements DeliveryQueries {
             JOIN project.projects pj ON pj.id = d.project_id
             LEFT JOIN project.trade_documents td ON td.id = d.sales_document_id
             JOIN partner.partners cp ON cp.id = d.customer_partner_id
+            LEFT JOIN product.bundles b ON b.id = d.bundle_id
             """;
 
     /** 납품 현황에서 정렬할 수 있는 항목 (API 목록 "납품 현황"). */
@@ -155,6 +158,7 @@ class JdbcDeliveryQueries implements DeliveryQueries {
 
     private static DeliveryView delivery(ResultSet rs, int n) throws SQLException {
         UUID documentId = rs.getObject("sales_document_id", UUID.class);
+        UUID bundleId = rs.getObject("bundle_id", UUID.class);
         return new DeliveryView(
                 rs.getObject("id", UUID.class),
                 rs.getString("delivery_no"),
@@ -167,6 +171,11 @@ class JdbcDeliveryQueries implements DeliveryQueries {
                 rs.getObject("delivery_date", LocalDate.class),
                 rs.getString("place"),
                 DeliveryRoute.valueOf(rs.getString("route")),
+                bundleId == null
+                        ? null
+                        : new BundleRef(bundleId, rs.getString("bundle_code"), rs.getString("bundle_name")),
+                bundleId == null ? null : rs.getInt("bundle_set_quantity"),
+                rs.getBoolean("component_shortage"),
                 DeliveryStatus.valueOf(rs.getString("status")),
                 rs.getObject("transaction_id", UUID.class),
                 rs.getString("note"),

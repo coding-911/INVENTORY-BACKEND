@@ -1,6 +1,6 @@
 -- ============================================================
 -- 재고관리 시스템 PostgreSQL DDL — ③ 운영 최종본 (v1 + v2)
--- 생성: 2026-12-08 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
+-- 생성: 2026-12-09 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 운영 DB를 처음 만들 때 이 파일 하나만 실행한다.
 -- v1 → v2를 순서대로 적용한 DB와 스키마가 같다 (생성 시 자동 비교).
@@ -662,6 +662,7 @@ CREATE TABLE delivery.deliveries (
     transaction_id uuid,
     note text,
     cancel_reason text,
+    component_shortage boolean NOT NULL DEFAULT false,
     created_at timestamptz NOT NULL DEFAULT now(),
     created_by uuid NOT NULL,
     updated_at timestamptz,
@@ -1244,7 +1245,7 @@ CREATE UNIQUE INDEX ux_spring_session_session_id ON auth.spring_session (session
 CREATE UNIQUE INDEX ux_product_categories_code ON product.product_categories (code);
 -- Item Code는 삭제된 것까지 하나(V10, INV-79)
 CREATE UNIQUE INDEX ux_products_item_code ON product.products (item_code);
--- ux_bundles_bundle_code
+-- 구성 묶음 코드는 삭제된 것까지 하나(V29, ADR-13)
 CREATE UNIQUE INDEX ux_bundles_bundle_code ON product.bundles (bundle_code);
 -- 창고 코드는 삭제된 것까지 하나(V12, 테이블 정의서 3.6)
 CREATE UNIQUE INDEX ux_warehouses_warehouse_code ON warehouse.warehouses (warehouse_code);
@@ -1788,6 +1789,7 @@ COMMENT ON COLUMN delivery.deliveries.status IS '상태';
 COMMENT ON COLUMN delivery.deliveries.transaction_id IS '창고 출고 묶음';
 COMMENT ON COLUMN delivery.deliveries.note IS '비고';
 COMMENT ON COLUMN delivery.deliveries.cancel_reason IS '직납 취소 사유';
+COMMENT ON COLUMN delivery.deliveries.component_shortage IS '구성품 부족';
 COMMENT ON COLUMN delivery.deliveries.created_at IS '생성 시각';
 COMMENT ON COLUMN delivery.deliveries.created_by IS '생성자';
 COMMENT ON COLUMN delivery.deliveries.updated_at IS '수정 시각';
