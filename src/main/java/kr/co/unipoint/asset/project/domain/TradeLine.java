@@ -131,6 +131,13 @@ public class TradeLine {
         touch(actorId);
     }
 
+    /** 수량과 처리 수량을 같이 바꾼다(공급사 반품 환불·그 취소). 수량이 0 이하가 되지 않는지는 부르는 쪽이 본다. */
+    void changeRefunded(int delta, UUID actorId) {
+        this.quantity += delta;
+        this.fulfilledQuantity += delta;
+        touch(actorId);
+    }
+
     /** 남은 잔량을 마감한다(재고 원장 처리 규칙 8.1). 남은 잔량이 0이어도 마감 표시는 남긴다. */
     void closeRemaining(String reason, UUID actorId) {
         this.closedQuantity += remainingQuantity();

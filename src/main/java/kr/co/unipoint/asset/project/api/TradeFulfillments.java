@@ -39,6 +39,17 @@ public interface TradeFulfillments {
     void revert(UUID documentId, List<LineFulfillment> fulfillments, UUID actorId);
 
     /**
+     * 공급사 반품 환불(재고 원장 처리 규칙 5.3): 품목의 수량과 처리 수량을 함께 줄인다(잔량은 그대로). 문서 변경 이력에 수량 변경을 사유와 함께 남긴다. 수량을
+     * 0으로 만들 수는 없다(부르는 쪽이 본다). {@link #lock} 뒤에 부른다.
+     *
+     * @param refunds 품목마다 환불한 수량(양수). 마감 사유는 쓰지 않는다
+     */
+    void refund(UUID documentId, List<LineFulfillment> refunds, String reason, UUID actorId);
+
+    /** 환불 취소(공급사 반품 취소): {@link #refund}로 줄인 수량과 처리 수량을 되돌리고 문서 변경 이력에 남긴다. {@link #lock} 뒤에 부른다. */
+    void unrefund(UUID documentId, List<LineFulfillment> refunds, String reason, UUID actorId);
+
+    /**
      * @param tradeType {@code PURCHASE}·{@code SALES}·{@code PRE_ORDER}
      * @param status {@code DRAFT}·{@code CONFIRMED}·{@code COMPLETED}·{@code CANCELLED}
      */
@@ -46,13 +57,21 @@ public interface TradeFulfillments {
             UUID id, UUID projectId, String tradeType, String status, UUID partnerId, List<FulfillmentLine> lines) {}
 
     /**
+     * @param quantity 품목 수량
      * @param direct 직납 품목
      * @param fulfilled 처리 수량(기준일 이전 처리는 빼고)
      * @param remaining 수량 − 기준일 이전 처리 − 처리 − 마감
      * @param closed 잔량 마감된 품목
      */
     record FulfillmentLine(
-            UUID id, int lineNo, UUID productId, boolean direct, int fulfilled, int remaining, boolean closed) {}
+            UUID id,
+            int lineNo,
+            UUID productId,
+            int quantity,
+            boolean direct,
+            int fulfilled,
+            int remaining,
+            boolean closed) {}
 
     /** @param closeReason 있으면 이 처리 뒤 남은 잔량을 마감한다 */
     record LineFulfillment(UUID tradeLineId, int quantity, String closeReason) {}

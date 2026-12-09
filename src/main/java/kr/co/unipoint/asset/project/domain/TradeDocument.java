@@ -179,6 +179,12 @@ public class TradeDocument {
         touch(actorId);
     }
 
+    /** 공급사 반품 환불(−)과 그 취소(+): 품목 수량과 처리 수량을 같이 바꾼다(잔량 그대로, 재고 원장 처리 규칙 5.3). */
+    public void changeRefunded(TradeLine line, int delta, UUID actorId) {
+        line.changeRefunded(delta, actorId);
+        touch(actorId);
+    }
+
     /** 완료된 문서에 잔량이 생기면 확정으로 돌린다(재고 원장 처리 규칙 10절, #62). */
     public void reopenIfRemaining(UUID actorId) {
         if (status == TradeDocumentStatus.COMPLETED

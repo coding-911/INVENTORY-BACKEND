@@ -718,6 +718,8 @@ T("delivery", "delivery_returns", "고객 반품", [
     C("return_date", "date", True, comment="반품일"),
     C("transaction_id", "uuid", comment="반품 입고 묶음"),
     C("reason", "text", comment="사유"),
+    C("cancelled_at", "timestamptz", comment="취소 시각(처리 취소)"),
+    C("cancelled_by", "uuid", comment="취소한 사람"),
     *AUD()],
   checks=["quantity > 0",
           "delivery_line_id IS NOT NULL OR (equipment_id IS NOT NULL AND quantity = 1)"],

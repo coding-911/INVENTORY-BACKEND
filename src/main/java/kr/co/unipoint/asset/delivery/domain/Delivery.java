@@ -174,6 +174,51 @@ public class Delivery {
         cancel(actorId);
     }
 
+    /**
+     * 고객 반품으로 품목의 반품 수량을 늘린다(재고 원장 처리 규칙 5.1). 납품 수량을 넘으면 400 {@code RETURN_EXCEEDS_DELIVERED}({@code details}에 남은
+     * 수량).
+     */
+    public DeliveryLine returnLine(UUID lineId, int quantity, UUID actorId) {
+        DeliveryLine line = line(lineId);
+        int returnable = line.quantity() - line.returnedQuantity();
+        if (quantity > returnable) {
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("deliveryLineId", lineId);
+            details.put("returnable", returnable);
+            details.put("requested", quantity);
+            throw new BusinessException(ErrorCode.RETURN_EXCEEDS_DELIVERED, null, null, details);
+        }
+        line.addReturned(quantity);
+        touch(actorId);
+        return line;
+    }
+
+    /** 고객 반품 취소로 반품 수량을 되돌린다. */
+    public DeliveryLine unreturnLine(UUID lineId, int quantity, UUID actorId) {
+        DeliveryLine line = line(lineId);
+        line.addReturned(-quantity);
+        touch(actorId);
+        return line;
+    }
+
+    /** 이 회차의 품목. 없으면 null. */
+    public DeliveryLine findLine(UUID lineId) {
+        return lines.stream().filter(l -> l.id().equals(lineId)).findFirst().orElse(null);
+    }
+
+    private DeliveryLine line(UUID lineId) {
+        DeliveryLine line = findLine(lineId);
+        if (line == null) {
+            throw new IllegalStateException("이 회차의 품목이 아닙니다: " + lineId);
+        }
+        return line;
+    }
+
+    private void touch(UUID actorId) {
+        this.updatedAt = Instant.now();
+        this.updatedBy = actorId;
+    }
+
     /** 받은 version이 지금과 다르면 409 {@code VERSION_CONFLICT}(API 명세서 1.6). 다른 검사보다 먼저 부른다. */
     public void checkVersion(int expectedVersion) {
         if (version != expectedVersion) {
@@ -216,6 +261,14 @@ public class Delivery {
 
     public UUID transactionId() {
         return transactionId;
+    }
+
+    public UUID projectId() {
+        return projectId;
+    }
+
+    public UUID customerPartnerId() {
+        return customerPartnerId;
     }
 
     public UUID id() {

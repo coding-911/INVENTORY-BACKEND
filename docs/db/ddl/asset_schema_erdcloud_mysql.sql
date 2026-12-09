@@ -798,6 +798,8 @@ CREATE TABLE `delivery_returns` (
     `return_date` DATE NOT NULL COMMENT '반품일',
     `transaction_id` CHAR(36) NULL COMMENT '반품 입고 묶음',
     `reason` TEXT NULL COMMENT '사유',
+    `cancelled_at` DATETIME(6) NULL COMMENT '취소 시각(처리 취소)',
+    `cancelled_by` CHAR(36) NULL COMMENT '취소한 사람',
     `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '생성 시각',
     `created_by` CHAR(36) NOT NULL COMMENT '생성자',
     `updated_at` DATETIME(6) NULL COMMENT '수정 시각',

@@ -265,7 +265,7 @@
 | `ALLOCATION_EXCEEDS_AVAILABLE` / `ALLOCATION_EXCEEDS_REMAINING` | 보유 배정이 배정 가능 수량(제품·소유마다)을 넘음 / 예정 배정이 발주 잔량을 넘음. `details`에 최신 수량(보유: productId·ownerType·ownerPartnerId·availableQuantity·requested, 예정: tradeLineId·lineNo·remainingQuantity·plannedQuantity·plannableQuantity·requested) | INV-35, #88 |
 | `EQUIPMENT_ALREADY_ALLOCATED` | 다른 활성 배정이 있는 장비. `details`에 equipmentId·allocationId | INV-24 |
 | `ALLOCATION_STATE_INVALID` | 활성이 아닌 배정을 바꾸기·옮기기·해제. `details.status` | INV-37 |
-| `DELIVERY_EXCEEDS_REMAINING` / `RETURN_EXCEEDS_DELIVERED` | 창고 출고·직납이 매출·발주 잔량을 넘음. `details`에 줄 번호·잔량·요청 수량 / 반품이 납품·입고 수량을 넘음 | F1, F2, G1, G2 |
+| `DELIVERY_EXCEEDS_REMAINING` / `RETURN_EXCEEDS_DELIVERED` | 창고 출고·직납이 매출·발주 잔량을 넘음. `details`에 줄 번호·잔량·요청 수량 / 반품이 납품·입고하고 남은 수량을 넘음. `details`에 납품 품목 `deliveryLineId`(고객 반품)·거래 품목 `tradeLineId`(공급사 반품)·제품 `productId`(발주 외 입고 반품) 중 하나와 남은 수량 `returnable`·요청 수량 `requested` | F1, F2, G1, G2 |
 | `LOAN_STATE_INVALID` / `LOAN_EXCEEDS_REMAINING` | 승인 전 대여 출고, 정산 뒤 변경, 방향·방식에 맞지 않는 처리 / 대차 품목의 남은 수량을 넘음 | INV-39, #89 |
 | `BUNDLE_COMPONENT_DUPLICATE` | 한 묶음에 같은 구성품 두 줄 | A4 |
 | `BUNDLE_CODE_DUPLICATE` / `BUNDLE_HAS_HISTORY` | 이미 있는 묶음 코드(삭제된 것 포함) / 납품에 쓴 묶음 삭제(사용 중지로 대신) | A4 |

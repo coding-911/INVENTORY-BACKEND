@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -351,6 +352,101 @@ class LedgerSerialEquipments implements SerialEquipments {
         }
         equipment.saveAllAndFlush(byId.values());
         events.saveAllAndFlush(saved);
+    }
+
+    @Override
+    public void recordSupplierReturn(List<EndEvent> endEvents, UUID actorId) {
+        Map<UUID, Equipment> byId =
+                lockRows(endEvents.stream().map(EndEvent::equipmentId).toList());
+        List<EquipmentEvent> saved = new ArrayList<>();
+        for (EndEvent event : endEvents) {
+            Equipment e = byId.get(event.equipmentId());
+            saved.add(EquipmentEvent.ledger(
+                    e.id(),
+                    event.eventType(),
+                    event.businessDate(),
+                    e.status(),
+                    EquipmentStatus.RETURNED_TO_SUPPLIER,
+                    e.currentLocationId(),
+                    null,
+                    event.ledgerEntryId(),
+                    event.note(),
+                    actorId));
+            e.returnToSupplier(event.businessDate(), actorId);
+        }
+        equipment.saveAllAndFlush(byId.values());
+        events.saveAllAndFlush(saved);
+    }
+
+    @Override
+    public Map<UUID, Delivered> lockDelivered(Collection<UUID> equipmentIds, LocalDate businessDate) {
+        Map<UUID, Equipment> byId = lockRows(equipmentIds);
+        List<UUID> invalid = new ArrayList<>();
+        List<UUID> later = new ArrayList<>();
+        Map<UUID, Delivered> result = new LinkedHashMap<>();
+        for (UUID id : equipmentIds) {
+            Equipment e = byId.get(id);
+            if (e == null || e.status() != EquipmentStatus.DELIVERED) {
+                invalid.add(id);
+                continue;
+            }
+            if (e.lastEventDate().isAfter(businessDate)) {
+                later.add(id);
+            }
+            result.put(
+                    id,
+                    new Delivered(
+                            id,
+                            e.productId(),
+                            e.serialNo(),
+                            e.projectId(),
+                            e.deliveredPartnerId(),
+                            e.ownerType(),
+                            e.ownerPartnerId(),
+                            e.originType() == OriginType.PRE_CUTOVER_DELIVERY));
+        }
+        if (!invalid.isEmpty()) {
+            throw new BusinessException(
+                    ErrorCode.EQUIPMENT_STATE_INVALID, null, "INV-21", Map.of("equipmentIds", invalid));
+        }
+        if (!later.isEmpty()) {
+            throw new BusinessException(ErrorCode.EQUIPMENT_DATE_ORDER, null, "INV-22", Map.of("equipmentIds", later));
+        }
+        return result;
+    }
+
+    @Override
+    public void recordExchange(List<Exchanged> exchanges, UUID actorId) {
+        Map<UUID, Equipment> byId =
+                lockRows(exchanges.stream().map(Exchanged::originalId).toList());
+        for (Exchanged exchange : exchanges) {
+            byId.get(exchange.originalId()).linkReplacement(exchange.replacementId(), actorId);
+        }
+        equipment.saveAllAndFlush(byId.values());
+        for (Exchanged exchange : exchanges) {
+            if (exchange.warrantyStart() == null && exchange.warrantyEnd() == null) {
+                warranties.inherit(exchange.originalId(), exchange.replacementId(), actorId);
+            } else {
+                warranties.inheritWithDates(
+                        exchange.originalId(),
+                        exchange.replacementId(),
+                        exchange.warrantyStart(),
+                        exchange.warrantyEnd(),
+                        exchange.reason(),
+                        actorId);
+            }
+        }
+    }
+
+    @Override
+    public void undoExchange(List<Exchanged> exchanges, UUID actorId) {
+        Map<UUID, Equipment> byId =
+                lockRows(exchanges.stream().map(Exchanged::originalId).toList());
+        for (Exchanged exchange : exchanges) {
+            byId.get(exchange.originalId()).unlinkReplacement(actorId);
+            warranties.removeInherited(exchange.originalId(), exchange.replacementId());
+        }
+        equipment.saveAllAndFlush(byId.values());
     }
 
     /** 재고에 있는 장비 상태 → 재고 상태 ({@link EquipmentStatus#inStock}의 반대). */

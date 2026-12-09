@@ -1,5 +1,6 @@
 package kr.co.unipoint.asset.project.application;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +11,8 @@ import java.util.stream.Collectors;
 import kr.co.unipoint.asset.project.api.TradeFulfillments;
 import kr.co.unipoint.asset.project.api.TradeLineAllocations;
 import kr.co.unipoint.asset.project.domain.TradeDocument;
+import kr.co.unipoint.asset.project.domain.TradeDocumentChange;
+import kr.co.unipoint.asset.project.domain.TradeDocumentChangeRepository;
 import kr.co.unipoint.asset.project.domain.TradeDocumentRepository;
 import kr.co.unipoint.asset.project.domain.TradeLine;
 import kr.co.unipoint.asset.project.domain.TradeRoute;
@@ -21,10 +24,15 @@ import org.springframework.stereotype.Component;
 class ProjectTradeFulfillments implements TradeFulfillments {
 
     private final TradeDocumentRepository documents;
+    private final TradeDocumentChangeRepository changes;
     private final ObjectProvider<TradeLineAllocations> allocations;
 
-    ProjectTradeFulfillments(TradeDocumentRepository documents, ObjectProvider<TradeLineAllocations> allocations) {
+    ProjectTradeFulfillments(
+            TradeDocumentRepository documents,
+            TradeDocumentChangeRepository changes,
+            ObjectProvider<TradeLineAllocations> allocations) {
         this.documents = documents;
+        this.changes = changes;
         this.allocations = allocations;
     }
 
@@ -63,6 +71,7 @@ class ProjectTradeFulfillments implements TradeFulfillments {
                                 line.id(),
                                 line.lineNo(),
                                 line.productId(),
+                                line.quantity(),
                                 line.route() == TradeRoute.DIRECT,
                                 line.fulfilledQuantity(),
                                 line.remainingQuantity(),
@@ -101,5 +110,34 @@ class ProjectTradeFulfillments implements TradeFulfillments {
         }
         document.reopenIfRemaining(actorId);
         documents.saveAndFlush(document);
+    }
+
+    @Override
+    public void refund(UUID documentId, List<LineFulfillment> refunds, String reason, UUID actorId) {
+        changeRefunded(documentId, refunds, -1, reason, actorId);
+    }
+
+    @Override
+    public void unrefund(UUID documentId, List<LineFulfillment> refunds, String reason, UUID actorId) {
+        changeRefunded(documentId, refunds, 1, reason, actorId);
+    }
+
+    /** 환불(−)·환불 취소(+): 품목 수량과 처리 수량을 같이 바꾸고 수량 변경을 이력에 남긴다. */
+    private void changeRefunded(UUID documentId, List<LineFulfillment> refunds, int sign, String reason, UUID actorId) {
+        TradeDocument document = documents
+                .findForUpdate(documentId)
+                .orElseThrow(() -> new IllegalStateException("잠근 문서가 없습니다: " + documentId));
+        Map<UUID, TradeLine> lineById =
+                document.lines().stream().collect(Collectors.toMap(TradeLine::id, Function.identity()));
+        List<TradeDocumentChange> recorded = new ArrayList<>();
+        for (LineFulfillment refund : refunds) {
+            TradeLine line = lineById.get(refund.tradeLineId());
+            int before = line.quantity();
+            document.changeRefunded(line, sign * refund.quantity(), actorId);
+            recorded.add(TradeDocumentChange.of(
+                    documentId, line.id(), "quantity", before, line.quantity(), reason, actorId));
+        }
+        documents.saveAndFlush(document);
+        changes.saveAll(recorded);
     }
 }

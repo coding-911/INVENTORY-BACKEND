@@ -17,6 +17,8 @@ import kr.co.unipoint.asset.inventory.api.InventoryCommands.Corrected;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.Correction;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
+import kr.co.unipoint.asset.inventory.api.SerialEquipments.DeliveryEvent;
+import kr.co.unipoint.asset.inventory.api.SerialEquipments.Exchanged;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.ReversalEvent;
 import kr.co.unipoint.asset.inventory.api.StockAllocations.ReversedStock;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
@@ -40,13 +42,26 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 처리 취소 (API 목록 "처리 취소", 재고 원장 처리 규칙 10절, INV-10·11·12). 원래 줄을 지우지 않고 반대 수량 줄을 원래 업무 날짜로 만든다(유형 REVERSAL,
- * 원래 묶음을 가리킴). 짝(이동·검수 판정)은 함께 취소하고, 출고는 묶음 전체만 취소한다(납품 회차를 함께 취소한다).
+ * 원래 묶음을 가리킴). 짝(이동·검수 판정·교체)은 함께 취소하고, 출고·고객 반품·교체해 주기·공급사 반품은 묶음 전체만 취소한다(납품·반품 기록을 함께
+ * 되돌린다).
  *
- * <p>장비는 원래 처리 전 자리로 되돌리고, 들여온 처리(초기 재고·입고)의 취소면 입고 취소로 끝낸다. 출처(거래 문서·납품)는 {@link
+ * <p>장비는 원래 처리 전 자리로 되돌리고, 들여온 처리(초기 재고·입고)의 취소면 입고 취소로 끝낸다. 고객에게서 돌려받은 장비(고객 반품·교체 회수)는 원래 묶음의
+ * 프로젝트·납품처로 다시 납품 완료가 되고, 교체해 주기 취소는 두 장비의 연결과 승계한 보증을 지운다. 출처(거래 문서·납품)는 {@link
  * TransactionReversals} 구현이 되돌린다.
  */
 @Service
 public class ReversalService {
+
+    /** 묶음 전체만 취소하는 처리. 납품·반품 기록이 묶음 단위다. */
+    private static final Set<TransactionType> WHOLE_ONLY = Set.of(
+            TransactionType.ISSUE,
+            TransactionType.CUSTOMER_RETURN,
+            TransactionType.EXCHANGE,
+            TransactionType.SUPPLIER_RETURN);
+
+    /** 고객에게서 장비를 돌려받은 처리. 취소하면 장비가 다시 납품 완료가 된다. */
+    private static final Set<TransactionType> FROM_CUSTOMER =
+            Set.of(TransactionType.CUSTOMER_RETURN, TransactionType.EXCHANGE);
 
     private final StockLedger ledger;
     private final StockTransactionRepository transactions;
@@ -79,7 +94,7 @@ public class ReversalService {
      * STOCK_NEGATIVE_ON_PAST_DATE}) → 장비 뒤 처리({@code REVERSAL_NOT_ALLOWED}).
      *
      * <p>{@code REVERSAL_NOT_ALLOWED}의 {@code details.reason}: {@code NOT_POSTED}(승인 대기·반려 묶음), {@code REVERSAL_LINE}(취소 묶음), {@code ALREADY_REVERSED}({@code
-     * lineIds}), {@code WHOLE_TRANSACTION_ONLY}(출고 일부), {@code LATER_TRANSACTIONS}({@code transactions}: 뒤 처리 id·번호·유형).
+     * lineIds}), {@code WHOLE_TRANSACTION_ONLY}(출고·고객 반품·교체해 주기·공급사 반품의 일부), {@code LATER_TRANSACTIONS}({@code transactions}: 뒤 처리 id·번호·유형).
      *
      * @param lineIds 비우면 아직 취소하지 않은 줄 전체
      * @param canCorrectRecords {@code RECORD_CORRECT}가 있으면 7일보다 지난 날짜와 실사 중 범위도 된다
@@ -181,7 +196,7 @@ public class ReversalService {
                 .collect(Collectors.toSet());
         List<LedgerEntry> selected = select(all, lineIds, reversed);
         boolean whole = selected.size() + reversed.size() == all.size();
-        if (type == TransactionType.ISSUE && selected.size() != all.size()) {
+        if (WHOLE_ONLY.contains(type) && selected.size() != all.size()) {
             throw notAllowed(null, Map.of("reason", "WHOLE_TRANSACTION_ONLY"));
         }
         Set<UUID> equipmentIds = selected.stream()
@@ -193,7 +208,13 @@ public class ReversalService {
         ledger.checkCounting(keys, canCorrectRecords);
 
         Reversal reversal = new Reversal(
-                transactionId, type.name(), original.sourceType(), original.sourceId(), whole, tradeLines(selected));
+                transactionId,
+                type.name(),
+                original.sourceType(),
+                original.sourceId(),
+                original.reasonCode(),
+                whole,
+                tradeLines(selected));
         sources.orderedStream().forEach(source -> source.lock(reversal));
         ledger.revertAllocations(transactionId, reversedStock(selected), actorId);
         StockPosting posting = new StockPosting();
@@ -216,6 +237,10 @@ public class ReversalService {
         }
         List<LedgerEntry> saved = ledger.write(lines);
         List<ReversalEvent> events = equipmentEvents(selected, saved, original, reason);
+        if (FROM_CUSTOMER.contains(type)) {
+            redeliver(events, selected, original, reason, actorId);
+            events = events.stream().filter(e -> e.toLocationId() != null).toList();
+        }
         Map<SerialKey, Pending> reusable = correcting ? reusable(selected, saved, events, original, reason) : Map.of();
         List<ReversalEvent> now = events.stream()
                 .filter(e -> reusable.values().stream()
@@ -226,6 +251,44 @@ public class ReversalService {
         }
         sources.orderedStream().forEach(source -> source.reversed(reversal, actorId));
         return new Reversed(transaction.id(), reversal.lines(), reusable);
+    }
+
+    /**
+     * 고객에게서 돌려받은 장비(나간 줄 없이 들어온 줄만 있음)를 원래 묶음의 프로젝트·납품처로 다시 납품 완료로 만든다. 교체해 주기면 회수 장비와 대체 장비의
+     * 연결·승계 보증을 먼저 지운다(대체 장비는 나간 줄의 자리로 돌아간다).
+     */
+    private void redeliver(
+            List<ReversalEvent> events,
+            List<LedgerEntry> selected,
+            StockTransaction original,
+            String reason,
+            UUID actorId) {
+        if (original.transactionType() == TransactionType.EXCHANGE) {
+            Map<UUID, UUID[]> byPair = new LinkedHashMap<>();
+            for (LedgerEntry entry : selected) {
+                UUID[] pair = byPair.computeIfAbsent(entry.pairId(), k -> new UUID[2]);
+                pair[entry.quantityDelta() > 0 ? 0 : 1] = entry.equipmentId();
+            }
+            equipments.undoExchange(
+                    byPair.values().stream()
+                            .map(p -> new Exchanged(p[0], p[1], null, null, reason))
+                            .toList(),
+                    actorId);
+        }
+        List<DeliveryEvent> deliveries = events.stream()
+                .filter(e -> e.toLocationId() == null)
+                .map(e -> new DeliveryEvent(
+                        e.equipmentId(),
+                        TransactionType.REVERSAL.name(),
+                        original.businessDate(),
+                        original.sourceId(),
+                        original.counterpartyPartnerId(),
+                        e.ledgerEntryId(),
+                        reason))
+                .toList();
+        if (!deliveries.isEmpty()) {
+            equipments.recordDelivery(deliveries, actorId);
+        }
     }
 
     /**

@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V30을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V32를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5(Flyway가 건 것 빼고)
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -694,6 +694,8 @@ CREATE TABLE delivery.delivery_returns (
     return_date date NOT NULL,
     transaction_id uuid,
     reason text,
+    cancelled_at timestamptz,
+    cancelled_by uuid,
     created_at timestamptz NOT NULL DEFAULT now(),
     created_by uuid NOT NULL,
     updated_at timestamptz,
@@ -1756,6 +1758,8 @@ COMMENT ON COLUMN delivery.delivery_returns.quantity IS '반품 수량';
 COMMENT ON COLUMN delivery.delivery_returns.return_date IS '반품일';
 COMMENT ON COLUMN delivery.delivery_returns.transaction_id IS '반품 입고 묶음';
 COMMENT ON COLUMN delivery.delivery_returns.reason IS '사유';
+COMMENT ON COLUMN delivery.delivery_returns.cancelled_at IS '취소 시각(처리 취소)';
+COMMENT ON COLUMN delivery.delivery_returns.cancelled_by IS '취소한 사람';
 COMMENT ON COLUMN delivery.delivery_returns.created_at IS '생성 시각';
 COMMENT ON COLUMN delivery.delivery_returns.created_by IS '생성자';
 COMMENT ON COLUMN delivery.delivery_returns.updated_at IS '수정 시각';

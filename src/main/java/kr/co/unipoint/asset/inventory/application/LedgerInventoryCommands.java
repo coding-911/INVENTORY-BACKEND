@@ -12,12 +12,32 @@ class LedgerInventoryCommands implements InventoryCommands {
 
     private final InventoryReceipts receipts;
     private final InventoryIssues issues;
+    private final InventoryReturns returns;
     private final ReversalService reversals;
 
-    LedgerInventoryCommands(InventoryReceipts receipts, InventoryIssues issues, ReversalService reversals) {
+    LedgerInventoryCommands(
+            InventoryReceipts receipts, InventoryIssues issues, InventoryReturns returns, ReversalService reversals) {
         this.receipts = receipts;
         this.issues = issues;
+        this.returns = returns;
         this.reversals = reversals;
+    }
+
+    @Override
+    public UUID customerReturn(
+            CustomerReturn customerReturn, String requestId, boolean canCorrectRecords, UUID actorId) {
+        return returns.customerReturn(customerReturn, requestId, canCorrectRecords, actorId);
+    }
+
+    @Override
+    public UUID exchange(Exchange exchange, String requestId, boolean canCorrectRecords, UUID actorId) {
+        return returns.exchange(exchange, requestId, canCorrectRecords, actorId);
+    }
+
+    @Override
+    public UUID supplierReturn(
+            SupplierReturn supplierReturn, String requestId, boolean canCorrectRecords, UUID actorId) {
+        return returns.supplierReturn(supplierReturn, requestId, canCorrectRecords, actorId);
     }
 
     @Override

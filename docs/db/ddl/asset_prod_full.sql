@@ -728,6 +728,8 @@ CREATE TABLE delivery.delivery_returns (
     return_date date NOT NULL,
     transaction_id uuid,
     reason text,
+    cancelled_at timestamptz,
+    cancelled_by uuid,
     created_at timestamptz NOT NULL DEFAULT now(),
     created_by uuid NOT NULL,
     updated_at timestamptz,
@@ -1869,6 +1871,8 @@ COMMENT ON COLUMN delivery.delivery_returns.quantity IS '반품 수량';
 COMMENT ON COLUMN delivery.delivery_returns.return_date IS '반품일';
 COMMENT ON COLUMN delivery.delivery_returns.transaction_id IS '반품 입고 묶음';
 COMMENT ON COLUMN delivery.delivery_returns.reason IS '사유';
+COMMENT ON COLUMN delivery.delivery_returns.cancelled_at IS '취소 시각(처리 취소)';
+COMMENT ON COLUMN delivery.delivery_returns.cancelled_by IS '취소한 사람';
 COMMENT ON COLUMN delivery.delivery_returns.created_at IS '생성 시각';
 COMMENT ON COLUMN delivery.delivery_returns.created_by IS '생성자';
 COMMENT ON COLUMN delivery.delivery_returns.updated_at IS '수정 시각';
