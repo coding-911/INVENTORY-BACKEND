@@ -127,6 +127,28 @@ class TransferApiTest {
         assertThat(result).bodyJson().extractingPath("$.data.invariant").isEqualTo("INV-03");
         assertThat(result).bodyJson().extractingPath("$.data.details.quantity").isEqualTo(2);
         assertThat(result).bodyJson().extractingPath("$.data.details.requested").isEqualTo(3);
+        // 여러 줄 처리에서 어느 재고인지 알리게 제품·위치 이름을 붙인다
+        String itemCode = jdbc.sql("SELECT item_code FROM product.products WHERE id = :id")
+                .param("id", product)
+                .query(String.class)
+                .single();
+        String locationCode = jdbc.sql("SELECT location_code FROM warehouse.locations WHERE id = :id")
+                .param("id", from)
+                .query(String.class)
+                .single();
+        assertThat(result).bodyJson().extractingPath("$.data.details.itemCode").isEqualTo(itemCode);
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.data.details.locationCode")
+                .isEqualTo(locationCode);
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.data.details.productName")
+                .isNotNull();
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.data.details.locationName")
+                .isNotNull();
         assertThat(fixtures.balance(product, from, "AVAILABLE")).isEqualTo(2);
     }
 
@@ -148,6 +170,10 @@ class TransferApiTest {
                 .bodyJson()
                 .extractingPath("$.data.details.date")
                 .isEqualTo(today().minusDays(1).toString());
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.data.details.locationCode")
+                .isNotNull();
     }
 
     @Test
