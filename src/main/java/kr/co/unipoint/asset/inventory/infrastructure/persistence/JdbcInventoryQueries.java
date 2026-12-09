@@ -462,7 +462,29 @@ class JdbcInventoryQueries implements InventoryQueries {
 
     @Override
     public List<LedgerLineView> findLines(UUID transactionId) {
-        return jdbc.sql(LINE_COLUMNS + LINE_FROM + "WHERE e.transaction_id = :id\nORDER BY e.line_no")
+        List<LedgerLineView> lines = jdbc.sql(
+                        LINE_COLUMNS + LINE_FROM + "WHERE e.transaction_id = :id\nORDER BY e.line_no")
+                .param("id", transactionId)
+                .query((rs, n) -> line(rs))
+                .list();
+        return lines.isEmpty() ? draftLines(transactionId) : lines;
+    }
+
+    /** 승인 대기·반려 묶음의 요청 줄. 원장 줄과 같은 모양으로 주고 제품 번호·이름은 지금 값이다. */
+    private List<LedgerLineView> draftLines(UUID transactionId) {
+        return jdbc.sql("""
+                        SELECT e.id, e.transaction_id, e.line_no, e.product_id, p.item_code, p.product_name, e.location_id,
+                               l.location_code, l.location_name, l.location_type, e.stock_condition, e.owner_type,
+                               e.owner_partner_id, op.partner_name AS op_name, e.quantity_delta, e.equipment_id,
+                               NULL::uuid AS pair_id, NULL::uuid AS trade_line_id, NULL::uuid AS reversal_of_entry_id,
+                               p.item_code AS item_code_snapshot, p.product_name AS product_name_snapshot, NULL AS note
+                        FROM inventory.draft_lines e
+                        JOIN product.products p ON p.id = e.product_id
+                        JOIN warehouse.locations l ON l.id = e.location_id
+                        LEFT JOIN partner.partners op ON op.id = e.owner_partner_id
+                        WHERE e.transaction_id = :id
+                        ORDER BY e.line_no
+                        """)
                 .param("id", transactionId)
                 .query((rs, n) -> line(rs))
                 .list();

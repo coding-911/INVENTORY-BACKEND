@@ -12,14 +12,19 @@ import kr.co.unipoint.asset.product.api.ProductSnapshot;
 import org.hibernate.annotations.UuidGenerator;
 
 /**
- * 처리 묶음 ({@code inventory.stock_transactions}, 테이블 정의서 4.1). 원장 줄({@link LedgerEntry})의 머리다. 바로 확정(POSTED)으로 만든다. 승인이 필요한
- * 처리의 작성 중(DRAFT)은 승인 기능(⑪)에서 더한다.
+ * 처리 묶음 ({@code inventory.stock_transactions}, 테이블 정의서 4.1). 원장 줄({@link LedgerEntry})의 머리다. 보통 바로 확정(POSTED)으로 만든다.
+ * 승인이 필요한 처리(폐기)는 승인 대기(DRAFT)로 만들고 요청 줄({@link DraftLine})만 두었다가, 승인하면 확정하고 원장 줄을 쓰고 반려하면 반려(REJECTED)로
+ * 남긴다.
  */
 @Entity
 @Table(schema = "inventory", name = "stock_transactions")
 public class StockTransaction {
 
     private static final String POSTED = "POSTED";
+
+    private static final String DRAFT = "DRAFT";
+
+    private static final String REJECTED = "REJECTED";
 
     @Id
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
@@ -92,6 +97,62 @@ public class StockTransaction {
         transaction.postedAt = now;
         transaction.postedBy = actorId;
         return transaction;
+    }
+
+    /**
+     * 승인 대기 묶음. 원장 줄 없이 요청 줄만 둔다. 승인하면 {@link #approve}로 확정한다.
+     *
+     * @param businessDate 요청한 날. 승인하면 승인한 날로 바뀐다
+     */
+    public static StockTransaction draft(
+            TransactionType type,
+            String transactionNo,
+            LocalDate businessDate,
+            String requestId,
+            String note,
+            UUID actorId) {
+        StockTransaction transaction = posted(type, transactionNo, businessDate, requestId, note, actorId);
+        transaction.status = DRAFT;
+        transaction.postedAt = null;
+        transaction.postedBy = null;
+        return transaction;
+    }
+
+    /**
+     * 승인 대기 묶음을 승인해 확정한다. 업무 날짜는 승인한 날이 된다(3단계 확정 결정 ⑧). 원장 줄은 이 뒤에 쓴다.
+     *
+     * @throws IllegalStateException 승인 대기가 아니면
+     */
+    public void approve(LocalDate approvedDate, UUID approverId) {
+        requireDraft();
+        Instant now = Instant.now();
+        this.businessDate = approvedDate;
+        this.status = POSTED;
+        this.approvedBy = approverId;
+        this.approvedAt = now;
+        this.postedAt = now;
+        this.postedBy = approverId;
+    }
+
+    /**
+     * 승인 대기 묶음을 반려로 끝낸다. 원장 줄 없이 요청 줄과 함께 남는다.
+     *
+     * @throws IllegalStateException 승인 대기가 아니면
+     */
+    public void reject() {
+        requireDraft();
+        this.status = REJECTED;
+    }
+
+    private void requireDraft() {
+        if (!DRAFT.equals(status)) {
+            throw new IllegalStateException("승인 대기 묶음이 아닙니다: " + id);
+        }
+    }
+
+    /** 확정된 묶음인지. 승인 대기·반려 묶음에는 원장 줄이 없다. */
+    public boolean posted() {
+        return POSTED.equals(status);
     }
 
     /**
@@ -187,7 +248,12 @@ public class StockTransaction {
         return transactionNo;
     }
 
-    /** {@code DRAFT}·{@code POSTED}. */
+    /** 사유. 없으면 null. */
+    public String reason() {
+        return reason;
+    }
+
+    /** {@code DRAFT}(승인 대기)·{@code POSTED}(확정)·{@code REJECTED}(반려). */
     public String status() {
         return status;
     }

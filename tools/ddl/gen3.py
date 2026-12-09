@@ -52,8 +52,8 @@ CORE = {
 }
 
 # ---------------------------------------------------------------- 나중 Flyway 마이그레이션이 처음부터 건 제약 (v1에 포함)
-# 개발을 시작한 뒤 DB 구조의 원본은 Flyway다. 아래는 V3·V5·V9–V23·V25–V27·V29·V30이 이미 걸었으므로(V24는 데이터만 고침) v2로 미루지 않는다.
-# 그래서 v1 파일 = Flyway V1~V30을 적용한 DB와 같은 구조다 (verify.sh가 비교).
+# 개발을 시작한 뒤 DB 구조의 원본은 Flyway다. 아래는 V3·V5·V9–V23·V25–V27·V29–V31이 이미 걸었으므로(V24는 데이터만 고침) v2로 미루지 않는다.
+# 그래서 v1 파일 = Flyway V1~V31을 적용한 DB와 같은 구조다 (verify.sh가 비교).
 APPLIED = {
     "ux_spring_session_session_id": "세션 ID로 세션 1개를 찾는다(V3, Spring Session JDBC)",
     "ck_roles_code": "역할 코드는 대문자·숫자·밑줄(V5, #106)",
@@ -91,6 +91,11 @@ APPLIED = {
     "uq_bundle_components_bundle_id_product_id": "한 묶음에 같은 구성품은 한 줄(V29, 테이블 정의서 3.5)",
     "ck_deliveries_3": "묶음 납품은 세트 수 > 0, 아니면 둘 다 빈칸(V29, #90)",
     "ck_delivery_bundle_components_1": "납품 회차 묶음 구성의 세트당 수량 > 0(V30, #90)",
+    "uq_draft_lines_transaction_id_line_no": "승인 대기 요청 줄 번호는 묶음 안에서 하나(V31, 테이블 정의서 4.1)",
+    "ck_draft_lines_1": "승인 대기 요청 줄 재고 상태 값(V31)",
+    "ck_draft_lines_2": "승인 대기 요청 줄 소유 값(V31)",
+    "ck_draft_lines_3": "승인 대기 요청 줄 타사 소유는 업체 필수(V31)",
+    "ck_draft_lines_4": "승인 대기 요청 줄 수량 증감 <> 0(V31)",
 }
 
 # 보강 제안 중 Flyway가 이미 건 것 (v1에 포함, v2에서 뺀다)

@@ -26,6 +26,9 @@ public class EquipmentEvent {
     /** 직납 취소 이력 유형. */
     public static final String DIRECT_DELIVERY_CANCELLED = "DIRECT_DELIVERY_CANCELLED";
 
+    /** 현장 수리 이력 유형. */
+    public static final String FIELD_REPAIR = "FIELD_REPAIR";
+
     @Id
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
@@ -135,6 +138,23 @@ public class EquipmentEvent {
     }
 
     /**
+     * 현장 수리 (재고 원장 처리 규칙 5.7). 재고·상태·위치는 그대로라 비우고 날짜와 내용만 남긴다.
+     *
+     * @param businessDate 고친 날
+     * @param note 고친 내용
+     */
+    public static EquipmentEvent fieldRepair(UUID equipmentId, LocalDate businessDate, String note, UUID actorId) {
+        EquipmentEvent event = new EquipmentEvent();
+        event.equipmentId = equipmentId;
+        event.eventType = FIELD_REPAIR;
+        event.businessDate = businessDate;
+        event.note = note;
+        event.createdAt = Instant.now();
+        event.createdBy = actorId;
+        return event;
+    }
+
+    /**
      * 원장 줄 하나에 따른 이력. 새로 만든 장비면 이전 상태·위치가 null이다.
      *
      * @param eventType 처리 유형(예: {@code OPENING}, {@code TRANSFER})
@@ -163,5 +183,9 @@ public class EquipmentEvent {
         event.createdAt = Instant.now();
         event.createdBy = actorId;
         return event;
+    }
+
+    public UUID id() {
+        return id;
     }
 }

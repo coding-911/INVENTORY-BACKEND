@@ -30,7 +30,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * 승인·확인 대기함과 알림 (API 목록 "승인·확인 대기함 목록", "승인·확인 요청 상세", "승인", "반려", "확인 (사후 확인)", "내 알림 목록", "알림 읽음 표시",
- * INV-77). 승인 종류 요청은 받는 기능이 아직 없는 종류(폐기)로 행을 직접 넣고, 대상 모듈은 {@link TargetModule}로 대신한다. 실사 차이는
+ * INV-77). 승인 종류 요청은 받는 기능이 아직 없는 종류(대여 출고)로 행을 직접 넣고, 대상 모듈은 {@link TargetModule}로 대신한다. 실사 차이는
  * StockCountApiTest가 본다.
  */
 @SpringBootTest
@@ -329,11 +329,11 @@ class ReviewApiTest {
                         fixtures.internalLocation()));
     }
 
-    /** 승인 종류(폐기) 요청. 폐기 기능 전이라 행을 넣는다. */
+    /** 승인 종류(대여 출고) 요청. 대여 출고 기능 전이라 행을 넣는다. */
     private UUID approvalRequest(UUID target) {
         return jdbc.sql("""
                         INSERT INTO admin.review_requests (request_type, target_type, target_id, summary, requested_by)
-                        VALUES ('DISPOSAL', 'EQUIPMENT', :target, '폐기', :by) RETURNING id
+                        VALUES ('LOAN_OUT', 'LOAN_DOCUMENT', :target, '대여 출고', :by) RETURNING id
                         """)
                 .param("target", target)
                 .param("by", operatorId)

@@ -72,6 +72,36 @@ public interface SerialEquipments {
     void recordRemoval(List<RemovalEvent> events, UUID actorId);
 
     /**
+     * 수리 받기에서 다른 시리얼로 돌아온 장비(재고 원장 처리 규칙 5.4). 원래 장비를 교체됨으로 끝내고(재고 자리를 비움) 새 장비와 잇고({@code
+     * replaced_by_equipment_id}), 원래 장비의 보증이 있으면 새 장비로 승계한다({@code inherited_from_equipment_id}). 새 장비는 {@link #create}와
+     * {@link #recordLedger}로 먼저 만들고, 원래 장비는 {@link #lockAt}으로 먼저 본다. 원장 줄을 저장한 뒤 부른다.
+     */
+    void recordReplacement(List<Replacement> replacements, UUID actorId);
+
+    /** 폐기 원장 줄(−1)을 저장한 뒤 부른다. 장비를 폐기로 끝내고 재고 자리를 비우고 이력을 남긴다. 장비는 {@link #lockAt}으로 먼저 본다. */
+    void recordDisposal(List<EndEvent> events, UUID actorId);
+
+    /**
+     * 다른 장비로 바뀐 장비.
+     *
+     * @param ledgerEntryId 원래 장비가 나간(−1) 원장 줄
+     */
+    record Replacement(
+            UUID equipmentId,
+            UUID newEquipmentId,
+            String eventType,
+            LocalDate businessDate,
+            UUID ledgerEntryId,
+            String note) {}
+
+    /**
+     * 재고에서 나가 끝나는 장비.
+     *
+     * @param ledgerEntryId 장비가 나간(−1) 원장 줄
+     */
+    record EndEvent(UUID equipmentId, String eventType, LocalDate businessDate, UUID ledgerEntryId, String note) {}
+
+    /**
      * 시리얼로 찾은 장비.
      *
      * @param lost 분실(LOST)이면 true

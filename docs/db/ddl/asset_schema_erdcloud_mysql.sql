@@ -249,7 +249,7 @@ CREATE TABLE `stock_transactions` (
     `transaction_no` VARCHAR(30) NOT NULL COMMENT '처리 번호',
     `transaction_type` VARCHAR(30) NOT NULL COMMENT '처리 유형',
     `business_date` DATE NOT NULL COMMENT '업무 날짜',
-    `status` VARCHAR(10) NOT NULL DEFAULT 'DRAFT' COMMENT '상태(임시/확정)',
+    `status` VARCHAR(10) NOT NULL DEFAULT 'DRAFT' COMMENT '상태(승인 대기/확정/반려)',
     `request_id` VARCHAR(64) NOT NULL COMMENT '중복 요청 방지 키',
     `related_transaction_id` CHAR(36) NULL COMMENT '취소·정정 원본 묶음',
     `source_type` VARCHAR(30) NULL COMMENT '출처 유형',
@@ -271,7 +271,7 @@ CREATE TABLE `stock_transactions` (
     CONSTRAINT `fk_stock_transactions_related_transaction_id` FOREIGN KEY (`related_transaction_id`) REFERENCES `stock_transactions` (`id`),
     CONSTRAINT `fk_stock_transactions_counterparty_partner_id` FOREIGN KEY (`counterparty_partner_id`) REFERENCES `partners` (`id`),
     CONSTRAINT `ck_stock_transactions_1` CHECK (transaction_type IN ('OPENING', 'RECEIPT', 'UNPLANNED_RECEIPT', 'ISSUE', 'TRANSFER', 'ADJUSTMENT', 'CUSTOMER_RETURN', 'INSPECTION_RESULT', 'SUPPLIER_RETURN', 'REPAIR_OUT', 'REPAIR_IN', 'EXCHANGE', 'DISPOSAL', 'LOAN_IN_RECEIPT', 'LOAN_IN_REPAY', 'LOAN_IN_RETURN', 'TEMP_INSTALL', 'LOAN_OUT_ISSUE', 'LOAN_OUT_RETURN', 'LOAN_OUT_SETTLE', 'OWNERSHIP_TRANSFER', 'REVERSAL')),
-    CONSTRAINT `ck_stock_transactions_2` CHECK (status IN ('DRAFT', 'POSTED'))
+    CONSTRAINT `ck_stock_transactions_2` CHECK (status IN ('DRAFT', 'POSTED', 'REJECTED'))
 ) COMMENT = '[inventory] 처리 묶음(원장 헤더)';
 
 CREATE TABLE `ledger_entries` (
@@ -309,6 +309,30 @@ CREATE TABLE `ledger_entries` (
     CONSTRAINT `ck_ledger_entries_3` CHECK ((owner_type = 'OWN' AND owner_partner_id IS NULL) OR (owner_type = 'THIRD_PARTY' AND owner_partner_id IS NOT NULL)),
     CONSTRAINT `ck_ledger_entries_4` CHECK (quantity_delta <> 0)
 ) COMMENT = '[inventory] 재고 원장(INSERT 전용)';
+
+CREATE TABLE `draft_lines` (
+    `id` CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)',
+    `transaction_id` CHAR(36) NOT NULL COMMENT '처리 묶음(승인 대기)',
+    `line_no` INT NOT NULL COMMENT '행 번호',
+    `product_id` CHAR(36) NOT NULL COMMENT '제품',
+    `location_id` CHAR(36) NOT NULL COMMENT '위치',
+    `stock_condition` VARCHAR(20) NOT NULL COMMENT '재고 상태',
+    `owner_type` VARCHAR(20) NOT NULL DEFAULT 'OWN' COMMENT '소유 구분(자사/타사)',
+    `owner_partner_id` CHAR(36) NULL COMMENT '타사 소유 업체',
+    `quantity_delta` INT NOT NULL COMMENT '승인하면 쓸 수량 증감',
+    `equipment_id` CHAR(36) NULL COMMENT '개별 장비',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_draft_lines_transaction_id_line_no` (`transaction_id`, `line_no`),
+    CONSTRAINT `fk_draft_lines_transaction_id` FOREIGN KEY (`transaction_id`) REFERENCES `stock_transactions` (`id`),
+    CONSTRAINT `fk_draft_lines_product_id` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`),
+    CONSTRAINT `fk_draft_lines_location_id` FOREIGN KEY (`location_id`) REFERENCES `locations` (`id`),
+    CONSTRAINT `fk_draft_lines_owner_partner_id` FOREIGN KEY (`owner_partner_id`) REFERENCES `partners` (`id`),
+    CONSTRAINT `fk_draft_lines_equipment_id` FOREIGN KEY (`equipment_id`) REFERENCES `equipment` (`id`),
+    CONSTRAINT `ck_draft_lines_1` CHECK (stock_condition IN ('AVAILABLE', 'INSPECTION', 'DEFECTIVE', 'IN_REPAIR')),
+    CONSTRAINT `ck_draft_lines_2` CHECK (owner_type IN ('OWN', 'THIRD_PARTY')),
+    CONSTRAINT `ck_draft_lines_3` CHECK ((owner_type = 'OWN' AND owner_partner_id IS NULL) OR (owner_type = 'THIRD_PARTY' AND owner_partner_id IS NOT NULL)),
+    CONSTRAINT `ck_draft_lines_4` CHECK (quantity_delta <> 0)
+) COMMENT = '[inventory] 승인 대기 처리의 요청 줄';
 
 CREATE TABLE `stock_balances` (
     `id` CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)',
