@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V29을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V30을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5(Flyway가 건 것 빼고)
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -659,6 +659,14 @@ CREATE TABLE delivery.delivery_lines (
     CONSTRAINT ck_delivery_lines_2 CHECK (returned_quantity >= 0 AND returned_quantity <= quantity)
 );
 
+CREATE TABLE delivery.delivery_bundle_components (
+    delivery_id uuid NOT NULL,
+    product_id uuid NOT NULL,
+    quantity_per_set integer NOT NULL,
+    CONSTRAINT pk_delivery_bundle_components PRIMARY KEY (delivery_id, product_id),
+    CONSTRAINT ck_delivery_bundle_components_1 CHECK (quantity_per_set > 0)
+);
+
 CREATE TABLE delivery.delivery_returns (
     id uuid NOT NULL DEFAULT uuidv7(),
     delivery_line_id uuid,
@@ -1003,6 +1011,8 @@ ALTER TABLE delivery.delivery_lines ADD CONSTRAINT fk_delivery_lines_sales_line_
 ALTER TABLE delivery.delivery_lines ADD CONSTRAINT fk_delivery_lines_purchase_line_id FOREIGN KEY (purchase_line_id) REFERENCES project.trade_lines (id);
 ALTER TABLE delivery.delivery_lines ADD CONSTRAINT fk_delivery_lines_loan_line_id FOREIGN KEY (loan_line_id) REFERENCES loan.loan_lines (id);
 ALTER TABLE delivery.delivery_lines ADD CONSTRAINT fk_delivery_lines_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment.equipment (id);
+ALTER TABLE delivery.delivery_bundle_components ADD CONSTRAINT fk_delivery_bundle_components_delivery_id FOREIGN KEY (delivery_id) REFERENCES delivery.deliveries (id);
+ALTER TABLE delivery.delivery_bundle_components ADD CONSTRAINT fk_delivery_bundle_components_product_id FOREIGN KEY (product_id) REFERENCES product.products (id);
 ALTER TABLE delivery.delivery_returns ADD CONSTRAINT fk_delivery_returns_delivery_line_id FOREIGN KEY (delivery_line_id) REFERENCES delivery.delivery_lines (id);
 ALTER TABLE delivery.delivery_returns ADD CONSTRAINT fk_delivery_returns_equipment_id FOREIGN KEY (equipment_id) REFERENCES equipment.equipment (id);
 ALTER TABLE delivery.delivery_returns ADD CONSTRAINT fk_delivery_returns_transaction_id FOREIGN KEY (transaction_id) REFERENCES inventory.stock_transactions (id);
@@ -1117,6 +1127,7 @@ CREATE INDEX ix_delivery_lines_sales_line_id ON delivery.delivery_lines (sales_l
 CREATE INDEX ix_delivery_lines_purchase_line_id ON delivery.delivery_lines (purchase_line_id);
 CREATE INDEX ix_delivery_lines_loan_line_id ON delivery.delivery_lines (loan_line_id);
 CREATE INDEX ix_delivery_lines_equipment_id ON delivery.delivery_lines (equipment_id);
+CREATE INDEX ix_delivery_bundle_components_product_id ON delivery.delivery_bundle_components (product_id);
 CREATE INDEX ix_delivery_returns_delivery_line_id ON delivery.delivery_returns (delivery_line_id);
 CREATE INDEX ix_delivery_returns_equipment_id ON delivery.delivery_returns (equipment_id);
 CREATE INDEX ix_delivery_returns_transaction_id ON delivery.delivery_returns (transaction_id);
@@ -1694,6 +1705,10 @@ COMMENT ON COLUMN delivery.delivery_lines.loan_line_id IS '차입 직납 대차 
 COMMENT ON COLUMN delivery.delivery_lines.equipment_id IS '개별 장비';
 COMMENT ON COLUMN delivery.delivery_lines.returned_quantity IS '반품 수량';
 COMMENT ON COLUMN delivery.delivery_lines.note IS '비고';
+COMMENT ON TABLE delivery.delivery_bundle_components IS '납품 회차 묶음 구성';
+COMMENT ON COLUMN delivery.delivery_bundle_components.delivery_id IS '납품 회차';
+COMMENT ON COLUMN delivery.delivery_bundle_components.product_id IS '구성품';
+COMMENT ON COLUMN delivery.delivery_bundle_components.quantity_per_set IS '세트당 수량';
 COMMENT ON TABLE delivery.delivery_returns IS '고객 반품';
 COMMENT ON COLUMN delivery.delivery_returns.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN delivery.delivery_returns.delivery_line_id IS '납품 품목';
@@ -2019,6 +2034,7 @@ COMMIT;
 --   ux_bundles_bundle_code                     구성 묶음 코드는 삭제된 것까지 하나(V29, ADR-13)
 --   uq_bundle_components_bundle_id_product_id  한 묶음에 같은 구성품은 한 줄(V29, 테이블 정의서 3.5)
 --   ck_deliveries_3                            묶음 납품은 세트 수 > 0, 아니면 둘 다 빈칸(V29, #90)
+--   ck_delivery_bundle_components_1            납품 회차 묶음 구성의 세트당 수량 > 0(V30, #90)
 --   ux_allocations_active_equipment            장비 1대에 활성 배정 1건(V25, INV-24)
 --   ck_allocations_equipment_unit              시리얼 장비 배정은 수량 1(V25, INV-19)
 

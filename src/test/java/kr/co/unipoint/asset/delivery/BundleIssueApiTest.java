@@ -88,6 +88,12 @@ class BundleIssueApiTest {
                 .bodyJson()
                 .extractingPath("$.data.delivery.componentShortage")
                 .isEqualTo(false);
+        assertThat(result)
+                .bodyJson()
+                .extractingPath(
+                        "$.data.delivery.bundleComponents[?(@.product.id == '%s')].quantityPerSet".formatted(battery))
+                .asArray()
+                .containsExactly(4);
         assertThat(fixtures.balance(battery, location, "AVAILABLE")).isEqualTo(32);
         String id = read(result, "$.data.delivery.id");
         MvcTestResult detail = fixtures.get(operator, "/api/v1/delivery/{id}", id);
@@ -112,6 +118,45 @@ class BundleIssueApiTest {
         String id = read(result, "$.data.delivery.id");
         MvcTestResult detail = fixtures.get(operator, "/api/v1/delivery/{id}", id);
         assertThat(detail).bodyJson().extractingPath("$.data.componentShortage").isEqualTo(true);
+    }
+
+    @Test
+    void 정정은_원래_회차의_구성으로_검사해_묶음이_바뀌거나_사용_중지돼도_된다() {
+        MvcTestResult issued = issue(2, 2, 5);
+        String transactionId = read(issued, "$.data.delivery.transactionId");
+        // 납품 뒤 배터리를 묶음에서 빼고, UPS 세트당 수량을 바꾸고, 묶음을 사용 중지한다.
+        jdbc.sql("DELETE FROM product.bundle_components WHERE bundle_id = :id AND product_id = :battery")
+                .param("id", bundle)
+                .param("battery", battery)
+                .update();
+        jdbc.sql("UPDATE product.bundle_components SET quantity_per_set = 5 WHERE bundle_id = :id")
+                .param("id", bundle)
+                .update();
+        fixtures.set("product.bundles", bundle, "is_active = false");
+
+        MvcTestResult over = correct(transactionId, 2, 2, 9);
+        assertThat(over).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(over).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("EXCEEDS_SET");
+
+        MvcTestResult corrected = correct(transactionId, 2, 2, 8);
+        assertThat(corrected).hasStatus(HttpStatus.CREATED);
+        assertThat(corrected)
+                .bodyJson()
+                .extractingPath("$.data.delivery.componentShortage")
+                .isEqualTo(false);
+        assertThat(corrected)
+                .bodyJson()
+                .extractingPath(
+                        "$.data.delivery.bundleComponents[?(@.product.id == '%s')].quantityPerSet".formatted(ups))
+                .asArray()
+                .containsExactly(1);
+        assertThat(corrected)
+                .bodyJson()
+                .extractingPath(
+                        "$.data.delivery.bundleComponents[?(@.product.id == '%s')].quantityPerSet".formatted(battery))
+                .asArray()
+                .containsExactly(4);
+        assertThat(fulfilled(batteryLine)).isEqualTo(8);
     }
 
     @Test
@@ -167,6 +212,24 @@ class BundleIssueApiTest {
     private MvcTestResult issue(int sets, int upsQuantity, int batteryQuantity) {
         return fixtures.post(operator, ISSUE, """
                 {"businessDate":"%s","tradeDocumentId":"%s","place":"현장","bundle":{"bundleId":"%s","setQuantity":%d},
+                 "lines":[{"tradeLineId":"%s","locationId":"%s","quantity":%d},
+                          {"tradeLineId":"%s","locationId":"%s","quantity":%d}]}
+                """.formatted(
+                        today(),
+                        document,
+                        bundle,
+                        sets,
+                        upsLine,
+                        location,
+                        upsQuantity,
+                        batteryLine,
+                        location,
+                        batteryQuantity));
+    }
+
+    private MvcTestResult correct(String transactionId, int sets, int upsQuantity, int batteryQuantity) {
+        return fixtures.post(operator, ISSUE + "/" + transactionId + "/correction", """
+                {"reason":"수량 정정","businessDate":"%s","tradeDocumentId":"%s","bundle":{"bundleId":"%s","setQuantity":%d},
                  "lines":[{"tradeLineId":"%s","locationId":"%s","quantity":%d},
                           {"tradeLineId":"%s","locationId":"%s","quantity":%d}]}
                 """.formatted(

@@ -55,19 +55,22 @@ public class IssueService {
     /**
      * 검사 순서: 문서(없음 400, 매출이 아님 {@code TRADE_LINE_MISMATCH}, 작성 중 {@code TRADE_DOCUMENT_STATE_INVALID}, 완료·취소 {@code
      * TRADE_LINE_CLOSED}) → 품목(문서에 없음 400, 마감 {@code TRADE_LINE_CLOSED}, 직납 {@code TRADE_LINE_MISMATCH}) → 잔량({@code
-     * DELIVERY_EXCEEDS_REMAINING}) → 구성 묶음 납품이면 묶음({@link #checkBundle}) → 재고 처리(업무 날짜·제품·장비 수·위치·실사 잠금·재고·장비, {@link InventoryCommands#issue}).
+     * DELIVERY_EXCEEDS_REMAINING}) → 구성 묶음 납품이면 묶음({@link #bundleComponents}, {@link #checkBundle}) → 재고 처리(업무 날짜·제품·장비 수·위치·실사 잠금·재고·장비, {@link InventoryCommands#issue}).
      *
      * @param canCorrectRecords {@code RECORD_CORRECT}가 있으면 7일보다 지난 날짜와 실사 중 범위도 된다
      * @return 만든 납품 회차 id
      */
     @Transactional
     public UUID issue(IssueCommand command, String requestId, boolean canCorrectRecords, UUID actorId) {
-        return issue(command, requestId, canCorrectRecords, actorId, Map.of()).id();
+        return issue(command, requestId, canCorrectRecords, actorId, Map.of(), null)
+                .id();
     }
 
     /**
      * 창고 출고 정정 (API 목록 "창고 출고 정정"). 원래 출고를 묶음 전체 취소하고(납품 회차 취소) 같은 트랜잭션에서 {@code command}로 다시 출고한다(새 납품
      * 회차, {@link InventoryCommands#correct}). 같은 문서면 잔량 마감된 품목과 완료된 문서에도 취소로 되돌린 수량까지 다시 낼 수 있다.
+     *
+     * <p>원래 회차와 같은 구성 묶음으로 다시 내면 묶음은 원래 회차에 남긴 구성으로 검사한다. 그 뒤 묶음 구성이 바뀌었거나 사용 중지돼도 정정할 수 있다.
      *
      * <p>검사 순서: 원래 출고(없음·출고 아님 404) → 처리 취소의 검사 → 창고 출고의 검사({@link #issue}).
      *
@@ -89,7 +92,8 @@ public class IssueService {
                             requestId,
                             canCorrectRecords,
                             actorId,
-                            ReceiptService.sameDocument(correction, command.tradeDocumentId()));
+                            ReceiptService.sameDocument(correction, command.tradeDocumentId()),
+                            deliveries.findByTransactionId(transactionId).orElse(null));
                     return delivery[0].transactionId();
                 });
         return new CorrectedIssue(corrected.reversalId(), delivery[0].id());
@@ -98,13 +102,17 @@ public class IssueService {
     /** @param deliveryId 다시 출고한 납품 회차 */
     public record CorrectedIssue(UUID reversalId, UUID deliveryId) {}
 
-    /** @param correcting 정정이면 거래 품목마다 취소로 되돌린 수량. 그만큼은 마감된 품목·완료 문서에도 낸다 */
+    /**
+     * @param correcting 정정이면 거래 품목마다 취소로 되돌린 수량. 그만큼은 마감된 품목·완료 문서에도 낸다
+     * @param original 정정이면 원래 납품 회차. 아니면 null
+     */
     private Delivery issue(
             IssueCommand command,
             String requestId,
             boolean canCorrectRecords,
             UUID actorId,
-            Map<UUID, Integer> correcting) {
+            Map<UUID, Integer> correcting,
+            Delivery original) {
         FulfillmentDocument document = documents
                 .lock(command.tradeDocumentId())
                 .orElseThrow(() -> BusinessException.invalidField("tradeDocumentId", "NOT_FOUND", "없는 문서입니다"));
@@ -148,7 +156,8 @@ public class IssueService {
             }
         }
 
-        Boolean shortage = command.bundle() == null ? null : checkBundle(command.bundle(), lines, lineById);
+        Map<UUID, Integer> components = command.bundle() == null ? null : bundleComponents(command.bundle(), original);
+        Boolean shortage = components == null ? null : checkBundle(command.bundle(), components, lines, lineById);
 
         Issue issue = new Issue(
                 command.businessDate(),
@@ -190,7 +199,7 @@ public class IssueService {
                 command.note(),
                 actorId);
         if (shortage != null) {
-            delivery.bundle(command.bundle().bundleId(), command.bundle().setQuantity(), shortage);
+            delivery.bundle(command.bundle().bundleId(), command.bundle().setQuantity(), components, shortage);
         }
         for (IssueCommand.Line line : lines) {
             UUID productId = lineById.get(line.tradeLineId()).productId();
@@ -206,14 +215,15 @@ public class IssueService {
     }
 
     /**
-     * 구성 묶음 납품 검사(#90). 묶음 행을 공유 잠금해 처리하는 동안 구성이 바뀌거나 묶음이 지워지지 않게 한다. 검사 순서: 묶음(없거나 삭제됨·사용 중지·구성품
-     * 없음 400 {@code VALIDATION_FAILED}) → 품목마다 묶음의 구성품인지 → 구성품마다 세트당 수량 × 세트 수 이하인지(더 많으면 400 {@code
-     * VALIDATION_FAILED}). 덜 보낸 수량은 매출 잔량으로 남는다.
+     * 검사할 묶음 구성(#90). 정정에서 원래 회차와 같은 묶음이면 원래 회차에 남긴 구성이다. 아니면 묶음 행을 공유 잠금해 처리하는 동안 구성이 바뀌거나 묶음이
+     * 지워지지 않게 하고 지금 구성을 쓴다: 없거나 삭제됨·사용 중지·구성품 없음 400 {@code VALIDATION_FAILED}.
      *
-     * @return 구성품을 하나라도 세트당 수량 × 세트 수보다 적게 보냈는지(빠진 구성품 포함)
+     * @return 구성품 id → 세트당 수량
      */
-    private boolean checkBundle(
-            IssueCommand.Bundle bundle, List<IssueCommand.Line> lines, Map<UUID, FulfillmentLine> lineById) {
+    private Map<UUID, Integer> bundleComponents(IssueCommand.Bundle bundle, Delivery original) {
+        if (original != null && bundle.bundleId().equals(original.bundleId())) {
+            return original.bundleComponents();
+        }
         BundleSnapshot snapshot = products.lockBundle(bundle.bundleId())
                 .orElseThrow(() -> BusinessException.invalidField("bundle.bundleId", "NOT_FOUND", "없는 묶음입니다"));
         if (!snapshot.active()) {
@@ -222,11 +232,26 @@ public class IssueService {
         if (snapshot.components().isEmpty()) {
             throw BusinessException.invalidField("bundle.bundleId", "NO_COMPONENTS", "구성품이 없는 묶음입니다");
         }
+        return snapshot.components();
+    }
+
+    /**
+     * 구성 묶음 납품 검사(#90). 검사 순서: 품목마다 묶음의 구성품인지 → 구성품마다 세트당 수량 × 세트 수 이하인지(더 많으면 400 {@code
+     * VALIDATION_FAILED}). 덜 보낸 수량은 매출 잔량으로 남는다.
+     *
+     * @param components 구성품 id → 세트당 수량({@link #bundleComponents})
+     * @return 구성품을 하나라도 세트당 수량 × 세트 수보다 적게 보냈는지(빠진 구성품 포함)
+     */
+    private static boolean checkBundle(
+            IssueCommand.Bundle bundle,
+            Map<UUID, Integer> components,
+            List<IssueCommand.Line> lines,
+            Map<UUID, FulfillmentLine> lineById) {
         Map<UUID, Integer> sent = new LinkedHashMap<>();
         Map<UUID, Integer> firstLine = new LinkedHashMap<>();
         for (int i = 0; i < lines.size(); i++) {
             UUID productId = lineById.get(lines.get(i).tradeLineId()).productId();
-            if (!snapshot.components().containsKey(productId)) {
+            if (!components.containsKey(productId)) {
                 throw BusinessException.invalidField(
                         "lines[" + i + "].tradeLineId", "NOT_IN_BUNDLE", "이 묶음의 구성품이 아닙니다");
             }
@@ -234,7 +259,7 @@ public class IssueService {
             firstLine.putIfAbsent(productId, i);
         }
         boolean shortage = false;
-        for (Map.Entry<UUID, Integer> component : snapshot.components().entrySet()) {
+        for (Map.Entry<UUID, Integer> component : components.entrySet()) {
             int expected = component.getValue() * bundle.setQuantity();
             int quantity = sent.getOrDefault(component.getKey(), 0);
             if (quantity > expected) {

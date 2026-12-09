@@ -756,6 +756,16 @@ CREATE TABLE `delivery_lines` (
     CONSTRAINT `ck_delivery_lines_2` CHECK (returned_quantity >= 0 AND returned_quantity <= quantity)
 ) COMMENT = '[delivery] 납품 품목';
 
+CREATE TABLE `delivery_bundle_components` (
+    `delivery_id` CHAR(36) NOT NULL COMMENT '납품 회차',
+    `product_id` CHAR(36) NOT NULL COMMENT '구성품',
+    `quantity_per_set` INT NOT NULL COMMENT '세트당 수량',
+    PRIMARY KEY (`delivery_id`, `product_id`),
+    CONSTRAINT `fk_delivery_bundle_components_delivery_id` FOREIGN KEY (`delivery_id`) REFERENCES `deliveries` (`id`),
+    CONSTRAINT `fk_delivery_bundle_components_product_id` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`),
+    CONSTRAINT `ck_delivery_bundle_components_1` CHECK (quantity_per_set > 0)
+) COMMENT = '[delivery] 납품 회차 묶음 구성';
+
 CREATE TABLE `delivery_returns` (
     `id` CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)',
     `delivery_line_id` CHAR(36) NULL COMMENT '납품 품목',

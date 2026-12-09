@@ -71,6 +71,8 @@ class JdbcDeliveryQueries implements DeliveryQueries {
                 .query(JdbcDeliveryQueries::delivery)
                 .optional()
                 .map(d -> d.withLines(linesOf(List.of(d.id())).getOrDefault(d.id(), List.of()))
+                        .withBundleComponents(
+                                bundleComponentsOf(List.of(d.id())).getOrDefault(d.id(), List.of()))
                         .withReturns(returns(d.id())));
     }
 
@@ -107,11 +109,13 @@ class JdbcDeliveryQueries implements DeliveryQueries {
                 .param("offset", pageable.getOffset())
                 .query(JdbcDeliveryQueries::delivery)
                 .list();
-        Map<UUID, List<DeliveryView.Line>> lines =
-                linesOf(page.stream().map(DeliveryView::id).toList());
+        List<UUID> ids = page.stream().map(DeliveryView::id).toList();
+        Map<UUID, List<DeliveryView.Line>> lines = linesOf(ids);
+        Map<UUID, List<DeliveryView.Component>> components = bundleComponentsOf(ids);
         return new PageImpl<>(
                 page.stream()
-                        .map(d -> d.withLines(lines.getOrDefault(d.id(), List.of())))
+                        .map(d -> d.withLines(lines.getOrDefault(d.id(), List.of()))
+                                .withBundleComponents(components.getOrDefault(d.id(), List.of())))
                         .toList(),
                 pageable,
                 total);
@@ -176,6 +180,7 @@ class JdbcDeliveryQueries implements DeliveryQueries {
                         : new BundleRef(bundleId, rs.getString("bundle_code"), rs.getString("bundle_name")),
                 bundleId == null ? null : rs.getInt("bundle_set_quantity"),
                 rs.getBoolean("component_shortage"),
+                List.of(),
                 DeliveryStatus.valueOf(rs.getString("status")),
                 rs.getObject("transaction_id", UUID.class),
                 rs.getString("note"),
@@ -231,6 +236,31 @@ class JdbcDeliveryQueries implements DeliveryQueries {
                                             ? null
                                             : new EquipmentRef(equipmentId, rs.getString("serial_no"))));
                 })
+                .list()
+                .stream()
+                .collect(Collectors.groupingBy(
+                        Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
+    }
+
+    /** 구성 묶음 납품 때의 구성. 제품 Item Code 차례. */
+    private Map<UUID, List<DeliveryView.Component>> bundleComponentsOf(Collection<UUID> deliveryIds) {
+        return jdbc
+                .sql("""
+                        SELECT c.delivery_id, c.product_id, p.item_code, p.product_name, c.quantity_per_set
+                        FROM delivery.delivery_bundle_components c
+                        JOIN product.products p ON p.id = c.product_id
+                        WHERE c.delivery_id IN (:ids)
+                        ORDER BY c.delivery_id, p.item_code
+                        """)
+                .param("ids", deliveryIds)
+                .query((rs, n) -> Map.entry(
+                        rs.getObject("delivery_id", UUID.class),
+                        new DeliveryView.Component(
+                                new ProductRef(
+                                        rs.getObject("product_id", UUID.class),
+                                        rs.getString("item_code"),
+                                        rs.getString("product_name")),
+                                rs.getInt("quantity_per_set"))))
                 .list()
                 .stream()
                 .collect(Collectors.groupingBy(

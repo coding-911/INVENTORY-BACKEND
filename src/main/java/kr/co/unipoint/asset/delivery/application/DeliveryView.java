@@ -13,6 +13,7 @@ import kr.co.unipoint.asset.delivery.domain.DeliveryStatus;
  * @param bundle 구성 묶음 납품이면 그 묶음. 아니면 null
  * @param bundleSetQuantity 구성 묶음 납품의 세트 수. 아니면 null
  * @param componentShortage 구성품을 세트당 수량 × 세트 수보다 줄여 보낸 묶음 납품인지(#90)
+ * @param bundleComponents 구성 묶음 납품 때의 구성. 아니면 빈 목록
  * @param transactionId 창고 출고 처리 묶음. 직납이면 null
  * @param cancelReason 취소한 직납의 사유. 아니면 null
  * @param version 직납 회차 취소에 보내는 낙관적 잠금 버전
@@ -30,6 +31,7 @@ public record DeliveryView(
         BundleRef bundle,
         Integer bundleSetQuantity,
         boolean componentShortage,
+        List<Component> bundleComponents,
         DeliveryStatus status,
         UUID transactionId,
         String note,
@@ -51,12 +53,36 @@ public record DeliveryView(
                 bundle,
                 bundleSetQuantity,
                 componentShortage,
+                bundleComponents,
                 status,
                 transactionId,
                 note,
                 cancelReason,
                 version,
                 value,
+                returns);
+    }
+
+    public DeliveryView withBundleComponents(List<Component> value) {
+        return new DeliveryView(
+                id,
+                deliveryNo,
+                project,
+                salesDocument,
+                customer,
+                deliveryDate,
+                place,
+                route,
+                bundle,
+                bundleSetQuantity,
+                componentShortage,
+                value,
+                status,
+                transactionId,
+                note,
+                cancelReason,
+                version,
+                lines,
                 returns);
     }
 
@@ -73,6 +99,7 @@ public record DeliveryView(
                 bundle,
                 bundleSetQuantity,
                 componentShortage,
+                bundleComponents,
                 status,
                 transactionId,
                 note,
@@ -104,6 +131,9 @@ public record DeliveryView(
     public record PurchaseLineRef(UUID id, int lineNo, UUID documentId, String documentNo) {}
 
     public record BundleRef(UUID id, String bundleCode, String bundleName) {}
+
+    /** 구성 묶음의 구성품과 세트당 수량. 구성 묶음 응답의 {@code Component}와 같은 모양이다. */
+    public record Component(ProductRef product, int quantityPerSet) {}
 
     public record ProjectRef(UUID id, String projectCode, String projectName) {}
 

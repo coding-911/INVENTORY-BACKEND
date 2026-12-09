@@ -683,6 +683,14 @@ T("delivery", "delivery_lines", "납품 품목", [
        ("sales_line_id", "trade_lines"), ("purchase_line_id", "trade_lines"),
        ("loan_line_id", "loan_lines"), ("equipment_id", "equipment")])
 
+# 구성 묶음 납품 때의 구성(Flyway V30, #90). 묶음 구성이 나중에 바뀌거나 사용 중지돼도 그 회차의 정정은 이 구성으로 검사한다.
+T("delivery", "delivery_bundle_components", "납품 회차 묶음 구성", [
+    C("delivery_id", "uuid", True, comment="납품 회차"),
+    C("product_id", "uuid", True, comment="구성품"),
+    C("quantity_per_set", "integer", True, comment="세트당 수량")],
+  pk=("delivery_id", "product_id"), checks=["quantity_per_set > 0"],
+  fks=[("delivery_id", "deliveries"), ("product_id", "products")], no_fk_index=["delivery_id"])
+
 T("delivery", "delivery_returns", "고객 반품", [
     ID(),
     C("delivery_line_id", "uuid", comment="납품 품목"),
