@@ -21,8 +21,8 @@
 
 | 파일 | 용도 | 내용 |
 |---|---|---|
-| `asset_v1_create.sql` | ① 처음 생성용 (개발·테스트 DB) | 스키마, 테이블, PK·FK·NOT NULL·기본값, 조회 인덱스, 주석, 초기 데이터 + 핵심 제약 26개 + 나중 마이그레이션(V3·V5·V9–V23·V25–V27)이 건 제약·시퀀스·인덱스 34개(배정 보강 제안 P1·P2 2건 포함). Flyway V1~V28을 적용한 DB와 구조·초기 데이터가 같다 |
-| `asset_v2_constraints.sql` | ② 추후 수정용 (서비스 테스트 후) | v1에서 미룬 제약 85개(코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 부분 유니크) + v1에 없는 보강 제안 9건을 ALTER로 추가 |
+| `asset_v1_create.sql` | ① 처음 생성용 (개발·테스트 DB) | 스키마, 테이블, PK·FK·NOT NULL·기본값, 조회 인덱스, 주석, 초기 데이터 + 핵심 제약 26개 + 나중 마이그레이션(V3·V5·V9–V23·V25–V27·V29)이 건 제약·시퀀스·인덱스 37개(배정 보강 제안 P1·P2 2건 포함). Flyway V1~V29를 적용한 DB와 구조·초기 데이터가 같다 |
+| `asset_v2_constraints.sql` | ② 추후 수정용 (서비스 테스트 후) | v1에서 미룬 제약 82개(코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 부분 유니크) + v1에 없는 보강 제안 9건을 ALTER로 추가 |
 | `asset_prod_full.sql` | ③ 운영 최종본 | v1 + v2를 한 파일로 합친 것. 2026-11-24 Flyway를 도입해 운영 DB도 마이그레이션으로 만들므로, 이 파일은 v2까지 다 적용한 최종 구조를 한 파일로 보는 참고용이다 |
 | `asset_schema_erdcloud_mysql.sql` | ERDCloud 가져오기용 | MySQL 문법. DB 생성에는 쓰지 않는다 ([ERD](https://app.notion.com/p/0f6b5085ff894ff79cdce72b84e74cc4) 2절) |
 
@@ -37,7 +37,7 @@
 
 **적용 순서**
 
-1. 개발·테스트 DB: v1 적용 → 서비스 개발·테스트 (2026-11-24부터 Flyway 마이그레이션으로 적용한다. v1 = Flyway V1~V28)
+1. 개발·테스트 DB: v1 적용 → 서비스 개발·테스트 (2026-11-24부터 Flyway 마이그레이션으로 적용한다. v1 = Flyway V1~V29)
 2. 서비스 테스트가 끝나면 v2 적용. ADD CONSTRAINT는 기존 데이터를 검사하므로, 막히면 에러의 제약 이름으로 서비스 버그나 잘못된 데이터를 찾는다. 파일 전체가 한 트랜잭션이라 중간 상태로 남지 않는다
 3. 운영 DB: Flyway 마이그레이션으로 만든다(예전 계획은 운영 최종본 하나만 적용)
 
@@ -170,8 +170,8 @@
 
 | 테이블 | 컬럼 | 설명 |
 |---|---|---|
-| bundles | id, bundle_code UNIQUE(삭제된 것 포함, ux_bundles_bundle_code), bundle_name, is_active, note, [AUD], [DEL] (2026-11-23 추가) | GXE3 같은 구성 묶음. 묶음 자체의 재고는 두지 않는다 (KIT-01) |
-| bundle_components | id, bundle_id FK, product_id FK, quantity_per_set integer > 0, UNIQUE(bundle_id, product_id) | 묶음 1세트당 구성품 수량. 구성비 확정 전까지 비워 둘 수 있음 (ISS-6) |
+| bundles | id, bundle_code UNIQUE(삭제된 것 포함, ux_bundles_bundle_code, V29), bundle_name, is_active, note, [AUD], [DEL] (2026-11-23 추가) | GXE3 같은 구성 묶음. 묶음 자체의 재고는 두지 않는다 (KIT-01) |
+| bundle_components | id, bundle_id FK, product_id FK, quantity_per_set integer > 0, UNIQUE(bundle_id, product_id, V29) | 묶음 1세트당 구성품 수량. 구성비 확정 전까지 비워 둘 수 있음 (ISS-6) |
 
 ### 3.6 warehouse.warehouses — 창고
 
@@ -418,7 +418,7 @@ CHECK (opening_fulfilled_quantity + fulfilled_quantity + closed_quantity \<= qua
 
 | 테이블 | 컬럼 | 설명 |
 |---|---|---|
-| deliveries | id, delivery_no UNIQUE (`DL-납품일(yyyyMMdd)-번호`, 번호는 시퀀스 `sq_deliveries_no`, V19), project_id FK, sales_document_id Y, customer_partner_id FK, delivery_date date, place varchar(300), route CHECK IN ('WAREHOUSE','DIRECT'), bundle_id Y, bundle_set_quantity Y (세트 수. 묶음 납품이면 필수 > 0, 아니면 빈칸, #90, 2026-11-23 추가), status CHECK IN ('DRAFT','POSTED','CANCELLED'), transaction_id Y (창고 출고 묶음), note, cancel_reason Y (직납 취소 사유, V28), [AUD]. 인덱스 delivery_date(V28, 납품 현황 기간 필터) | 납품 회차 (DEL-01~04). 직납은 transaction_id 없음 |
+| deliveries | id, delivery_no UNIQUE (`DL-납품일(yyyyMMdd)-번호`, 번호는 시퀀스 `sq_deliveries_no`, V19), project_id FK, sales_document_id Y, customer_partner_id FK, delivery_date date, place varchar(300), route CHECK IN ('WAREHOUSE','DIRECT'), bundle_id Y, bundle_set_quantity Y (세트 수. 묶음 납품이면 필수 > 0, 아니면 빈칸, ck_deliveries_3 V29, #90), component_shortage boolean NOT NULL 기본 false (구성품을 세트당 수량 × 세트 수보다 줄여 보낸 묶음 납품. 묶음 구성이 나중에 바뀌어도 그때 판단이 남게 저장, V29), status CHECK IN ('DRAFT','POSTED','CANCELLED'), transaction_id Y (창고 출고 묶음), note, cancel_reason Y (직납 취소 사유, V28), [AUD]. 인덱스 delivery_date(V28, 납품 현황 기간 필터) | 납품 회차 (DEL-01~04). 직납은 transaction_id 없음 |
 | delivery_lines | id, delivery_id FK, line_no, product_id, quantity CHECK > 0, sales_line_id Y, purchase_line_id Y (직납 시 발주 품목), loan_line_id FK Y (차입 직납 시 대차 품목, #89, 2026-11-23 추가), equipment_id Y, returned_quantity 기본 0, note. CHECK (returned_quantity \<= quantity) | 회차별 품목. 직납은 purchase_line_id로 발주 잔량 차감 |
 | delivery_returns | id, delivery_line_id FK Y, equipment_id FK Y, quantity, return_date, transaction_id (CUSTOMER_RETURN), reason, [AUD]. CHECK (delivery_line_id IS NOT NULL OR (equipment_id IS NOT NULL AND quantity = 1)) | 고객 반품. 유효 납품 = 납품 − 반품. 기준일 이전 납품 장비는 납품 품목 대신 equipment_id로 연결 (확정 사항 #52) |
 

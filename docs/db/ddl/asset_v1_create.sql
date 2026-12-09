@@ -1,10 +1,10 @@
 -- ============================================================
 -- 재고관리 시스템 PostgreSQL DDL — ① 처음 생성용 (v1)
--- 생성: 2026-12-08 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
+-- 생성: 2026-12-09 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V28을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V29을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5(Flyway가 건 것 빼고)
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -163,6 +163,7 @@ CREATE TABLE product.bundle_components (
     product_id uuid NOT NULL,
     quantity_per_set integer NOT NULL,
     CONSTRAINT pk_bundle_components PRIMARY KEY (id),
+    CONSTRAINT uq_bundle_components_bundle_id_product_id UNIQUE (bundle_id, product_id),
     CONSTRAINT ck_bundle_components_1 CHECK (quantity_per_set > 0)
 );
 
@@ -630,13 +631,15 @@ CREATE TABLE delivery.deliveries (
     transaction_id uuid,
     note text,
     cancel_reason text,
+    component_shortage boolean NOT NULL DEFAULT false,
     created_at timestamptz NOT NULL DEFAULT now(),
     created_by uuid NOT NULL,
     updated_at timestamptz,
     updated_by uuid,
     version integer NOT NULL DEFAULT 0,
     CONSTRAINT pk_deliveries PRIMARY KEY (id),
-    CONSTRAINT uq_deliveries_delivery_no UNIQUE (delivery_no)
+    CONSTRAINT uq_deliveries_delivery_no UNIQUE (delivery_no),
+    CONSTRAINT ck_deliveries_3 CHECK ((bundle_id IS NULL AND bundle_set_quantity IS NULL) OR (bundle_id IS NOT NULL AND bundle_set_quantity > 0))
 );
 
 CREATE TABLE delivery.delivery_lines (
@@ -1163,6 +1166,8 @@ CREATE UNIQUE INDEX ux_spring_session_session_id ON auth.spring_session (session
 CREATE UNIQUE INDEX ux_product_categories_code ON product.product_categories (code);
 -- Item Code는 삭제된 것까지 하나(V10, INV-79)
 CREATE UNIQUE INDEX ux_products_item_code ON product.products (item_code);
+-- 구성 묶음 코드는 삭제된 것까지 하나(V29, ADR-13)
+CREATE UNIQUE INDEX ux_bundles_bundle_code ON product.bundles (bundle_code);
 -- 창고 코드는 삭제된 것까지 하나(V12, 테이블 정의서 3.6)
 CREATE UNIQUE INDEX ux_warehouses_warehouse_code ON warehouse.warehouses (warehouse_code);
 -- 위치 코드는 삭제된 것까지 하나(V12, 테이블 정의서 3.7)
@@ -1671,6 +1676,7 @@ COMMENT ON COLUMN delivery.deliveries.status IS '상태';
 COMMENT ON COLUMN delivery.deliveries.transaction_id IS '창고 출고 묶음';
 COMMENT ON COLUMN delivery.deliveries.note IS '비고';
 COMMENT ON COLUMN delivery.deliveries.cancel_reason IS '직납 취소 사유';
+COMMENT ON COLUMN delivery.deliveries.component_shortage IS '구성품 부족';
 COMMENT ON COLUMN delivery.deliveries.created_at IS '생성 시각';
 COMMENT ON COLUMN delivery.deliveries.created_by IS '생성자';
 COMMENT ON COLUMN delivery.deliveries.updated_at IS '수정 시각';
@@ -2010,6 +2016,9 @@ COMMIT;
 --   ck_allocations_8                           배정 상태 값(V25, 테이블 정의서 5.6)
 --   ck_allocation_events_1                     배정 이력 동작 값(V25·V26, 테이블 정의서 5.7)
 --   ck_allocation_events_2                     옮김·전환 이력에만 상대 배정(V26·V27, 테이블 정의서 5.7)
+--   ux_bundles_bundle_code                     구성 묶음 코드는 삭제된 것까지 하나(V29, ADR-13)
+--   uq_bundle_components_bundle_id_product_id  한 묶음에 같은 구성품은 한 줄(V29, 테이블 정의서 3.5)
+--   ck_deliveries_3                            묶음 납품은 세트 수 > 0, 아니면 둘 다 빈칸(V29, #90)
 --   ux_allocations_active_equipment            장비 1대에 활성 배정 1건(V25, INV-24)
 --   ck_allocations_equipment_unit              시리얼 장비 배정은 수량 1(V25, INV-19)
 

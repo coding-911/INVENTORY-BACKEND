@@ -714,6 +714,7 @@ CREATE TABLE `deliveries` (
     `transaction_id` CHAR(36) NULL COMMENT '창고 출고 묶음',
     `note` TEXT NULL COMMENT '비고',
     `cancel_reason` TEXT NULL COMMENT '직납 취소 사유',
+    `component_shortage` BOOLEAN NOT NULL DEFAULT FALSE COMMENT '구성품 부족',
     `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '생성 시각',
     `created_by` CHAR(36) NOT NULL COMMENT '생성자',
     `updated_at` DATETIME(6) NULL COMMENT '수정 시각',

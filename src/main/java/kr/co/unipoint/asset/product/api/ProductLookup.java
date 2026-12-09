@@ -2,6 +2,7 @@ package kr.co.unipoint.asset.product.api;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -16,4 +17,10 @@ public interface ProductLookup {
 
     /** 품목군 행을 id 순서로 공유 잠금(FOR SHARE)하고 있는(삭제되지 않은) 품목군 id를 준다. 실사 범위를 품목군으로 고를 때 쓴다. */
     Set<UUID> lockCategories(Collection<UUID> ids);
+
+    /**
+     * 구성 묶음 행을 공유 잠금(FOR SHARE)하고 구성을 준다. 잠근 동안 묶음 수정·삭제가 기다리므로 확인한 구성이 처리가 끝날 때까지 그대로다. 없거나 삭제됐으면 빈
+     * 값.
+     */
+    Optional<BundleSnapshot> lockBundle(UUID id);
 }

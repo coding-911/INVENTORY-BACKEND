@@ -15,6 +15,8 @@ import kr.co.unipoint.asset.inventory.api.InventoryCommands;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.Corrected;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.Issue;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.IssueLine;
+import kr.co.unipoint.asset.product.api.BundleSnapshot;
+import kr.co.unipoint.asset.product.api.ProductLookup;
 import kr.co.unipoint.asset.project.api.TradeFulfillments;
 import kr.co.unipoint.asset.project.api.TradeFulfillments.FulfillmentDocument;
 import kr.co.unipoint.asset.project.api.TradeFulfillments.FulfillmentLine;
@@ -37,17 +39,23 @@ public class IssueService {
     private final TradeFulfillments documents;
     private final InventoryCommands inventory;
     private final DeliveryRepository deliveries;
+    private final ProductLookup products;
 
-    IssueService(TradeFulfillments documents, InventoryCommands inventory, DeliveryRepository deliveries) {
+    IssueService(
+            TradeFulfillments documents,
+            InventoryCommands inventory,
+            DeliveryRepository deliveries,
+            ProductLookup products) {
         this.documents = documents;
         this.inventory = inventory;
         this.deliveries = deliveries;
+        this.products = products;
     }
 
     /**
      * 검사 순서: 문서(없음 400, 매출이 아님 {@code TRADE_LINE_MISMATCH}, 작성 중 {@code TRADE_DOCUMENT_STATE_INVALID}, 완료·취소 {@code
      * TRADE_LINE_CLOSED}) → 품목(문서에 없음 400, 마감 {@code TRADE_LINE_CLOSED}, 직납 {@code TRADE_LINE_MISMATCH}) → 잔량({@code
-     * DELIVERY_EXCEEDS_REMAINING}) → 재고 처리(업무 날짜·제품·장비 수·위치·실사 잠금·재고·장비, {@link InventoryCommands#issue}).
+     * DELIVERY_EXCEEDS_REMAINING}) → 구성 묶음 납품이면 묶음({@link #checkBundle}) → 재고 처리(업무 날짜·제품·장비 수·위치·실사 잠금·재고·장비, {@link InventoryCommands#issue}).
      *
      * @param canCorrectRecords {@code RECORD_CORRECT}가 있으면 7일보다 지난 날짜와 실사 중 범위도 된다
      * @return 만든 납품 회차 id
@@ -140,6 +148,8 @@ public class IssueService {
             }
         }
 
+        Boolean shortage = command.bundle() == null ? null : checkBundle(command.bundle(), lines, lineById);
+
         Issue issue = new Issue(
                 command.businessDate(),
                 ReceiptService.SOURCE_TRADE_DOCUMENT,
@@ -179,6 +189,9 @@ public class IssueService {
                 transactionId,
                 command.note(),
                 actorId);
+        if (shortage != null) {
+            delivery.bundle(command.bundle().bundleId(), command.bundle().setQuantity(), shortage);
+        }
         for (IssueCommand.Line line : lines) {
             UUID productId = lineById.get(line.tradeLineId()).productId();
             if (line.equipmentIds().isEmpty()) {
@@ -190,6 +203,49 @@ public class IssueService {
             }
         }
         return deliveries.saveAndFlush(delivery);
+    }
+
+    /**
+     * 구성 묶음 납품 검사(#90). 묶음 행을 공유 잠금해 처리하는 동안 구성이 바뀌거나 묶음이 지워지지 않게 한다. 검사 순서: 묶음(없거나 삭제됨·사용 중지·구성품
+     * 없음 400 {@code VALIDATION_FAILED}) → 품목마다 묶음의 구성품인지 → 구성품마다 세트당 수량 × 세트 수 이하인지(더 많으면 400 {@code
+     * VALIDATION_FAILED}). 덜 보낸 수량은 매출 잔량으로 남는다.
+     *
+     * @return 구성품을 하나라도 세트당 수량 × 세트 수보다 적게 보냈는지(빠진 구성품 포함)
+     */
+    private boolean checkBundle(
+            IssueCommand.Bundle bundle, List<IssueCommand.Line> lines, Map<UUID, FulfillmentLine> lineById) {
+        BundleSnapshot snapshot = products.lockBundle(bundle.bundleId())
+                .orElseThrow(() -> BusinessException.invalidField("bundle.bundleId", "NOT_FOUND", "없는 묶음입니다"));
+        if (!snapshot.active()) {
+            throw BusinessException.invalidField("bundle.bundleId", "INACTIVE", "사용 중지된 묶음입니다");
+        }
+        if (snapshot.components().isEmpty()) {
+            throw BusinessException.invalidField("bundle.bundleId", "NO_COMPONENTS", "구성품이 없는 묶음입니다");
+        }
+        Map<UUID, Integer> sent = new LinkedHashMap<>();
+        Map<UUID, Integer> firstLine = new LinkedHashMap<>();
+        for (int i = 0; i < lines.size(); i++) {
+            UUID productId = lineById.get(lines.get(i).tradeLineId()).productId();
+            if (!snapshot.components().containsKey(productId)) {
+                throw BusinessException.invalidField(
+                        "lines[" + i + "].tradeLineId", "NOT_IN_BUNDLE", "이 묶음의 구성품이 아닙니다");
+            }
+            sent.merge(productId, lines.get(i).quantity(), Integer::sum);
+            firstLine.putIfAbsent(productId, i);
+        }
+        boolean shortage = false;
+        for (Map.Entry<UUID, Integer> component : snapshot.components().entrySet()) {
+            int expected = component.getValue() * bundle.setQuantity();
+            int quantity = sent.getOrDefault(component.getKey(), 0);
+            if (quantity > expected) {
+                throw BusinessException.invalidField(
+                        "lines[" + firstLine.get(component.getKey()) + "].quantity",
+                        "EXCEEDS_SET",
+                        "세트당 수량 × 세트 수(" + expected + ")보다 많이 보낼 수 없습니다");
+            }
+            shortage |= quantity < expected;
+        }
+        return shortage;
     }
 
     /** 확정된 매출 문서에서만 출고한다(INV-27·28). */

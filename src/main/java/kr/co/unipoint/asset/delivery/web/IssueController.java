@@ -58,6 +58,9 @@ class IssueController {
      * 확정된 매출 문서의 창고 경유 품목을 자사 창고의 정상 재고에서 내보낸다(부분 출고 가능). 납품 회차(창고 경유, 확정)와 ISSUE 처리 묶음을 함께 만든다. 시리얼
      * 제품은 장비를 고르고, 장비는 납품 완료(납품처 = 문서 거래처)가 된다. 매출 잔량보다 많으면 400 {@code DELIVERY_EXCEEDS_REMAINING}({@code
      * details}에 잔량). 모든 품목의 잔량이 0이 되면 문서가 완료된다.
+     *
+     * <p>{@code bundle}을 보내면 구성 묶음 납품이다(#90). 품목은 그 묶음의 구성품만, 구성품마다 세트당 수량 × 세트 수까지 낸다(넘으면 400 {@code
+     * VALIDATION_FAILED}). 줄여 보낸 회차는 {@code componentShortage}가 true다.
      */
     @PostMapping("/issue")
     @PreAuthorize("hasAuthority('STOCK_OPERATE')")
@@ -115,6 +118,10 @@ class IssueController {
                 request.place(),
                 request.referenceNo(),
                 request.note(),
+                request.bundle() == null
+                        ? null
+                        : new IssueCommand.Bundle(
+                                request.bundle().bundleId(), request.bundle().setQuantity()),
                 request.lines().stream()
                         .map(line -> new IssueCommand.Line(
                                 line.tradeLineId(),

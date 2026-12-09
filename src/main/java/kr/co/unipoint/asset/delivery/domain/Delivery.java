@@ -55,6 +55,12 @@ public class Delivery {
 
     private String cancelReason;
 
+    private UUID bundleId;
+
+    private Integer bundleSetQuantity;
+
+    private boolean componentShortage;
+
     @OneToMany(cascade = CascadeType.ALL)
     @JoinColumn(name = "delivery_id", nullable = false, updatable = false)
     @OrderBy("lineNo")
@@ -118,6 +124,17 @@ public class Delivery {
                 deliveryNo, projectId, salesDocumentId, customerPartnerId, deliveryDate, place, null, note, actorId);
         delivery.route = DeliveryRoute.DIRECT;
         return delivery;
+    }
+
+    /**
+     * 구성 묶음 납품이다(#90). 세트 수와 그때 구성품을 줄여 보냈는지를 남겨, 묶음 구성이 나중에 바뀌어도 이 회차는 그대로다.
+     *
+     * @param componentShortage 구성품을 세트당 수량 × 세트 수보다 적게 보냈는지
+     */
+    public void bundle(UUID bundleId, int setQuantity, boolean componentShortage) {
+        this.bundleId = bundleId;
+        this.bundleSetQuantity = setQuantity;
+        this.componentShortage = componentShortage;
     }
 
     /** 품목을 더한다. 줄 번호는 1부터 차례로 붙는다. */

@@ -17,6 +17,7 @@ import kr.co.unipoint.asset.inventory.api.OwnerType;
  * @param tradeDocumentId 확정된 매출 문서
  * @param place 납품 장소
  * @param referenceNo 거래명세서 번호
+ * @param bundle 구성 묶음 납품이면 묶음과 세트 수. 품목은 그 묶음의 구성품만, 구성품마다 세트당 수량 × 세트 수까지(줄일 수만 있음)
  */
 public record IssueRequest(
         @NotNull LocalDate businessDate,
@@ -24,7 +25,15 @@ public record IssueRequest(
         @Size(max = 300) String place,
         @Size(max = 100) String referenceNo,
         String note,
+        @Valid IssueBundle bundle,
         @NotEmpty List<@NotNull @Valid IssueLine> lines) {
+
+    /**
+     * @param bundleId 사용 중인 구성 묶음
+     * @param setQuantity 세트 수, 1 이상
+     */
+    public record IssueBundle(
+            @NotNull UUID bundleId, @NotNull @Positive Integer setQuantity) {}
 
     /**
      * @param locationId 자사 창고 위치. 그 위치의 정상 재고를 내보낸다
