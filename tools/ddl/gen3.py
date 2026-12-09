@@ -52,8 +52,8 @@ CORE = {
 }
 
 # ---------------------------------------------------------------- 나중 Flyway 마이그레이션이 처음부터 건 제약 (v1에 포함)
-# 개발을 시작한 뒤 DB 구조의 원본은 Flyway다. 아래는 V3·V5·V9–V23·V25–V27·V29–V31이 이미 걸었으므로(V24는 데이터만 고침) v2로 미루지 않는다.
-# 그래서 v1 파일 = Flyway V1~V32를 적용한 DB와 같은 구조다 (verify.sh가 비교).
+# 개발을 시작한 뒤 DB 구조의 원본은 Flyway다. 아래는 V3·V5·V9–V23·V25–V27·V29–V31·V33이 이미 걸었으므로(V24는 데이터만 고침) v2로 미루지 않는다.
+# 그래서 v1 파일 = Flyway V1~V33를 적용한 DB와 같은 구조다 (verify.sh가 비교).
 APPLIED = {
     "ux_spring_session_session_id": "세션 ID로 세션 1개를 찾는다(V3, Spring Session JDBC)",
     "ck_roles_code": "역할 코드는 대문자·숫자·밑줄(V5, #106)",
@@ -96,6 +96,15 @@ APPLIED = {
     "ck_draft_lines_2": "승인 대기 요청 줄 소유 값(V31)",
     "ck_draft_lines_3": "승인 대기 요청 줄 타사 소유는 업체 필수(V31)",
     "ck_draft_lines_4": "승인 대기 요청 줄 수량 증감 <> 0(V31)",
+    "uq_loan_documents_loan_no": "대차 번호는 하나(V33, 테이블 정의서 5.9)",
+    "sq_loan_documents_no": "대차 번호 시퀀스(V33, 테이블 정의서 5.9)",
+    "ck_loan_documents_1": "대차 방향 값(V33)",
+    "ck_loan_documents_2": "대차 정산 방식 값(V33)",
+    "ck_loan_documents_3": "대차 문서 상태 값(V33)",
+    "ck_loan_documents_4": "대여 승인 상태 값(V33)",
+    "ck_loan_documents_5": "승인은 기준일 전 대차가 아닌 대여에만(V33, INV-41)",
+    "uq_loan_lines_loan_id_line_no": "문서 안 대차 품목 줄 번호는 하나(V33)",
+    "ck_loan_lines_3": "받은·내보낸 수량은 0 이상 대차 수량 이하(V33)",
 }
 
 # 보강 제안 중 Flyway가 이미 건 것 (v1에 포함, v2에서 뺀다)
@@ -316,7 +325,7 @@ def gen_v1():
     out = header("① 처음 생성용 (v1)", [
         "포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터",
         "      + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고",
-        "구조: Flyway V1~V32를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다",
+        "구조: Flyway V1~V33를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다",
         "제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5(Flyway가 건 것 빼고)",
         "      → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다"])
     out += ["BEGIN;", ""]
@@ -341,7 +350,7 @@ def gen_v1():
 
 def gen_v2():
     out = header("② 추후 수정용 (v2, 제약 추가)", [
-        "전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V32가 적용된 DB)",
+        "전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V33가 적용된 DB)",
         "내용: v1에서 뺀 CHECK·UNIQUE·부분 유니크 + 보강 제안 P1~P5",
         "주의: ADD CONSTRAINT는 기존 데이터를 검사한다. 위반 데이터가 있으면 실패하고",
         "      전체가 롤백되므로, 실패 메시지의 제약 이름으로 데이터를 정리한 뒤 다시 실행한다.",

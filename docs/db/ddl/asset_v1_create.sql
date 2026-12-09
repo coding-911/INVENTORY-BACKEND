@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V32를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V33를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5(Flyway가 건 것 빼고)
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -725,7 +725,15 @@ CREATE TABLE loan.loan_documents (
     version integer NOT NULL DEFAULT 0,
     deleted_at timestamptz,
     deleted_by uuid,
-    CONSTRAINT pk_loan_documents PRIMARY KEY (id)
+    pre_cutover boolean NOT NULL DEFAULT false,
+    approval_status varchar(20),
+    CONSTRAINT pk_loan_documents PRIMARY KEY (id),
+    CONSTRAINT uq_loan_documents_loan_no UNIQUE (loan_no),
+    CONSTRAINT ck_loan_documents_1 CHECK (direction IN ('IN', 'OUT')),
+    CONSTRAINT ck_loan_documents_2 CHECK (settlement_method IN ('IN_KIND', 'CONVERT', 'RETURN_ORIGINAL')),
+    CONSTRAINT ck_loan_documents_3 CHECK (status IN ('OPEN', 'SETTLED', 'CANCELLED')),
+    CONSTRAINT ck_loan_documents_4 CHECK (approval_status IN ('REQUIRED', 'PENDING', 'APPROVED', 'REJECTED')),
+    CONSTRAINT ck_loan_documents_5 CHECK ((approval_status IS NULL) = (direction = 'IN' OR pre_cutover))
 );
 
 CREATE TABLE loan.loan_lines (
@@ -738,9 +746,13 @@ CREATE TABLE loan.loan_lines (
     settled_quantity integer NOT NULL DEFAULT 0,
     equipment_id uuid,
     note text,
+    deleted_at timestamptz,
+    deleted_by uuid,
     CONSTRAINT pk_loan_lines PRIMARY KEY (id),
+    CONSTRAINT uq_loan_lines_loan_id_line_no UNIQUE (loan_id, line_no),
     CONSTRAINT ck_loan_lines_1 CHECK (quantity > 0),
-    CONSTRAINT ck_loan_lines_2 CHECK (settled_quantity >= 0 AND settled_quantity <= quantity)
+    CONSTRAINT ck_loan_lines_2 CHECK (settled_quantity >= 0 AND settled_quantity <= quantity),
+    CONSTRAINT ck_loan_lines_3 CHECK (moved_quantity >= 0 AND moved_quantity <= quantity)
 );
 
 CREATE TABLE loan.loan_settlements (
@@ -1242,6 +1254,8 @@ CREATE INDEX ix_equipment_serial_no_trgm ON equipment.equipment USING gin (seria
 CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents (partner_id, document_no) WHERE document_no IS NOT NULL;
 -- 납품 번호 시퀀스(V19, 테이블 정의서 5.8)
 CREATE SEQUENCE delivery.sq_deliveries_no;
+-- 대차 번호 시퀀스(V33, 테이블 정의서 5.9)
+CREATE SEQUENCE loan.sq_loan_documents_no;
 -- 같은 항목·대상의 열린 결과는 하나(V23, INV-78)
 CREATE UNIQUE INDEX ux_integrity_check_results_open ON admin.integrity_check_results (check_code, target_type, target_key) WHERE resolved_at IS NULL;
 
@@ -1785,6 +1799,8 @@ COMMENT ON COLUMN loan.loan_documents.updated_by IS '수정자';
 COMMENT ON COLUMN loan.loan_documents.version IS '버전(낙관적 잠금)';
 COMMENT ON COLUMN loan.loan_documents.deleted_at IS '삭제 시각';
 COMMENT ON COLUMN loan.loan_documents.deleted_by IS '삭제자';
+COMMENT ON COLUMN loan.loan_documents.pre_cutover IS '기준일 전부터의 대차(승인 없이 초기 재고에 연결)';
+COMMENT ON COLUMN loan.loan_documents.approval_status IS '대여 승인 상태(REQUIRED·PENDING·APPROVED·REJECTED, 차입·기준일 전 대차는 없음)';
 COMMENT ON TABLE loan.loan_lines IS '대차 품목';
 COMMENT ON COLUMN loan.loan_lines.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN loan.loan_lines.loan_id IS '대차 문서';
@@ -1795,6 +1811,8 @@ COMMENT ON COLUMN loan.loan_lines.moved_quantity IS '받은(차입)·내보낸(�
 COMMENT ON COLUMN loan.loan_lines.settled_quantity IS '정산 수량';
 COMMENT ON COLUMN loan.loan_lines.equipment_id IS '개별 장비';
 COMMENT ON COLUMN loan.loan_lines.note IS '비고';
+COMMENT ON COLUMN loan.loan_lines.deleted_at IS '뺀 시각(문서 수정)';
+COMMENT ON COLUMN loan.loan_lines.deleted_by IS '뺀 사람';
 COMMENT ON TABLE loan.loan_settlements IS '대차 정산 기록';
 COMMENT ON COLUMN loan.loan_settlements.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN loan.loan_settlements.loan_line_id IS '대차 품목';
@@ -2083,6 +2101,15 @@ COMMIT;
 --   ck_draft_lines_2                           승인 대기 요청 줄 소유 값(V31)
 --   ck_draft_lines_3                           승인 대기 요청 줄 타사 소유는 업체 필수(V31)
 --   ck_draft_lines_4                           승인 대기 요청 줄 수량 증감 <> 0(V31)
+--   uq_loan_documents_loan_no                  대차 번호는 하나(V33, 테이블 정의서 5.9)
+--   sq_loan_documents_no                       대차 번호 시퀀스(V33, 테이블 정의서 5.9)
+--   ck_loan_documents_1                        대차 방향 값(V33)
+--   ck_loan_documents_2                        대차 정산 방식 값(V33)
+--   ck_loan_documents_3                        대차 문서 상태 값(V33)
+--   ck_loan_documents_4                        대여 승인 상태 값(V33)
+--   ck_loan_documents_5                        승인은 기준일 전 대차가 아닌 대여에만(V33, INV-41)
+--   uq_loan_lines_loan_id_line_no              문서 안 대차 품목 줄 번호는 하나(V33)
+--   ck_loan_lines_3                            받은·내보낸 수량은 0 이상 대차 수량 이하(V33)
 --   ux_allocations_active_equipment            장비 1대에 활성 배정 1건(V25, INV-24)
 --   ck_allocations_equipment_unit              시리얼 장비 배정은 수량 1(V25, INV-19)
 

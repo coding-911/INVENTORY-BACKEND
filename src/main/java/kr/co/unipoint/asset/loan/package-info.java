@@ -5,10 +5,14 @@
             "equipment",
             "allocation",
             "project",
+            "project :: api",
             "delivery",
             "partner",
+            "partner :: api",
             "product",
+            "product :: api",
             "admin",
+            "admin :: api",
             "user :: api",
             "common :: api"
         })
