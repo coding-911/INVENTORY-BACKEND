@@ -229,6 +229,12 @@ class TradeDocumentApiTest {
                 .asArray()
                 .containsExactly(12, 5);
         assertThat(changeFields(id)).containsExactlyInAnyOrder("documentDate", "note", "quantity", "lineAdded");
+        // 더한 품목의 이력은 그 줄을 가리킨다(merge로 저장된 줄의 id).
+        assertThat(jdbc.sql("""
+                        SELECT l.line_no FROM project.trade_document_changes c
+                        JOIN project.trade_lines l ON l.id = c.line_id
+                        WHERE c.document_id = :id AND c.field_name = 'lineAdded'
+                        """).param("id", id).query(Integer.class).single()).isEqualTo(2);
         assertThat(jdbc.sql("""
                         SELECT old_value || '>' || new_value FROM project.trade_document_changes
                         WHERE document_id = :id AND field_name = 'quantity'

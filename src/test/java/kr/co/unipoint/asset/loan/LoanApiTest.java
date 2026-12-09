@@ -240,6 +240,11 @@ class LoanApiTest {
                 .extractingPath("$.data.changes[*].field")
                 .asArray()
                 .containsExactlyInAnyOrder("note", "quantity", "lineRemoved", "lineAdded");
+        assertThat(updated)
+                .bodyJson()
+                .extractingPath("$.data.changes[?(@.field == 'lineAdded')].lineNo")
+                .asArray()
+                .containsExactly(3);
     }
 
     @Test

@@ -222,11 +222,14 @@ public class TradeDocumentService {
                 .map(o -> o.line() != null ? o : o.withLine(added.get(o.index())))
                 .toList();
         openings.forEach(o -> document.changeOpeningFulfilled(o.line(), o.newValue(), actorId));
-        save(document);
+        TradeDocument saved = save(document);
 
-        // 새 줄의 id는 저장한 뒤에 생긴다.
-        added.values().forEach(line -> log.add(line.id(), "lineAdded", null, line.quantity()));
-        openings.forEach(o -> log.always(o.line().id(), "openingFulfilledQuantity", o.oldValue(), o.newValue()));
+        // 있는 문서의 저장은 merge라 새 줄은 복사본이 저장되고 id도 복사본에 생긴다. 저장된 문서의 줄을 줄 번호로 찾는다.
+        Map<Integer, UUID> savedIds =
+                saved.lines().stream().collect(Collectors.toMap(TradeLine::lineNo, TradeLine::id));
+        added.values().forEach(line -> log.add(savedIds.get(line.lineNo()), "lineAdded", null, line.quantity()));
+        openings.forEach(o ->
+                log.always(savedIds.get(o.line().lineNo()), "openingFulfilledQuantity", o.oldValue(), o.newValue()));
         changes.saveAll(log.entries());
         return read(id);
     }
@@ -598,9 +601,9 @@ public class TradeDocumentService {
     }
 
     /** 같은 번호로 동시에 등록·변경하면 늦은 쪽이 유니크 인덱스에 막혀 같은 오류가 된다. 트랜잭션이 깨져 {@code details}는 비운다. */
-    private void save(TradeDocument document) {
+    private TradeDocument save(TradeDocument document) {
         try {
-            documents.saveAndFlush(document);
+            return documents.saveAndFlush(document);
         } catch (DataIntegrityViolationException e) {
             if (String.valueOf(e.getMostSpecificCause().getMessage()).contains(DOCUMENT_NO_UNIQUE)) {
                 throw new BusinessException(ErrorCode.DOCUMENT_NO_DUPLICATE, null, "INV-31", null);
