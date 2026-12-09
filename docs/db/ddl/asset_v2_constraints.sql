@@ -2,7 +2,7 @@
 -- 재고관리 시스템 PostgreSQL DDL — ② 추후 수정용 (v2, 제약 추가)
 -- 생성: 2026-12-09 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
--- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V32가 적용된 DB)
+-- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V33가 적용된 DB)
 -- 내용: v1에서 뺀 CHECK·UNIQUE·부분 유니크 + 보강 제안 P1~P5
 -- 주의: ADD CONSTRAINT는 기존 데이터를 검사한다. 위반 데이터가 있으면 실패하고
 --       전체가 롤백되므로, 실패 메시지의 제약 이름으로 데이터를 정리한 뒤 다시 실행한다.
@@ -82,16 +82,6 @@ ALTER TABLE delivery.delivery_lines ADD CONSTRAINT uq_delivery_lines_delivery_id
 
 -- delivery.delivery_returns — 고객 반품
 ALTER TABLE delivery.delivery_returns ADD CONSTRAINT ck_delivery_returns_2 CHECK (delivery_line_id IS NOT NULL OR (equipment_id IS NOT NULL AND quantity = 1));
-
--- loan.loan_documents — 대차 문서(차입·대여)
-ALTER TABLE loan.loan_documents ADD CONSTRAINT uq_loan_documents_loan_no UNIQUE (loan_no);
-ALTER TABLE loan.loan_documents ADD CONSTRAINT ck_loan_documents_1 CHECK (direction IN ('IN', 'OUT'));
-ALTER TABLE loan.loan_documents ADD CONSTRAINT ck_loan_documents_2 CHECK (settlement_method IN ('IN_KIND', 'CONVERT', 'RETURN_ORIGINAL'));
-ALTER TABLE loan.loan_documents ADD CONSTRAINT ck_loan_documents_3 CHECK (status IN ('OPEN', 'SETTLED', 'CANCELLED'));
-
--- loan.loan_lines — 대차 품목
-ALTER TABLE loan.loan_lines ADD CONSTRAINT uq_loan_lines_loan_id_line_no UNIQUE (loan_id, line_no);
-ALTER TABLE loan.loan_lines ADD CONSTRAINT ck_loan_lines_3 CHECK (moved_quantity >= 0 AND moved_quantity <= quantity);
 
 -- loan.loan_settlements — 대차 정산 기록
 ALTER TABLE loan.loan_settlements ADD CONSTRAINT ck_loan_settlements_2 CHECK (method IN ('IN_KIND', 'CONVERT', 'RETURN_ORIGINAL'));

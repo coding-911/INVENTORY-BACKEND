@@ -91,6 +91,8 @@ public enum ErrorCode {
     BUNDLE_COMPONENT_DUPLICATE(HttpStatus.BAD_REQUEST, "한 묶음에 같은 구성품을 두 줄로 넣을 수 없습니다"),
     BUNDLE_HAS_HISTORY(HttpStatus.BAD_REQUEST, "납품에 쓴 묶음은 삭제할 수 없습니다. 사용 중지해 주세요"),
     TRADE_LINE_DUPLICATE_PRODUCT(HttpStatus.BAD_REQUEST, "복사할 문서에 같은 제품의 품목이 이미 있습니다. 그 품목의 수량을 고쳐 주세요"),
+    LOAN_STATE_INVALID(HttpStatus.BAD_REQUEST, "대차 문서 상태에 맞지 않아 처리할 수 없습니다"),
+    LOAN_HAS_HISTORY(HttpStatus.BAD_REQUEST, "받거나 내보내거나 정산한 대차 문서는 삭제할 수 없습니다"),
     REVIEW_ALREADY_DECIDED(HttpStatus.BAD_REQUEST, "이미 처리된 승인·확인 요청입니다"),
     REVIEW_KIND_MISMATCH(HttpStatus.BAD_REQUEST, "승인 요청은 승인·반려로, 확인 요청은 확인으로 처리합니다"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다");

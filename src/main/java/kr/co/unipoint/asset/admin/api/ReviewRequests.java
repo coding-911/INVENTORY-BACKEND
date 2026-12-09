@@ -20,6 +20,15 @@ public interface ReviewRequests {
     /** 실사 차이 승인 (재고 원장 처리 규칙 #36·#85). 대상은 실사. */
     String COUNT_DIFFERENCE = "COUNT_DIFFERENCE";
 
+    /** 대여 승인 (INV-41). 대상은 대차 문서. 승인되기 전에는 대여 출고를 할 수 없다. */
+    String LOAN_OUT = "LOAN_OUT";
+
+    /** 대차 기한 변경 사후 확인 (#72, INV-77). 대상은 대차 문서. */
+    String LOAN_DUE_CHANGE = "LOAN_DUE_CHANGE";
+
+    /** 대상 유형: 대차 문서. */
+    String TARGET_LOAN_DOCUMENT = "LOAN_DOCUMENT";
+
     /** 대상 유형: 실사. */
     String TARGET_STOCK_COUNT = "STOCK_COUNT";
 

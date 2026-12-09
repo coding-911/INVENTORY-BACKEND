@@ -740,13 +740,18 @@ T("loan", "loan_documents", "대차 문서(차입·대여)", [
     C("approved_by", "uuid", comment="승인자"),
     C("approved_at", "timestamptz", comment="승인 시각"),
     C("note", "text", comment="비고"),
-    *AUD(), *DEL()],
+    *AUD(), *DEL(),
+    C("pre_cutover", "boolean", True, "false", "기준일 전부터의 대차(승인 없이 초기 재고에 연결)"),
+    C("approval_status", "varchar(20)", comment="대여 승인 상태(REQUIRED·PENDING·APPROVED·REJECTED, 차입·기준일 전 대차는 없음)")],
   uniques=[["loan_no"]],
   checks=[inlist("direction", ["IN", "OUT"]),
           inlist("settlement_method", ["IN_KIND", "CONVERT", "RETURN_ORIGINAL"]),
-          inlist("status", ["OPEN", "SETTLED", "CANCELLED"])],
+          inlist("status", ["OPEN", "SETTLED", "CANCELLED"]),
+          inlist("approval_status", ["REQUIRED", "PENDING", "APPROVED", "REJECTED"]),
+          "(approval_status IS NULL) = (direction = 'IN' OR pre_cutover)"],
   fks=[("partner_id", "partners"), ("project_id", "projects"),
-       ("converted_trade_document_id", "trade_documents")])
+       ("converted_trade_document_id", "trade_documents")],
+  pg_extra=["CREATE SEQUENCE loan.sq_loan_documents_no;"])
 
 T("loan", "loan_lines", "대차 품목", [
     ID(),
@@ -757,7 +762,9 @@ T("loan", "loan_lines", "대차 품목", [
     C("moved_quantity", "integer", True, "0", "받은(차입)·내보낸(대여) 수량"),
     C("settled_quantity", "integer", True, "0", "정산 수량"),
     C("equipment_id", "uuid", comment="개별 장비"),
-    C("note", "text", comment="비고")],
+    C("note", "text", comment="비고"),
+    C("deleted_at", "timestamptz", comment="뺀 시각(문서 수정)"),
+    C("deleted_by", "uuid", comment="뺀 사람")],
   uniques=[["loan_id", "line_no"]],
   checks=["quantity > 0", "settled_quantity >= 0 AND settled_quantity <= quantity",
           "moved_quantity >= 0 AND moved_quantity <= quantity"],

@@ -833,6 +833,8 @@ CREATE TABLE `loan_documents` (
     `version` INT NOT NULL DEFAULT 0 COMMENT '버전(낙관적 잠금)',
     `deleted_at` DATETIME(6) NULL COMMENT '삭제 시각',
     `deleted_by` CHAR(36) NULL COMMENT '삭제자',
+    `pre_cutover` BOOLEAN NOT NULL DEFAULT FALSE COMMENT '기준일 전부터의 대차(승인 없이 초기 재고에 연결)',
+    `approval_status` VARCHAR(20) NULL COMMENT '대여 승인 상태(REQUIRED·PENDING·APPROVED·REJECTED, 차입·기준일 전 대차는 없음)',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_loan_documents_loan_no` (`loan_no`),
     CONSTRAINT `fk_loan_documents_partner_id` FOREIGN KEY (`partner_id`) REFERENCES `partners` (`id`),
@@ -840,7 +842,9 @@ CREATE TABLE `loan_documents` (
     CONSTRAINT `fk_loan_documents_converted_trade_document_id` FOREIGN KEY (`converted_trade_document_id`) REFERENCES `trade_documents` (`id`),
     CONSTRAINT `ck_loan_documents_1` CHECK (direction IN ('IN', 'OUT')),
     CONSTRAINT `ck_loan_documents_2` CHECK (settlement_method IN ('IN_KIND', 'CONVERT', 'RETURN_ORIGINAL')),
-    CONSTRAINT `ck_loan_documents_3` CHECK (status IN ('OPEN', 'SETTLED', 'CANCELLED'))
+    CONSTRAINT `ck_loan_documents_3` CHECK (status IN ('OPEN', 'SETTLED', 'CANCELLED')),
+    CONSTRAINT `ck_loan_documents_4` CHECK (approval_status IN ('REQUIRED', 'PENDING', 'APPROVED', 'REJECTED')),
+    CONSTRAINT `ck_loan_documents_5` CHECK ((approval_status IS NULL) = (direction = 'IN' OR pre_cutover))
 ) COMMENT = '[loan] 대차 문서(차입·대여)';
 
 CREATE TABLE `loan_lines` (
@@ -853,6 +857,8 @@ CREATE TABLE `loan_lines` (
     `settled_quantity` INT NOT NULL DEFAULT 0 COMMENT '정산 수량',
     `equipment_id` CHAR(36) NULL COMMENT '개별 장비',
     `note` TEXT NULL COMMENT '비고',
+    `deleted_at` DATETIME(6) NULL COMMENT '뺀 시각(문서 수정)',
+    `deleted_by` CHAR(36) NULL COMMENT '뺀 사람',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_loan_lines_loan_id_line_no` (`loan_id`, `line_no`),
     CONSTRAINT `fk_loan_lines_loan_id` FOREIGN KEY (`loan_id`) REFERENCES `loan_documents` (`id`),

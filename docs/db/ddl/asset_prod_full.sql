@@ -760,11 +760,15 @@ CREATE TABLE loan.loan_documents (
     version integer NOT NULL DEFAULT 0,
     deleted_at timestamptz,
     deleted_by uuid,
+    pre_cutover boolean NOT NULL DEFAULT false,
+    approval_status varchar(20),
     CONSTRAINT pk_loan_documents PRIMARY KEY (id),
     CONSTRAINT uq_loan_documents_loan_no UNIQUE (loan_no),
     CONSTRAINT ck_loan_documents_1 CHECK (direction IN ('IN', 'OUT')),
     CONSTRAINT ck_loan_documents_2 CHECK (settlement_method IN ('IN_KIND', 'CONVERT', 'RETURN_ORIGINAL')),
-    CONSTRAINT ck_loan_documents_3 CHECK (status IN ('OPEN', 'SETTLED', 'CANCELLED'))
+    CONSTRAINT ck_loan_documents_3 CHECK (status IN ('OPEN', 'SETTLED', 'CANCELLED')),
+    CONSTRAINT ck_loan_documents_4 CHECK (approval_status IN ('REQUIRED', 'PENDING', 'APPROVED', 'REJECTED')),
+    CONSTRAINT ck_loan_documents_5 CHECK ((approval_status IS NULL) = (direction = 'IN' OR pre_cutover))
 );
 
 CREATE TABLE loan.loan_lines (
@@ -777,6 +781,8 @@ CREATE TABLE loan.loan_lines (
     settled_quantity integer NOT NULL DEFAULT 0,
     equipment_id uuid,
     note text,
+    deleted_at timestamptz,
+    deleted_by uuid,
     CONSTRAINT pk_loan_lines PRIMARY KEY (id),
     CONSTRAINT uq_loan_lines_loan_id_line_no UNIQUE (loan_id, line_no),
     CONSTRAINT ck_loan_lines_1 CHECK (quantity > 0),
@@ -1321,6 +1327,8 @@ CREATE INDEX ix_equipment_serial_no_trgm ON equipment.equipment USING gin (seria
 CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents (partner_id, document_no) WHERE document_no IS NOT NULL;
 -- 납품 번호 시퀀스(V19, 테이블 정의서 5.8)
 CREATE SEQUENCE delivery.sq_deliveries_no;
+-- 대차 번호 시퀀스(V33, 테이블 정의서 5.9)
+CREATE SEQUENCE loan.sq_loan_documents_no;
 -- ux_review_requests_pending
 CREATE UNIQUE INDEX ux_review_requests_pending ON admin.review_requests (request_type, target_type, target_id) WHERE status = 'PENDING';
 -- 같은 항목·대상의 열린 결과는 하나(V23, INV-78)
@@ -1898,6 +1906,8 @@ COMMENT ON COLUMN loan.loan_documents.updated_by IS '수정자';
 COMMENT ON COLUMN loan.loan_documents.version IS '버전(낙관적 잠금)';
 COMMENT ON COLUMN loan.loan_documents.deleted_at IS '삭제 시각';
 COMMENT ON COLUMN loan.loan_documents.deleted_by IS '삭제자';
+COMMENT ON COLUMN loan.loan_documents.pre_cutover IS '기준일 전부터의 대차(승인 없이 초기 재고에 연결)';
+COMMENT ON COLUMN loan.loan_documents.approval_status IS '대여 승인 상태(REQUIRED·PENDING·APPROVED·REJECTED, 차입·기준일 전 대차는 없음)';
 COMMENT ON TABLE loan.loan_lines IS '대차 품목';
 COMMENT ON COLUMN loan.loan_lines.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN loan.loan_lines.loan_id IS '대차 문서';
@@ -1908,6 +1918,8 @@ COMMENT ON COLUMN loan.loan_lines.moved_quantity IS '받은(차입)·내보낸(�
 COMMENT ON COLUMN loan.loan_lines.settled_quantity IS '정산 수량';
 COMMENT ON COLUMN loan.loan_lines.equipment_id IS '개별 장비';
 COMMENT ON COLUMN loan.loan_lines.note IS '비고';
+COMMENT ON COLUMN loan.loan_lines.deleted_at IS '뺀 시각(문서 수정)';
+COMMENT ON COLUMN loan.loan_lines.deleted_by IS '뺀 사람';
 COMMENT ON TABLE loan.loan_settlements IS '대차 정산 기록';
 COMMENT ON COLUMN loan.loan_settlements.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN loan.loan_settlements.loan_line_id IS '대차 품목';
