@@ -27,6 +27,21 @@ public interface LoanMovementQueries {
 
     Coverage returnOriginalCoverage(UUID partnerId, UUID productId);
 
+    /** 고객사 현장의 그 업체 소유 재고와 진행 중인 ③ 차입의 (받은 수량 − 정산 수량) 합. 정산 방식 바꾸기가 본다(13.9). */
+    Coverage siteCoverage(UUID partnerId, UUID productId);
+
+    /** 이 대차로 받아 지금 고객사 현장에 임시 설치된(빌려준 업체 소유) 장비. */
+    Set<UUID> installedEquipment(UUID loanId);
+
+    /** 이 대차로 받았는데 지금 빌려준 업체 소유 재고(창고·수리처·고객사 현장)에 없는 장비(납품 등으로 나감). */
+    Set<UUID> releasedEquipment(UUID loanId);
+
+    /** 이 대차 품목을 연결한 확정된 차입 직납 회차가 있는지. */
+    boolean hasDirectDelivery(UUID loanId);
+
+    /** 이 대차의 활성 차입 상환 배정 수. */
+    int activeRepayAllocations(UUID loanId);
+
     /** 대차 번호. 삭제된 문서도 준다. */
     Map<UUID, String> loanNos(Collection<UUID> loanIds);
 }

@@ -94,6 +94,11 @@ class LedgerInventoryCommands implements InventoryCommands {
 
     @Override
     public UUID issue(Issue issue, String requestId, boolean canCorrectRecords, UUID actorId) {
-        return issues.issue(issue, requestId, canCorrectRecords, actorId);
+        return issues.issue(issue, requestId, canCorrectRecords, actorId, false);
+    }
+
+    @Override
+    public UUID issueFromSite(Issue issue, String requestId, boolean canCorrectRecords, UUID actorId) {
+        return issues.issue(issue, requestId, canCorrectRecords, actorId, true);
     }
 }
