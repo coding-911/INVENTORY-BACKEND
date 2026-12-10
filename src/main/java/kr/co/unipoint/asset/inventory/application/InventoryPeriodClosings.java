@@ -1,8 +1,10 @@
 package kr.co.unipoint.asset.inventory.application;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.Optional;
 import kr.co.unipoint.asset.inventory.api.PeriodClosings;
+import kr.co.unipoint.asset.inventory.domain.ClosingRecords;
 import kr.co.unipoint.asset.inventory.domain.InventoryRecords;
 import org.springframework.stereotype.Component;
 
@@ -11,9 +13,11 @@ import org.springframework.stereotype.Component;
 class InventoryPeriodClosings implements PeriodClosings {
 
     private final InventoryRecords records;
+    private final ClosingRecords closings;
 
-    InventoryPeriodClosings(InventoryRecords records) {
+    InventoryPeriodClosings(InventoryRecords records, ClosingRecords closings) {
         this.records = records;
+        this.closings = closings;
     }
 
     @Override
@@ -24,5 +28,10 @@ class InventoryPeriodClosings implements PeriodClosings {
     @Override
     public Optional<LocalDate> lockCutoverDate() {
         return records.lockCutoverDate();
+    }
+
+    @Override
+    public boolean lockClosed(YearMonth period) {
+        return closings.lockForPosting(period);
     }
 }
