@@ -2,7 +2,7 @@
 -- 재고관리 시스템 PostgreSQL DDL — ② 추후 수정용 (v2, 제약 추가)
 -- 생성: 2026-12-09 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
--- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V34가 적용된 DB)
+-- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V35가 적용된 DB)
 -- 내용: v1에서 뺀 CHECK·UNIQUE·부분 유니크 + 보강 제안 P1~P5
 -- 주의: ADD CONSTRAINT는 기존 데이터를 검사한다. 위반 데이터가 있으면 실패하고
 --       전체가 롤백되므로, 실패 메시지의 제약 이름으로 데이터를 정리한 뒤 다시 실행한다.
@@ -82,12 +82,6 @@ ALTER TABLE delivery.delivery_lines ADD CONSTRAINT uq_delivery_lines_delivery_id
 
 -- delivery.delivery_returns — 고객 반품
 ALTER TABLE delivery.delivery_returns ADD CONSTRAINT ck_delivery_returns_2 CHECK (delivery_line_id IS NOT NULL OR (equipment_id IS NOT NULL AND quantity = 1));
-
--- loan.loan_settlements — 대차 정산 기록
-ALTER TABLE loan.loan_settlements ADD CONSTRAINT ck_loan_settlements_2 CHECK (method IN ('IN_KIND', 'CONVERT', 'RETURN_ORIGINAL'));
-ALTER TABLE loan.loan_settlements ADD CONSTRAINT ck_loan_settlements_3 CHECK (status IN ('PENDING_APPROVAL', 'POSTED', 'REJECTED', 'CANCELLED'));
-ALTER TABLE loan.loan_settlements ADD CONSTRAINT ck_loan_settlements_4 CHECK (method <> 'CONVERT' OR trade_document_id IS NOT NULL);
-ALTER TABLE loan.loan_settlements ADD CONSTRAINT ck_loan_settlements_5 CHECK (equipment_id IS NULL OR quantity = 1);
 
 -- cost.currencies — 통화
 ALTER TABLE cost.currencies ADD CONSTRAINT ck_currencies_1 CHECK (minor_unit BETWEEN 0 AND 4);

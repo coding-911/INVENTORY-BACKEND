@@ -71,6 +71,21 @@ public class LoanLine {
         this.movedQuantity += delta;
     }
 
+    /** 정산할 수 있는 남은 수량: 받은·내보낸 수량 − 정산 수량(점검 C15). */
+    public int settlableQuantity() {
+        return movedQuantity - settledQuantity;
+    }
+
+    /** 정산 수량을 {@code delta}만큼 바꾼다(정산·그 취소). 검사는 서비스가 한다(DB {@code ck_loan_lines_2}·{@code ck_loan_lines_4}가 마지막으로 막는다). */
+    void settle(int delta) {
+        this.settledQuantity += delta;
+    }
+
+    /** 모두 정산했는지. */
+    boolean settled() {
+        return settledQuantity == quantity;
+    }
+
     public int movedQuantity() {
         return movedQuantity;
     }

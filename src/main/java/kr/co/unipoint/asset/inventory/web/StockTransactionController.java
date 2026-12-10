@@ -62,6 +62,7 @@ class StockTransactionController {
      *
      * @param transactionType 여러 개 가능
      * @param transactionNo 처리 번호에 들어 있는 글자
+     * @param sourceId 이 업무 기록(거래 문서·대차 문서 등)이 만든 묶음만
      * @param pageable 정렬할 수 있는 항목: businessDate, transactionNo, createdAt. 기본 businessDate 내림차순
      */
     @GetMapping
@@ -74,6 +75,7 @@ class StockTransactionController {
             @RequestParam(required = false) UUID equipmentId,
             @RequestParam(required = false) UUID createdBy,
             @RequestParam(required = false) String transactionNo,
+            @RequestParam(required = false) UUID sourceId,
             @ParameterObject @SortDefault(sort = "businessDate", direction = Sort.Direction.DESC) Pageable pageable) {
         TransactionFilter filter = new TransactionFilter(
                 transactionType,
@@ -83,7 +85,8 @@ class StockTransactionController {
                 locationId,
                 equipmentId,
                 createdBy,
-                transactionNo);
+                transactionNo,
+                sourceId);
         return ApiResponse.ok(
                 PageResponse.from(queryService.transactions(filter, pageable).map(mapper::toResponse)));
     }
@@ -103,6 +106,7 @@ class StockTransactionController {
             @RequestParam(required = false) UUID equipmentId,
             @RequestParam(required = false) UUID createdBy,
             @RequestParam(required = false) String transactionNo,
+            @RequestParam(required = false) UUID sourceId,
             @ParameterObject @SortDefault(sort = "businessDate", direction = Sort.Direction.DESC) Pageable pageable) {
         TransactionFilter filter = new TransactionFilter(
                 transactionType,
@@ -112,7 +116,8 @@ class StockTransactionController {
                 locationId,
                 equipmentId,
                 createdBy,
-                transactionNo);
+                transactionNo,
+                sourceId);
         return ApiResponse.ok(
                 PageResponse.from(queryService.lines(filter, pageable).map(mapper::toResponse)));
     }

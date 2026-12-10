@@ -13,6 +13,7 @@ import kr.co.unipoint.asset.loan.application.LoanFilter;
 import kr.co.unipoint.asset.loan.application.LoanLineInput;
 import kr.co.unipoint.asset.loan.application.LoanMovementService;
 import kr.co.unipoint.asset.loan.application.LoanService;
+import kr.co.unipoint.asset.loan.application.LoanSettlementService;
 import kr.co.unipoint.asset.loan.domain.LoanDirection;
 import kr.co.unipoint.asset.loan.domain.LoanLineFields;
 import kr.co.unipoint.asset.loan.domain.LoanStatus;
@@ -23,11 +24,14 @@ import kr.co.unipoint.asset.loan.web.request.LoanDueDateRequest;
 import kr.co.unipoint.asset.loan.web.request.LoanIssueRequest;
 import kr.co.unipoint.asset.loan.web.request.LoanLineRequest;
 import kr.co.unipoint.asset.loan.web.request.LoanReceiveRequest;
+import kr.co.unipoint.asset.loan.web.request.LoanSettleRequest;
 import kr.co.unipoint.asset.loan.web.request.LoanUpdateRequest;
+import kr.co.unipoint.asset.loan.web.request.SettlementCancelRequest;
 import kr.co.unipoint.asset.loan.web.request.TempInstallRequest;
 import kr.co.unipoint.asset.loan.web.request.VersionRequest;
 import kr.co.unipoint.asset.loan.web.response.LoanDocumentResponse;
 import kr.co.unipoint.asset.loan.web.response.LoanResponseMapper;
+import kr.co.unipoint.asset.loan.web.response.LoanSettleResponse;
 import kr.co.unipoint.asset.user.api.LoginUser;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
@@ -50,7 +54,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 대차 문서 목록·상세·만들기·수정·삭제·복구·기한 바꾸기·대여 승인 요청 (API 목록 "대차 문서 …")과 대차 이동(차입 받기·대여 출고·임시 설치). 조회는 로그인한
+ * 대차 문서 목록·상세·만들기·수정·삭제·복구·기한 바꾸기·대여 승인 요청 (API 목록 "대차 문서 …")과 대차 이동(차입 받기·대여 출고·임시 설치)·정산. 조회는 로그인한
  * 누구나, 나머지는 {@code STOCK_OPERATE}(권한 매트릭스 2절). 기준일 전 대차는 {@code STOCK_ADJUST}도 있어야 만든다. 문서 변경은 version으로 같은 요청을
  * 막아 {@code Idempotency-Key}를 받지 않고, 재고를 움직이는 이동은 받는다(필수).
  */
@@ -63,6 +67,7 @@ class LoanController {
 
     private final LoanService loanService;
     private final LoanMovementService movementService;
+    private final LoanSettlementService settlementService;
     private final LoanResponseMapper mapper;
     private final StockTransactionResponses transactions;
     private final IdempotencyExecutor idempotency;
@@ -70,11 +75,13 @@ class LoanController {
     LoanController(
             LoanService loanService,
             LoanMovementService movementService,
+            LoanSettlementService settlementService,
             LoanResponseMapper mapper,
             StockTransactionResponses transactions,
             IdempotencyExecutor idempotency) {
         this.loanService = loanService;
         this.movementService = movementService;
+        this.settlementService = settlementService;
         this.mapper = mapper;
         this.transactions = transactions;
         this.idempotency = idempotency;
@@ -304,6 +311,72 @@ class LoanController {
                 "loan.temp-install",
                 new Keyed(id, request),
                 () -> movementService.tempInstall(id, command, key.toString(), canCorrectRecords(user), user.id()));
+    }
+
+    /**
+     * 문서의 정산 방식대로 받거나 내보낸 품목을 정산한다(재고 원장 처리 규칙 13.2·13.3, 같은 모델만). 차입: ① 상환(LOAN_IN_REPAY, 우리 정상 재고를 보낸다. 이
+     * 대차의 상환 배정분을 먼저 쓴다) ② 전환(OWNERSHIP_TRANSFER, 매입 문서 필수. 이미 내보낸 것은 재고 없이 수량만) ③ 반환(LOAN_IN_RETURN). 대여: ① 현물
+     * 회수(LOAN_OUT_SETTLE, 새 장비를 검수 대기로 받는다) ② 전환(OWNERSHIP_TRANSFER, 매출 문서 필수) ③ 회수(LOAN_OUT_RETURN, 검수 대기로 받는다). 모두
+     * 정산하면 정산 완료. 진행 중이 아니면 {@code LOAN_STATE_INVALID}, 정산하지 않은 받은·내보낸 수량을 넘으면 {@code LOAN_EXCEEDS_REMAINING}, 이 대차의
+     * 장비가 아니면 400 {@code LOAN_MISMATCH}. 재고가 움직인 정산은 처리 이력(S-49)에서 취소한다. 201.
+     */
+    @PostMapping("/{id}/settle")
+    @PreAuthorize("hasAuthority('STOCK_OPERATE')")
+    ResponseEntity<ApiResponse<LoanSettleResponse>> settle(
+            @AuthenticationPrincipal LoginUser user,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @PathVariable UUID id,
+            @Valid @RequestBody LoanSettleRequest request) {
+        LoanSettlementService.Settle command = new LoanSettlementService.Settle(
+                request.businessDate(),
+                request.tradeDocumentId(),
+                request.note(),
+                request.lines().stream()
+                        .map(line -> new LoanSettlementService.SettleLine(
+                                line.loanLineId(),
+                                line.quantity(),
+                                line.fromLocationId(),
+                                line.toLocationId(),
+                                line.stockCondition(),
+                                line.equipmentIds(),
+                                line.serialNos(),
+                                line.tradeLineId()))
+                        .toList());
+        @SuppressWarnings("unchecked")
+        ResponseEntity<ApiResponse<LoanSettleResponse>> response = (ResponseEntity<ApiResponse<LoanSettleResponse>>)
+                idempotency.execute(key, user.id(), "loan.settle", new Keyed(id, request), () -> {
+                    LoanSettlementService.Settled settled =
+                            settlementService.settle(id, command, key.toString(), canCorrectRecords(user), user.id());
+                    return ResponseEntity.status(HttpStatus.CREATED)
+                            .body(ApiResponse.created(new LoanSettleResponse(
+                                    settled.settlementIds(),
+                                    settled.transactionId() == null
+                                            ? null
+                                            : transactions.find(settled.transactionId()))));
+                });
+        return response;
+    }
+
+    /**
+     * 재고가 움직이지 않은 정산(이미 내보낸 것의 ② 전환)을 취소한다. 품목의 정산 수량과 매입 문서의 처리 수량을 되돌리고, 정산 완료였으면 진행 중으로 돌린다. 정산 날짜가
+     * 업무 날짜 범위(7일, 정정 권한이면 마감 전 달)를 벗어나면 400. 처리 묶음이 있는 정산은 400 {@code REVERSAL_NOT_ALLOWED}(처리 이력에서 취소), 이미
+     * 취소됐으면 {@code LOAN_STATE_INVALID}. 대차 문서 상세를 돌려준다.
+     */
+    @PostMapping("/{id}/settlements/{settlementId}/cancel")
+    @PreAuthorize("hasAuthority('STOCK_OPERATE')")
+    ResponseEntity<ApiResponse<LoanDocumentResponse>> cancelSettlement(
+            @AuthenticationPrincipal LoginUser user,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @PathVariable UUID id,
+            @PathVariable UUID settlementId,
+            @Valid @RequestBody SettlementCancelRequest request) {
+        @SuppressWarnings("unchecked")
+        ResponseEntity<ApiResponse<LoanDocumentResponse>> response = (ResponseEntity<ApiResponse<LoanDocumentResponse>>)
+                idempotency.execute(key, user.id(), "loan.settlement-cancel", new Keyed(settlementId, request), () -> {
+                    settlementService.cancel(id, settlementId, request.reason(), canCorrectRecords(user), user.id());
+                    return ResponseEntity.ok(ApiResponse.ok(mapper.toResponse(loanService.get(id))));
+                });
+        return response;
     }
 
     /** 같은 중복 요청 키로 다른 문서를 처리하지 않게 문서 id까지 비교한다. */

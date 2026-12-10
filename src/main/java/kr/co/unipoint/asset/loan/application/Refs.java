@@ -18,4 +18,17 @@ public final class Refs {
     public record ProductRef(UUID id, String itemCode, String productName) {}
 
     public record UserRef(UUID id, String name) {}
+
+    /** @param serialNo 미확인 장비면 null */
+    public record EquipmentRef(UUID id, String serialNo) {}
+
+    /** 정산 기록의 처리 묶음. */
+    public record LoanTransactionRef(UUID id, String transactionNo) {}
+
+    /**
+     * ② 전환 정산의 거래 문서.
+     *
+     * @param tradeType 차입이면 PURCHASE, 대여면 SALES
+     */
+    public record ConvertedDocumentRef(UUID id, String documentNo, String tradeType) {}
 }

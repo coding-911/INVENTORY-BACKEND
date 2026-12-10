@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.loan.application.Refs.ConvertedDocumentRef;
 import kr.co.unipoint.asset.loan.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.loan.application.Refs.ProjectRef;
 import kr.co.unipoint.asset.loan.application.Refs.UserRef;
@@ -14,13 +15,15 @@ import kr.co.unipoint.asset.loan.domain.LoanStatus;
 import kr.co.unipoint.asset.loan.domain.SettlementMethod;
 
 /**
- * 응답 객체 {@code LoanDocument} (API 명세서 3절). 정산 기록·관련 처리는 ⑱-2·⑱-3, 대차 수수료는 4단계에 더한다.
+ * 응답 객체 {@code LoanDocument} (API 명세서 3절). 대차 수수료는 4단계에 더한다.
  *
  * @param project 관련 프로젝트(참고용). 없으면 null
  * @param overdueDays 진행 중이고 기한이 지났으면 지난 날 수, 아니면 null
  * @param approval 대여 승인. 차입·기준일 전 대차는 null
  * @param lines 줄 번호 순
  * @param changes 상세·수정 등 문서 하나를 돌려주는 응답에만(오래된 것부터)
+ * @param settlements 정산 기록. 상세 응답에만(오래된 것부터, 취소 포함)
+ * @param convertedTradeDocument ② 전환 정산의 거래 문서. 없으면 null
  * @param deletedAt 삭제된 문서만
  * @param deletedBy 삭제된 문서만
  * @param reviewRequestId 승인·확인 요청을 만든 응답에만
@@ -40,6 +43,8 @@ public record LoanDocumentResponse(
         String note,
         List<LoanLineResponse> lines,
         @JsonInclude(JsonInclude.Include.NON_NULL) List<LoanChangeResponse> changes,
+        @JsonInclude(JsonInclude.Include.NON_NULL) List<LoanSettlementResponse> settlements,
+        ConvertedDocumentRef convertedTradeDocument,
         OffsetDateTime createdAt,
         UserRef createdBy,
         OffsetDateTime updatedAt,

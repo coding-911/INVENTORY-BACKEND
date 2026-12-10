@@ -788,7 +788,8 @@ CREATE TABLE loan.loan_lines (
     CONSTRAINT uq_loan_lines_loan_id_line_no UNIQUE (loan_id, line_no),
     CONSTRAINT ck_loan_lines_1 CHECK (quantity > 0),
     CONSTRAINT ck_loan_lines_2 CHECK (settled_quantity >= 0 AND settled_quantity <= quantity),
-    CONSTRAINT ck_loan_lines_3 CHECK (moved_quantity >= 0 AND moved_quantity <= quantity)
+    CONSTRAINT ck_loan_lines_3 CHECK (moved_quantity >= 0 AND moved_quantity <= quantity),
+    CONSTRAINT ck_loan_lines_4 CHECK (settled_quantity <= moved_quantity)
 );
 
 CREATE TABLE loan.loan_settlements (
@@ -808,6 +809,7 @@ CREATE TABLE loan.loan_settlements (
     updated_at timestamptz,
     updated_by uuid,
     version integer NOT NULL DEFAULT 0,
+    cancel_reason text,
     CONSTRAINT pk_loan_settlements PRIMARY KEY (id),
     CONSTRAINT ck_loan_settlements_1 CHECK (quantity > 0),
     CONSTRAINT ck_loan_settlements_2 CHECK (method IN ('IN_KIND', 'CONVERT', 'RETURN_ORIGINAL')),
@@ -1165,6 +1167,7 @@ CREATE INDEX ix_locations_partner_id ON warehouse.locations (partner_id);
 CREATE INDEX ix_partner_roles_partner_id ON partner.partner_roles (partner_id);
 CREATE INDEX ix_contacts_partner_id ON partner.contacts (partner_id);
 CREATE INDEX ix_stock_transactions_business_date ON inventory.stock_transactions (business_date);
+CREATE INDEX ix_stock_transactions_source_id ON inventory.stock_transactions (source_id);
 CREATE INDEX ix_stock_transactions_related_transaction_id ON inventory.stock_transactions (related_transaction_id);
 CREATE INDEX ix_stock_transactions_counterparty_partner_id ON inventory.stock_transactions (counterparty_partner_id);
 CREATE INDEX ix_ledger_entries_product_id_location_id_stock_condition_o ON inventory.ledger_entries (product_id, location_id, stock_condition, owner_type, owner_partner_id, business_date);
@@ -1939,6 +1942,7 @@ COMMENT ON COLUMN loan.loan_settlements.created_by IS '생성자';
 COMMENT ON COLUMN loan.loan_settlements.updated_at IS '수정 시각';
 COMMENT ON COLUMN loan.loan_settlements.updated_by IS '수정자';
 COMMENT ON COLUMN loan.loan_settlements.version IS '버전(낙관적 잠금)';
+COMMENT ON COLUMN loan.loan_settlements.cancel_reason IS '취소 사유(재고가 움직이지 않은 전환의 취소. 처리 묶음이 있는 정산은 그 취소 묶음에 사유가 있다)';
 COMMENT ON TABLE loan.loan_document_changes IS '대차 문서 변경 이력';
 COMMENT ON COLUMN loan.loan_document_changes.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN loan.loan_document_changes.loan_id IS '대차 문서';

@@ -134,6 +134,9 @@ class LedgerSerialEquipments implements SerialEquipments {
                     actorId));
             if (!created) {
                 e.moveTo(event.toLocationId(), to, event.businessDate(), actorId);
+                if (event.toOwnerType() != null) {
+                    e.changeOwner(event.toOwnerType(), event.toOwnerPartnerId(), actorId);
+                }
             }
         }
         equipment.saveAllAndFlush(byId.values());
@@ -205,6 +208,9 @@ class LedgerSerialEquipments implements SerialEquipments {
                 e.cancelReceipt(event.businessDate(), actorId);
             } else {
                 e.moveBack(event.toLocationId(), to, event.businessDate(), actorId);
+                if (event.toOwnerType() != null) {
+                    e.changeOwner(event.toOwnerType(), event.toOwnerPartnerId(), actorId);
+                }
             }
         }
         equipment.saveAllAndFlush(byId.values());
@@ -366,6 +372,30 @@ class LedgerSerialEquipments implements SerialEquipments {
                     event.note(),
                     actorId));
             e.dispose(event.businessDate(), actorId);
+        }
+        equipment.saveAllAndFlush(byId.values());
+        events.saveAllAndFlush(saved);
+    }
+
+    @Override
+    public void recordTransferOut(List<EndEvent> endEvents, UUID actorId) {
+        Map<UUID, Equipment> byId =
+                lockRows(endEvents.stream().map(EndEvent::equipmentId).toList());
+        List<EquipmentEvent> saved = new ArrayList<>();
+        for (EndEvent event : endEvents) {
+            Equipment e = byId.get(event.equipmentId());
+            saved.add(EquipmentEvent.ledger(
+                    e.id(),
+                    event.eventType(),
+                    event.businessDate(),
+                    e.status(),
+                    EquipmentStatus.TRANSFERRED_OUT,
+                    e.currentLocationId(),
+                    null,
+                    event.ledgerEntryId(),
+                    event.note(),
+                    actorId));
+            e.transferOut(event.businessDate(), actorId);
         }
         equipment.saveAllAndFlush(byId.values());
         events.saveAllAndFlush(saved);

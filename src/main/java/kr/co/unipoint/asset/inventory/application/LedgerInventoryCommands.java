@@ -45,6 +45,11 @@ class LedgerInventoryCommands implements InventoryCommands {
     }
 
     @Override
+    public UUID loanSettle(LoanSettlement settlement, String requestId, boolean canCorrectRecords, UUID actorId) {
+        return loans.settle(settlement, requestId, canCorrectRecords, actorId);
+    }
+
+    @Override
     public UUID customerReturn(
             CustomerReturn customerReturn, String requestId, boolean canCorrectRecords, UUID actorId) {
         return returns.customerReturn(customerReturn, requestId, canCorrectRecords, actorId);

@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import kr.co.unipoint.asset.allocation.domain.Allocation;
 import kr.co.unipoint.asset.allocation.domain.AllocationAction;
@@ -65,6 +67,30 @@ class LedgerStockAllocations implements StockAllocations {
     /** 장비 배정 → 수량 배정 순서로 소진하고 이력(CONSUME)을 남긴다. 배정 행은 id 순서로 잠근다. */
     @Override
     public void consumeForIssue(UUID projectId, List<IssuedStock> lines, UUID transactionId, UUID actorId) {
+        consume(
+                a -> projectId.equals(a.projectId()),
+                productIds -> allocations.lockActiveQuantity(projectId, productIds),
+                lines,
+                transactionId,
+                actorId);
+    }
+
+    @Override
+    public void consumeForLoanRepay(UUID loanDocumentId, List<IssuedStock> lines, UUID transactionId, UUID actorId) {
+        consume(
+                a -> loanDocumentId.equals(a.loanDocumentId()),
+                productIds -> allocations.lockActiveLoanQuantity(loanDocumentId, productIds),
+                lines,
+                transactionId,
+                actorId);
+    }
+
+    private void consume(
+            Predicate<Allocation> ours,
+            Function<Set<UUID>, List<Allocation>> quantityAllocations,
+            List<IssuedStock> lines,
+            UUID transactionId,
+            UUID actorId) {
         Map<UUID, OwnedProduct> ownedByEquipment = new HashMap<>();
         Map<OwnedProduct, Integer> need = new HashMap<>();
         for (IssuedStock line : lines) {
@@ -74,7 +100,7 @@ class LedgerStockAllocations implements StockAllocations {
         List<AllocationEvent> log = new ArrayList<>();
         if (!ownedByEquipment.isEmpty()) {
             for (Allocation a : allocations.lockActiveByEquipment(ownedByEquipment.keySet())) {
-                if (!projectId.equals(a.projectId())) {
+                if (!ours.test(a)) {
                     Map<String, Object> details = new LinkedHashMap<>();
                     details.put("equipmentId", a.equipmentId());
                     details.put("allocationId", a.id());
@@ -91,7 +117,7 @@ class LedgerStockAllocations implements StockAllocations {
                 .map(e -> e.getKey().productId())
                 .collect(Collectors.toSet());
         if (!productIds.isEmpty()) {
-            for (Allocation a : allocations.lockActiveQuantity(projectId, productIds)) {
+            for (Allocation a : quantityAllocations.apply(productIds)) {
                 int left = need.getOrDefault(a.owned(), 0);
                 if (left > 0) {
                     int used = Math.min(left, a.remainingQuantity());
@@ -241,12 +267,14 @@ class LedgerStockAllocations implements StockAllocations {
             if (net <= 0 || a.status() == AllocationStatus.RELEASED || net > a.consumedQuantity()) {
                 return;
             }
-            boolean active = a.projectId() != null
-                    && activeProject.computeIfAbsent(
-                            a.projectId(),
-                            p -> projects.lockState(p)
-                                    .map(state -> "ACTIVE".equals(state.status()))
-                                    .orElse(false));
+            // 차입 상환 배정은 정산을 취소하면 차입이 다시 진행 중이 되므로 늘 되돌린다
+            boolean active = a.loanDocumentId() != null
+                    || a.projectId() != null
+                            && activeProject.computeIfAbsent(
+                                    a.projectId(),
+                                    p -> projects.lockState(p)
+                                            .map(state -> "ACTIVE".equals(state.status()))
+                                            .orElse(false));
             if (active) {
                 a.restore(net, actorId);
                 log.add(AllocationEvent.of(a.id(), AllocationAction.CONSUME, -net, null, actorId)

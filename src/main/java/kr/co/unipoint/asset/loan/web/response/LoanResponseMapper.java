@@ -5,6 +5,7 @@ import kr.co.unipoint.asset.loan.application.LoanChangeView;
 import kr.co.unipoint.asset.loan.application.LoanDocumentView;
 import kr.co.unipoint.asset.loan.application.LoanLineView;
 import kr.co.unipoint.asset.loan.application.LoanService.LoanResult;
+import kr.co.unipoint.asset.loan.application.LoanSettlementView;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -24,4 +25,6 @@ public interface LoanResponseMapper {
     LoanLineResponse toResponse(LoanLineView line);
 
     LoanChangeResponse toResponse(LoanChangeView change);
+
+    LoanSettlementResponse toResponse(LoanSettlementView settlement);
 }

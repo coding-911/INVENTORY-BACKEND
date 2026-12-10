@@ -351,6 +351,10 @@ class JdbcInventoryQueries implements InventoryQueries {
             conditions.add("t.created_by = :createdBy");
             params.put("createdBy", filter.createdBy());
         }
+        if (filter.sourceId() != null) {
+            conditions.add("t.source_id = :sourceId");
+            params.put("sourceId", filter.sourceId());
+        }
         if (filter.transactionNo() != null) {
             conditions.add("t.transaction_no ILIKE :transactionNo ESCAPE '\\'");
             params.put("transactionNo", "%" + escapeLike(filter.transactionNo()) + "%");
@@ -419,6 +423,10 @@ class JdbcInventoryQueries implements InventoryQueries {
         if (filter.createdBy() != null) {
             conditions.add("t.created_by = :createdBy");
             params.put("createdBy", filter.createdBy());
+        }
+        if (filter.sourceId() != null) {
+            conditions.add("t.source_id = :sourceId");
+            params.put("sourceId", filter.sourceId());
         }
         if (filter.transactionNo() != null) {
             conditions.add("t.transaction_no ILIKE :transactionNo ESCAPE '\\'");

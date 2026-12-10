@@ -70,6 +70,17 @@ interface JpaAllocationRepository extends JpaRepository<Allocation, UUID>, Alloc
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT a FROM Allocation a
+            WHERE a.loanDocumentId = :loanDocumentId AND a.productId IN :productIds AND a.equipmentId IS NULL
+              AND a.status = kr.co.unipoint.asset.allocation.domain.AllocationStatus.ACTIVE
+              AND a.sourceType = kr.co.unipoint.asset.allocation.domain.AllocationSource.STOCK
+            ORDER BY a.id
+            """)
+    List<Allocation> lockActiveLoanQuantity(UUID loanDocumentId, Collection<UUID> productIds);
+
+    @Override
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT a FROM Allocation a
             WHERE a.sourceTradeLineId = :tradeLineId
               AND a.status = kr.co.unipoint.asset.allocation.domain.AllocationStatus.ACTIVE
               AND a.sourceType = kr.co.unipoint.asset.allocation.domain.AllocationSource.PLANNED

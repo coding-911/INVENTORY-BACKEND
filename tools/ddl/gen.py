@@ -282,8 +282,8 @@ T("inventory", "stock_transactions", "처리 묶음(원장 헤더)", [
     C("posted_by", "uuid", comment="확정자")],
   uniques=[["transaction_no"], ["request_id"]],
   checks=[inlist("transaction_type", TX_TYPES), inlist("status", ["DRAFT", "POSTED", "REJECTED"])],
-  # 처리 이력 목록의 기본 정렬(업무 날짜)과 처리 번호 ST-날짜-번호의 번호 (Flyway V15)
-  indexes=[["business_date"]],
+  # 처리 이력 목록의 기본 정렬(업무 날짜)과 처리 번호 ST-날짜-번호의 번호 (Flyway V15), 업무 기록이 만든 처리 (V35)
+  indexes=[["business_date"], ["source_id"]],
   pg_extra=["CREATE SEQUENCE inventory.sq_stock_transactions_no;"],
   fks=[("related_transaction_id", "stock_transactions"),
        ("counterparty_partner_id", "partners")])
@@ -768,7 +768,8 @@ T("loan", "loan_lines", "대차 품목", [
     C("deleted_by", "uuid", comment="뺀 사람")],
   uniques=[["loan_id", "line_no"]],
   checks=["quantity > 0", "settled_quantity >= 0 AND settled_quantity <= quantity",
-          "moved_quantity >= 0 AND moved_quantity <= quantity"],
+          "moved_quantity >= 0 AND moved_quantity <= quantity",
+          "settled_quantity <= moved_quantity"],
   fks=[("loan_id", "loan_documents"), ("product_id", "products"),
        ("equipment_id", "equipment")])
 
@@ -784,7 +785,8 @@ T("loan", "loan_settlements", "대차 정산 기록", [
     C("transaction_id", "uuid", comment="처리 묶음"),
     C("trade_document_id", "uuid", comment="전환 거래 문서"),
     C("note", "text", comment="비고"),
-    *AUD()],
+    *AUD(),
+    C("cancel_reason", "text", comment="취소 사유(재고가 움직이지 않은 전환의 취소. 처리 묶음이 있는 정산은 그 취소 묶음에 사유가 있다)")],
   checks=["quantity > 0",
           inlist("method", ["IN_KIND", "CONVERT", "RETURN_ORIGINAL"]),
           inlist("status", ["PENDING_APPROVAL", "POSTED", "REJECTED", "CANCELLED"]),

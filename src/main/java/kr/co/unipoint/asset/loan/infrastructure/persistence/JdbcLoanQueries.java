@@ -19,6 +19,10 @@ import kr.co.unipoint.asset.loan.application.LoanDocumentView;
 import kr.co.unipoint.asset.loan.application.LoanFilter;
 import kr.co.unipoint.asset.loan.application.LoanLineView;
 import kr.co.unipoint.asset.loan.application.LoanQueries;
+import kr.co.unipoint.asset.loan.application.LoanSettlementView;
+import kr.co.unipoint.asset.loan.application.Refs.ConvertedDocumentRef;
+import kr.co.unipoint.asset.loan.application.Refs.EquipmentRef;
+import kr.co.unipoint.asset.loan.application.Refs.LoanTransactionRef;
 import kr.co.unipoint.asset.loan.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.loan.application.Refs.ProductRef;
 import kr.co.unipoint.asset.loan.application.Refs.ProjectRef;
@@ -27,6 +31,7 @@ import kr.co.unipoint.asset.loan.domain.LoanApprovalStatus;
 import kr.co.unipoint.asset.loan.domain.LoanDirection;
 import kr.co.unipoint.asset.loan.domain.LoanStatus;
 import kr.co.unipoint.asset.loan.domain.SettlementMethod;
+import kr.co.unipoint.asset.loan.domain.SettlementStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -51,6 +56,7 @@ class JdbcLoanQueries implements LoanQueries {
             LEFT JOIN auth.users cu ON cu.id = d.created_by
             LEFT JOIN auth.users au ON au.id = d.approved_by
             LEFT JOIN auth.users du ON du.id = d.deleted_by
+            LEFT JOIN project.trade_documents ct ON ct.id = d.converted_trade_document_id
             """;
 
     private static final String COLUMNS = """
@@ -59,7 +65,9 @@ class JdbcLoanQueries implements LoanQueries {
                    CASE WHEN d.status = 'OPEN' AND d.due_date < :today THEN :today - d.due_date END AS overdue_days,
                    d.status, d.pre_cutover, d.approval_status, d.approved_by, au.name AS approved_by_name,
                    d.approved_at, d.note, d.created_at, d.created_by, cu.name AS created_by_name, d.updated_at,
-                   d.deleted_at, d.deleted_by, du.name AS deleted_by_name, d.version
+                   d.deleted_at, d.deleted_by, du.name AS deleted_by_name, d.version,
+                   d.converted_trade_document_id, ct.document_no AS converted_document_no,
+                   ct.trade_type AS converted_trade_type
             """;
 
     /** 대차 문서 목록에서 정렬할 수 있는 항목 (API 목록 "대차 문서 목록"). */
@@ -222,6 +230,55 @@ class JdbcLoanQueries implements LoanQueries {
                 .list();
     }
 
+    @Override
+    public List<LoanSettlementView> findSettlements(UUID loanId) {
+        return jdbc.sql("""
+                        SELECT s.id, l.line_no, s.settled_product_id, pr.item_code, pr.product_name, s.equipment_id,
+                               e.serial_no, s.quantity, s.method, s.status, s.settled_date, s.transaction_id,
+                               t.transaction_no, s.trade_document_id, td.document_no, td.trade_type, s.note,
+                               s.cancel_reason, s.created_at, s.created_by, u.name AS created_by_name
+                        FROM loan.loan_settlements s
+                        JOIN loan.loan_lines l ON l.id = s.loan_line_id
+                        JOIN product.products pr ON pr.id = s.settled_product_id
+                        LEFT JOIN equipment.equipment e ON e.id = s.equipment_id
+                        LEFT JOIN inventory.stock_transactions t ON t.id = s.transaction_id
+                        LEFT JOIN project.trade_documents td ON td.id = s.trade_document_id
+                        LEFT JOIN auth.users u ON u.id = s.created_by
+                        WHERE l.loan_id = :id
+                        ORDER BY s.created_at, s.id
+                        """)
+                .param("id", loanId)
+                .query((rs, rowNum) -> {
+                    UUID equipmentId = rs.getObject("equipment_id", UUID.class);
+                    UUID transactionId = rs.getObject("transaction_id", UUID.class);
+                    UUID tradeDocumentId = rs.getObject("trade_document_id", UUID.class);
+                    return new LoanSettlementView(
+                            rs.getObject("id", UUID.class),
+                            rs.getInt("line_no"),
+                            new ProductRef(
+                                    rs.getObject("settled_product_id", UUID.class),
+                                    rs.getString("item_code"),
+                                    rs.getString("product_name")),
+                            equipmentId == null ? null : new EquipmentRef(equipmentId, rs.getString("serial_no")),
+                            rs.getInt("quantity"),
+                            SettlementMethod.valueOf(rs.getString("method")),
+                            SettlementStatus.valueOf(rs.getString("status")),
+                            rs.getObject("settled_date", LocalDate.class),
+                            transactionId == null
+                                    ? null
+                                    : new LoanTransactionRef(transactionId, rs.getString("transaction_no")),
+                            tradeDocumentId == null
+                                    ? null
+                                    : new ConvertedDocumentRef(
+                                            tradeDocumentId, rs.getString("document_no"), rs.getString("trade_type")),
+                            rs.getString("note"),
+                            rs.getString("cancel_reason"),
+                            seoul(rs.getObject("created_at", OffsetDateTime.class)),
+                            new UserRef(rs.getObject("created_by", UUID.class), rs.getString("created_by_name")));
+                })
+                .list();
+    }
+
     private static String escapeLike(String value) {
         return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
@@ -230,6 +287,7 @@ class JdbcLoanQueries implements LoanQueries {
         UUID projectId = rs.getObject("project_id", UUID.class);
         UUID approvedBy = rs.getObject("approved_by", UUID.class);
         UUID deletedBy = rs.getObject("deleted_by", UUID.class);
+        UUID converted = rs.getObject("converted_trade_document_id", UUID.class);
         String approvalStatus = rs.getString("approval_status");
         return new LoanDocumentView(
                 rs.getObject("id", UUID.class),
@@ -253,6 +311,11 @@ class JdbcLoanQueries implements LoanQueries {
                 rs.getString("note"),
                 null,
                 null,
+                null,
+                converted == null
+                        ? null
+                        : new ConvertedDocumentRef(
+                                converted, rs.getString("converted_document_no"), rs.getString("converted_trade_type")),
                 seoul(rs.getObject("created_at", OffsetDateTime.class)),
                 new UserRef(rs.getObject("created_by", UUID.class), rs.getString("created_by_name")),
                 seoul(rs.getObject("updated_at", OffsetDateTime.class)),

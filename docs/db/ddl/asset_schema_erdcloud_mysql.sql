@@ -867,7 +867,8 @@ CREATE TABLE `loan_lines` (
     CONSTRAINT `fk_loan_lines_equipment_id` FOREIGN KEY (`equipment_id`) REFERENCES `equipment` (`id`),
     CONSTRAINT `ck_loan_lines_1` CHECK (quantity > 0),
     CONSTRAINT `ck_loan_lines_2` CHECK (settled_quantity >= 0 AND settled_quantity <= quantity),
-    CONSTRAINT `ck_loan_lines_3` CHECK (moved_quantity >= 0 AND moved_quantity <= quantity)
+    CONSTRAINT `ck_loan_lines_3` CHECK (moved_quantity >= 0 AND moved_quantity <= quantity),
+    CONSTRAINT `ck_loan_lines_4` CHECK (settled_quantity <= moved_quantity)
 ) COMMENT = '[loan] 대차 품목';
 
 CREATE TABLE `loan_settlements` (
@@ -887,6 +888,7 @@ CREATE TABLE `loan_settlements` (
     `updated_at` DATETIME(6) NULL COMMENT '수정 시각',
     `updated_by` CHAR(36) NULL COMMENT '수정자',
     `version` INT NOT NULL DEFAULT 0 COMMENT '버전(낙관적 잠금)',
+    `cancel_reason` TEXT NULL COMMENT '취소 사유(재고가 움직이지 않은 전환의 취소. 처리 묶음이 있는 정산은 그 취소 묶음에 사유가 있다)',
     PRIMARY KEY (`id`),
     CONSTRAINT `fk_loan_settlements_loan_line_id` FOREIGN KEY (`loan_line_id`) REFERENCES `loan_lines` (`id`),
     CONSTRAINT `fk_loan_settlements_settled_product_id` FOREIGN KEY (`settled_product_id`) REFERENCES `products` (`id`),

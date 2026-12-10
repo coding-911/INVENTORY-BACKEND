@@ -90,6 +90,9 @@ public interface SerialEquipments {
     /** 공급사 반품 원장 줄(−1)을 저장한 뒤 부른다. 장비를 공급사 반품으로 끝내고 재고 자리를 비우고 이력을 남긴다. 장비는 {@link #lockAt}으로 먼저 본다. */
     void recordSupplierReturn(List<EndEvent> events, UUID actorId);
 
+    /** 대차 정산으로 업체에 넘긴 원장 줄(−1)을 저장한 뒤 부른다. 장비를 타사로 이전으로 끝내고 재고 자리를 비우고 이력을 남긴다. 장비는 {@link #lockAt}으로 먼저 본다. */
+    void recordTransferOut(List<EndEvent> events, UUID actorId);
+
     /**
      * 고객에게서 돌려받을 장비(고객 반품·교체 회수)를 잠그고 지금 납품 완료인지 본다. 없거나 납품 완료가 아니면 400 {@code EQUIPMENT_STATE_INVALID}({@code
      * details.equipmentIds}, INV-21), 마지막 처리일이 처리 날짜보다 뒤면 400 {@code EQUIPMENT_DATE_ORDER}(INV-22). 돌아오면 {@link
@@ -217,6 +220,8 @@ public interface SerialEquipments {
      *
      * @param eventType 처리 유형(예: {@code OPENING}, {@code TRANSFER})
      * @param ledgerEntryId 장비가 도착한 쪽 원장 줄
+     * @param toOwnerType 소유가 바뀌면(대차 매입 전환) 새 소유. 그대로면 null
+     * @param toOwnerPartnerId 새 소유가 타사면 그 업체
      */
     record LedgerEvent(
             UUID equipmentId,
@@ -225,7 +230,21 @@ public interface SerialEquipments {
             UUID toLocationId,
             StockCondition toCondition,
             UUID ledgerEntryId,
-            String note) {}
+            String note,
+            OwnerType toOwnerType,
+            UUID toOwnerPartnerId) {
+
+        public LedgerEvent(
+                UUID equipmentId,
+                String eventType,
+                LocalDate businessDate,
+                UUID toLocationId,
+                StockCondition toCondition,
+                UUID ledgerEntryId,
+                String note) {
+            this(equipmentId, eventType, businessDate, toLocationId, toCondition, ledgerEntryId, note, null, null);
+        }
+    }
 
     /**
      * 취소 원장 줄에 따른 장비 되돌리기.
@@ -233,6 +252,8 @@ public interface SerialEquipments {
      * @param toLocationId 되돌아갈 위치. null이면 입고 취소로 끝낸다
      * @param toCondition 되돌아갈 재고 상태. {@code toLocationId}가 null이면 null
      * @param ledgerEntryId 이 장비의 취소 원장 줄(되돌아간 쪽, 없으면 나간 쪽)
+     * @param toOwnerType 되돌아갈 소유(나간 줄의 소유). 입고 취소면 null
+     * @param toOwnerPartnerId 되돌아갈 소유가 타사면 그 업체
      */
     record ReversalEvent(
             UUID equipmentId,
@@ -240,7 +261,20 @@ public interface SerialEquipments {
             UUID toLocationId,
             StockCondition toCondition,
             UUID ledgerEntryId,
-            String note) {}
+            String note,
+            OwnerType toOwnerType,
+            UUID toOwnerPartnerId) {
+
+        public ReversalEvent(
+                UUID equipmentId,
+                LocalDate businessDate,
+                UUID toLocationId,
+                StockCondition toCondition,
+                UUID ledgerEntryId,
+                String note) {
+            this(equipmentId, businessDate, toLocationId, toCondition, ledgerEntryId, note, null, null);
+        }
+    }
 
     /**
      * 출고 원장 줄 하나에 따른 장비 납품.

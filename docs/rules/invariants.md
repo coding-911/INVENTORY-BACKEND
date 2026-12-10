@@ -423,7 +423,7 @@ SELECT r.product_id, r.q AS received_allocated, COALESCE(i.q, 0) AS inspection_s
 FROM r LEFT JOIN i ON i.product_id = r.product_id
 WHERE r.q > COALESCE(i.q, 0);
 
--- C15 대차 품목: 정산 수량 ≤ 받은·내보낸 수량 (#89)
+-- C15 대차 품목: 정산 수량 ≤ 받은·내보낸 수량 (#89, DB ck_loan_lines_4가 먼저 막는다)
 SELECT id, moved_quantity, settled_quantity
 FROM loan.loan_lines
 WHERE settled_quantity > moved_quantity;
