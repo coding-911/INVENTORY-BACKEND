@@ -56,6 +56,11 @@ public class Currency {
         this.name = name;
     }
 
+    /** 금액을 넣을 수 있는 소수 자리 수(ISO 4217). 원화 0, 달러 2. */
+    public short minorUnit() {
+        return minorUnit;
+    }
+
     /** 원화는 모든 금액의 기본 통화라 끌 수 없다. */
     public void changeActive(boolean active) {
         if (!active && KRW.equals(code)) {

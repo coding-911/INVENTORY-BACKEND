@@ -42,6 +42,7 @@ public enum ErrorCode {
     CURRENCY_KRW_REQUIRED(HttpStatus.BAD_REQUEST, "원화는 끌 수 없습니다"),
     CURRENCY_INACTIVE(HttpStatus.BAD_REQUEST, "사용하지 않는 통화입니다"),
     EXCHANGE_RATE_INVALID(HttpStatus.BAD_REQUEST, "환율이 맞지 않습니다. 원화는 1, 외화는 0보다 커야 합니다"),
+    RENTAL_LOAN_REQUIRED(HttpStatus.BAD_REQUEST, "대여료 비용은 빌려 온(차입) 대차 문서를 골라야 합니다"),
     USER_LOGIN_ID_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 있는 로그인 ID입니다"),
     USER_LAST_ADMIN(HttpStatus.BAD_REQUEST, "사용 중인 관리자가 한 명은 있어야 합니다"),
     USER_SELF_CHANGE(HttpStatus.BAD_REQUEST, "자기 계정의 역할·사용 여부는 바꿀 수 없습니다"),

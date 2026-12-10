@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V37을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V38을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5(Flyway가 건 것 빼고)
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -845,7 +845,13 @@ CREATE TABLE cost.extra_costs (
     version integer NOT NULL DEFAULT 0,
     deleted_at timestamptz,
     deleted_by uuid,
-    CONSTRAINT pk_extra_costs PRIMARY KEY (id)
+    CONSTRAINT pk_extra_costs PRIMARY KEY (id),
+    CONSTRAINT ck_extra_costs_1 CHECK (cost_type IN ('SHIPPING', 'INSTALL', 'RENTAL', 'OTHER')),
+    CONSTRAINT ck_extra_costs_2 CHECK (exchange_rate > 0),
+    CONSTRAINT ck_extra_costs_3 CHECK (cost_type <> 'RENTAL' OR loan_document_id IS NOT NULL),
+    CONSTRAINT ck_extra_costs_4 CHECK (currency = 'KRW' OR exchange_rate_date IS NOT NULL),
+    CONSTRAINT ck_extra_costs_5 CHECK (attribution_basis IN ('COST_DATE', 'MANUAL')),
+    CONSTRAINT ck_extra_costs_6 CHECK ((attribution_basis = 'MANUAL') = (attribution_date IS NOT NULL))
 );
 
 CREATE TABLE cost.loan_fees (
@@ -862,7 +868,11 @@ CREATE TABLE cost.loan_fees (
     updated_at timestamptz,
     updated_by uuid,
     version integer NOT NULL DEFAULT 0,
-    CONSTRAINT pk_loan_fees PRIMARY KEY (loan_document_id)
+    CONSTRAINT pk_loan_fees PRIMARY KEY (loan_document_id),
+    CONSTRAINT ck_loan_fees_1 CHECK (exchange_rate > 0),
+    CONSTRAINT ck_loan_fees_2 CHECK (currency = 'KRW' OR exchange_rate_date IS NOT NULL),
+    CONSTRAINT ck_loan_fees_3 CHECK (attribution_basis IN ('SETTLED_DATE', 'DUE_DATE', 'MANUAL')),
+    CONSTRAINT ck_loan_fees_4 CHECK ((attribution_basis = 'MANUAL') = (attribution_date IS NOT NULL))
 );
 
 CREATE TABLE cost.opening_costs (
@@ -1207,6 +1217,7 @@ CREATE INDEX ix_loan_fees_currency ON cost.loan_fees (currency);
 CREATE INDEX ix_opening_costs_ledger_entry_id ON cost.opening_costs (ledger_entry_id);
 CREATE INDEX ix_opening_costs_currency ON cost.opening_costs (currency);
 CREATE INDEX ix_cost_changes_target_type_target_id ON cost.cost_changes (target_type, target_id);
+CREATE INDEX ix_cost_changes_changed_at_id ON cost.cost_changes (changed_at, id);
 CREATE INDEX ix_files_target_type_target_id ON importing.files (target_type, target_id);
 CREATE INDEX ix_files_content_hash ON importing.files (content_hash);
 CREATE INDEX ix_idempotency_keys_created_at ON common.idempotency_keys (created_at);
@@ -1276,6 +1287,10 @@ CREATE UNIQUE INDEX ux_allocations_active_equipment
     WHERE status = 'ACTIVE' AND equipment_id IS NOT NULL;
 -- P2 시리얼 장비 배정은 수량 1(V25, INV-19)
 ALTER TABLE allocation.allocations ADD CONSTRAINT ck_allocations_equipment_unit CHECK (equipment_id IS NULL OR quantity = 1);
+-- P3 원화 부대비용은 환율 1(V38, INV-52)
+ALTER TABLE cost.extra_costs ADD CONSTRAINT ck_extra_costs_krw_rate CHECK (currency <> 'KRW' OR exchange_rate = 1);
+-- P3 원화 대여료는 환율 1(V38, INV-52)
+ALTER TABLE cost.loan_fees ADD CONSTRAINT ck_loan_fees_krw_rate CHECK (currency <> 'KRW' OR exchange_rate = 1);
 
 -- ---------------------------------------------------------------- 주석
 COMMENT ON TABLE auth.users IS '사용자';
@@ -2128,8 +2143,20 @@ COMMIT;
 --   ck_loan_settlements_3                      정산 기록 상태 값(V35)
 --   ck_loan_settlements_4                      전환이면 거래 문서 필수(V35)
 --   ck_loan_settlements_5                      장비가 있으면 수량 1(V35)
+--   ck_extra_costs_1                           부대비용 유형 값(V38)
+--   ck_extra_costs_2                           부대비용 환율 > 0(V38)
+--   ck_extra_costs_3                           대여료 비용은 대차 문서 필수(V38, INV-82)
+--   ck_extra_costs_4                           외화 부대비용은 환율 기준일 필수(V38)
+--   ck_extra_costs_5                           부대비용 귀속 기준 값(V38, #103)
+--   ck_extra_costs_6                           직접 귀속일 때만 귀속일(V38, #103)
+--   ck_loan_fees_1                             대여료 환율 > 0(V38)
+--   ck_loan_fees_2                             외화 대여료는 환율 기준일 필수(V38)
+--   ck_loan_fees_3                             대여료 귀속 기준 값(V38, #103)
+--   ck_loan_fees_4                             직접 귀속일 때만 귀속일(V38, #103)
 --   ux_allocations_active_equipment            장비 1대에 활성 배정 1건(V25, INV-24)
 --   ck_allocations_equipment_unit              시리얼 장비 배정은 수량 1(V25, INV-19)
+--   ck_extra_costs_krw_rate                    원화 부대비용은 환율 1(V38, INV-52)
+--   ck_loan_fees_krw_rate                      원화 대여료는 환율 1(V38, INV-52)
 
 -- 운영 계정 권한 (원장 보호, INV-01):
 -- REVOKE UPDATE, DELETE ON inventory.ledger_entries FROM app_user;
