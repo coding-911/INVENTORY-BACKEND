@@ -10,7 +10,7 @@ import org.hibernate.annotations.UuidGenerator;
 
 /**
  * 대차 품목 ({@code loan.loan_lines}, 테이블 정의서 5.9). 문서({@link LoanDocument})를 거쳐서만 만들고 바꾼다. 잔량 = 수량 − 정산 수량. 받은·내보낸
- * 수량은 차입 받기·대여 출고가 올린다(⑱-2). 뺀 줄은 지우지 않고 표시한다(변경 이력이 가리키므로). 뺀 줄의 번호는 다시 쓰지 않는다.
+ * 수량은 차입 받기·차입 직납·대여 출고·대차에 연결한 초기 재고가 올리고 그 취소가 내린다(#89). 뺀 줄은 지우지 않고 표시한다(변경 이력이 가리키므로). 뺀 줄의 번호는 다시 쓰지 않는다.
  */
 @Entity
 @Table(schema = "loan", name = "loan_lines")
@@ -59,6 +59,24 @@ public class LoanLine {
     void delete(UUID actorId) {
         this.deletedAt = Instant.now();
         this.deletedBy = actorId;
+    }
+
+    /** 받거나 내보낼 수 있는 남은 수량: 수량 − 받은·내보낸 수량. */
+    public int movableQuantity() {
+        return quantity - movedQuantity;
+    }
+
+    /** 받은·내보낸 수량을 {@code delta}만큼 바꾼다. 남은 수량·정산 수량 검사는 서비스가 한다(DB {@code ck_loan_lines_3}이 마지막으로 막는다). */
+    void move(int delta) {
+        this.movedQuantity += delta;
+    }
+
+    public int movedQuantity() {
+        return movedQuantity;
+    }
+
+    public int settledQuantity() {
+        return settledQuantity;
     }
 
     /** 받았거나 내보냈거나 정산한 것이 있는지. 있으면 제품을 바꾸거나 뺄 수 없다. */

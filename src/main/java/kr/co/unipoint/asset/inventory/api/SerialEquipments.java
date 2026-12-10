@@ -30,8 +30,14 @@ public interface SerialEquipments {
      */
     Map<UUID, String> lockAt(Collection<EquipmentAt> expected, LocalDate businessDate);
 
-    /** 원장 줄을 저장한 뒤 부른다. 장비를 줄의 위치·상태로 옮기고 마지막 처리일을 바꾸고 이력을 남긴다. */
+    /**
+     * 원장 줄을 저장한 뒤 부른다. 장비를 줄의 위치·상태로 옮기고 마지막 처리일을 바꾸고 이력을 남긴다. 장비 상태는 위치 유형을 따른다: 대여처는 대여 중, 고객사
+     * 현장은 임시 설치, 자사 창고·수리처는 재고 상태.
+     */
     void recordLedger(List<LedgerEvent> events, UUID actorId);
+
+    /** 고객사 현장에 임시 설치한 장비에 프로젝트를 적는다(INV-40). {@link #recordLedger}로 현장에 옮긴 뒤 부른다. 현장을 떠나면 프로젝트가 비워진다. */
+    void recordTempInstall(Collection<UUID> equipmentIds, UUID projectId, UUID actorId);
 
     /**
      * 출고 원장 줄을 저장한 뒤 부른다. 장비를 납품 완료로 바꾸고 재고 자리를 비우고 납품처·프로젝트·마지막 처리일을 적고 이력을 남긴다. 장비는 {@link #lockAt}으로

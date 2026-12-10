@@ -12,7 +12,7 @@ import java.util.UUID;
 public interface DirectDeliveries {
 
     /**
-     * 시리얼 겹침을 본 뒤({@code SERIAL_DUPLICATE}, INV-17) 납품 완료 장비를 만든다. 소유는 자사, 납품처·프로젝트를 기록하고 이력 {@code DIRECT_DELIVERY}를
+     * 시리얼 겹침을 본 뒤({@code SERIAL_DUPLICATE}, INV-17) 납품 완료 장비를 만든다. 소유는 자사(차입 직납이면 빌려준 업체), 납품처·프로젝트를 기록하고 이력 {@code DIRECT_DELIVERY}를
      * 남긴다(출처 = 납품 회차).
      *
      * @return 만든 장비 id. 요청 순서와 같다
@@ -28,8 +28,11 @@ public interface DirectDeliveries {
      */
     void cancel(Collection<UUID> equipmentIds, LocalDate businessDate, UUID deliveryId, String reason, UUID actorId);
 
-    /** @param serialNo 미확인이면 null */
-    record DirectSerial(UUID productId, String serialNo) {}
+    /**
+     * @param serialNo 미확인이면 null
+     * @param lenderId 차입 직납이면 빌려준 업체(장비 소유), 아니면 null
+     */
+    record DirectSerial(UUID productId, String serialNo, UUID lenderId) {}
 
     /** @param customerId 납품처(매출 문서 거래처) */
     record Delivered(UUID deliveryId, UUID projectId, UUID customerId, LocalDate deliveryDate) {}

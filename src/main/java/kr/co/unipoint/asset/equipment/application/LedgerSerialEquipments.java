@@ -56,12 +56,14 @@ class LedgerSerialEquipments implements SerialEquipments {
         serials.check(requested.stream()
                 .map(e -> new ProductSerial(e.productId(), e.serialNo()))
                 .toList());
+        Map<UUID, String> types = queries.findLocationTypes(
+                requested.stream().map(NewEquipment::locationId).collect(Collectors.toSet()));
         List<Equipment> created = requested.stream()
                 .map(e -> Equipment.inStock(
                         e.productId(),
                         e.serialNo(),
                         e.locationId(),
-                        EquipmentStatus.inStock(e.stockCondition()),
+                        statusAt(types, e.locationId(), e.stockCondition()),
                         e.ownerType(),
                         e.ownerPartnerId(),
                         e.businessDate(),
@@ -75,6 +77,8 @@ class LedgerSerialEquipments implements SerialEquipments {
     public Map<UUID, String> lockAt(Collection<EquipmentAt> expected, LocalDate businessDate) {
         Map<UUID, Equipment> byId =
                 lockRows(expected.stream().map(EquipmentAt::equipmentId).toList());
+        Map<UUID, String> types = queries.findLocationTypes(
+                expected.stream().map(EquipmentAt::locationId).collect(Collectors.toSet()));
         List<UUID> invalid = new ArrayList<>();
         List<UUID> later = new ArrayList<>();
         Map<UUID, String> serials = new HashMap<>();
@@ -83,7 +87,7 @@ class LedgerSerialEquipments implements SerialEquipments {
             if (e == null
                     || !e.productId().equals(at.productId())
                     || !Objects.equals(e.currentLocationId(), at.locationId())
-                    || e.status() != EquipmentStatus.inStock(at.stockCondition())
+                    || e.status() != statusAt(types, at.locationId(), at.stockCondition())
                     || e.ownerType() != at.ownerType()
                     || !Objects.equals(e.ownerPartnerId(), at.ownerPartnerId())) {
                 invalid.add(at.equipmentId());
@@ -110,11 +114,13 @@ class LedgerSerialEquipments implements SerialEquipments {
         List<UUID> ids = ledgerEvents.stream().map(LedgerEvent::equipmentId).toList();
         Map<UUID, Equipment> byId = lockRows(ids);
         Set<UUID> withHistory = events.equipmentWithEvents(ids);
+        Map<UUID, String> types = queries.findLocationTypes(
+                ledgerEvents.stream().map(LedgerEvent::toLocationId).collect(Collectors.toSet()));
         List<EquipmentEvent> saved = new ArrayList<>();
         for (LedgerEvent event : ledgerEvents) {
             Equipment e = byId.get(event.equipmentId());
             boolean created = !withHistory.contains(e.id());
-            EquipmentStatus to = EquipmentStatus.inStock(event.toCondition());
+            EquipmentStatus to = statusAt(types, event.toLocationId(), event.toCondition());
             saved.add(EquipmentEvent.ledger(
                     e.id(),
                     event.eventType(),
@@ -132,6 +138,13 @@ class LedgerSerialEquipments implements SerialEquipments {
         }
         equipment.saveAllAndFlush(byId.values());
         events.saveAllAndFlush(saved);
+    }
+
+    @Override
+    public void recordTempInstall(Collection<UUID> equipmentIds, UUID projectId, UUID actorId) {
+        Map<UUID, Equipment> byId = lockRows(equipmentIds);
+        byId.values().forEach(e -> e.installFor(projectId, actorId));
+        equipment.saveAllAndFlush(byId.values());
     }
 
     @Override
@@ -167,12 +180,16 @@ class LedgerSerialEquipments implements SerialEquipments {
     public void recordReversal(List<ReversalEvent> reversalEvents, UUID actorId) {
         Map<UUID, Equipment> byId =
                 lockRows(reversalEvents.stream().map(ReversalEvent::equipmentId).toList());
+        Map<UUID, String> types = queries.findLocationTypes(reversalEvents.stream()
+                .map(ReversalEvent::toLocationId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet()));
         List<EquipmentEvent> saved = new ArrayList<>();
         for (ReversalEvent event : reversalEvents) {
             Equipment e = byId.get(event.equipmentId());
             EquipmentStatus to = event.toLocationId() == null
                     ? EquipmentStatus.RECEIPT_CANCELLED
-                    : EquipmentStatus.inStock(event.toCondition());
+                    : statusAt(types, event.toLocationId(), event.toCondition());
             saved.add(EquipmentEvent.ledger(
                     e.id(),
                     REVERSAL,
@@ -447,6 +464,11 @@ class LedgerSerialEquipments implements SerialEquipments {
             warranties.removeInherited(exchange.originalId(), exchange.replacementId());
         }
         equipment.saveAllAndFlush(byId.values());
+    }
+
+    /** 그 위치·재고 상태의 장비 상태({@link EquipmentStatus#at}). 위치 유형을 모르면 자사 창고로 본다. */
+    private static EquipmentStatus statusAt(Map<UUID, String> types, UUID locationId, StockCondition condition) {
+        return EquipmentStatus.at(types.getOrDefault(locationId, "INTERNAL"), condition);
     }
 
     /** 재고에 있는 장비 상태 → 재고 상태 ({@link EquipmentStatus#inStock}의 반대). */

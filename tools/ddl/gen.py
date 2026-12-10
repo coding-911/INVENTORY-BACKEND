@@ -302,6 +302,7 @@ T("inventory", "ledger_entries", "재고 원장(INSERT 전용)", [
     C("pair_id", "uuid", comment="쌍 처리 묶음 ID"),
     C("reversal_of_entry_id", "uuid", comment="취소 대상 원장 행"),
     C("trade_line_id", "uuid", comment="연결 거래 품목(참조)"),
+    C("loan_line_id", "uuid", comment="연결 대차 품목(참조)"),
     C("lot_no", "varchar(50)", comment="로트 번호"),
     C("item_code_snapshot", "varchar(50)", True, comment="처리 당시 Item Code"),
     C("product_name_snapshot", "varchar(200)", True, comment="처리 당시 제품명"),

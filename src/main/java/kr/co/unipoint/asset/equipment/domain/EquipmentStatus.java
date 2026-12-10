@@ -20,9 +20,19 @@ public enum EquipmentStatus {
     RECEIPT_CANCELLED;
 
     /**
-     * 자사 창고·수리처 위치의 재고 상태에 맞는 장비 상태 (점검 쿼리 C12). 대여처·고객사 현장 위치(LOANED_OUT·TEMP_INSTALLED)는 대차·임시 설치 기능에서
-     * 더한다.
+     * 그 유형의 위치·재고 상태에 있는 장비의 상태 (점검 쿼리 C12). 대여처는 대여 중, 고객사 현장은 임시 설치이고, 자사 창고·수리처는 재고 상태를 따른다.
+     *
+     * @param locationType 위치 유형({@code INTERNAL}·{@code REPAIR}·{@code LOAN_OUT}·{@code CUSTOMER_SITE})
      */
+    public static EquipmentStatus at(String locationType, StockCondition condition) {
+        return switch (locationType) {
+            case "LOAN_OUT" -> LOANED_OUT;
+            case "CUSTOMER_SITE" -> TEMP_INSTALLED;
+            default -> inStock(condition);
+        };
+    }
+
+    /** 자사 창고·수리처 위치의 재고 상태에 맞는 장비 상태 (점검 쿼리 C12). */
     public static EquipmentStatus inStock(StockCondition condition) {
         return switch (condition) {
             case AVAILABLE -> IN_STOCK;

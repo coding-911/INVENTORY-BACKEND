@@ -293,6 +293,7 @@ CREATE TABLE inventory.ledger_entries (
     pair_id uuid,
     reversal_of_entry_id uuid,
     trade_line_id uuid,
+    loan_line_id uuid,
     lot_no varchar(50),
     item_code_snapshot varchar(50) NOT NULL,
     product_name_snapshot varchar(200) NOT NULL,
@@ -1583,6 +1584,7 @@ COMMENT ON COLUMN inventory.ledger_entries.equipment_id IS '개별 장비';
 COMMENT ON COLUMN inventory.ledger_entries.pair_id IS '쌍 처리 묶음 ID';
 COMMENT ON COLUMN inventory.ledger_entries.reversal_of_entry_id IS '취소 대상 원장 행';
 COMMENT ON COLUMN inventory.ledger_entries.trade_line_id IS '연결 거래 품목(참조)';
+COMMENT ON COLUMN inventory.ledger_entries.loan_line_id IS '연결 대차 품목(참조)';
 COMMENT ON COLUMN inventory.ledger_entries.lot_no IS '로트 번호';
 COMMENT ON COLUMN inventory.ledger_entries.item_code_snapshot IS '처리 당시 Item Code';
 COMMENT ON COLUMN inventory.ledger_entries.product_name_snapshot IS '처리 당시 제품명';

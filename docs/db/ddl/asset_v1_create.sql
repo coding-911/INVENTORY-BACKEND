@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V33를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V34를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5(Flyway가 건 것 빼고)
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -289,6 +289,7 @@ CREATE TABLE inventory.ledger_entries (
     pair_id uuid,
     reversal_of_entry_id uuid,
     trade_line_id uuid,
+    loan_line_id uuid,
     lot_no varchar(50),
     item_code_snapshot varchar(50) NOT NULL,
     product_name_snapshot varchar(200) NOT NULL,
@@ -1476,6 +1477,7 @@ COMMENT ON COLUMN inventory.ledger_entries.equipment_id IS '개별 장비';
 COMMENT ON COLUMN inventory.ledger_entries.pair_id IS '쌍 처리 묶음 ID';
 COMMENT ON COLUMN inventory.ledger_entries.reversal_of_entry_id IS '취소 대상 원장 행';
 COMMENT ON COLUMN inventory.ledger_entries.trade_line_id IS '연결 거래 품목(참조)';
+COMMENT ON COLUMN inventory.ledger_entries.loan_line_id IS '연결 대차 품목(참조)';
 COMMENT ON COLUMN inventory.ledger_entries.lot_no IS '로트 번호';
 COMMENT ON COLUMN inventory.ledger_entries.item_code_snapshot IS '처리 당시 Item Code';
 COMMENT ON COLUMN inventory.ledger_entries.product_name_snapshot IS '처리 당시 제품명';

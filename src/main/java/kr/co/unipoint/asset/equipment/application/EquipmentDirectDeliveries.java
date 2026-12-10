@@ -45,6 +45,7 @@ class EquipmentDirectDeliveries implements DirectDeliveries {
                 .map(s -> Equipment.directDelivery(
                         s.productId(),
                         blankToNull(s.serialNo()),
+                        s.lenderId(),
                         delivered.customerId(),
                         delivered.projectId(),
                         delivered.deliveryDate(),

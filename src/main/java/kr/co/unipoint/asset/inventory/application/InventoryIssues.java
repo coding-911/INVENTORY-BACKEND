@@ -13,7 +13,10 @@ import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.Issue;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.IssueLine;
+import kr.co.unipoint.asset.inventory.api.LoanStock;
+import kr.co.unipoint.asset.inventory.api.LoanStock.ThirdPartyOut;
 import kr.co.unipoint.asset.inventory.api.OwnedProduct;
+import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.DeliveryEvent;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.EquipmentAt;
@@ -45,18 +48,21 @@ class InventoryIssues {
     private final LocationLookup locations;
     private final SerialEquipments equipments;
     private final ObjectProvider<StockAllocations> allocations;
+    private final ObjectProvider<LoanStock> loans;
 
     InventoryIssues(
             StockLedger ledger,
             ProductLookup products,
             LocationLookup locations,
             SerialEquipments equipments,
-            ObjectProvider<StockAllocations> allocations) {
+            ObjectProvider<StockAllocations> allocations,
+            ObjectProvider<LoanStock> loans) {
         this.ledger = ledger;
         this.products = products;
         this.locations = locations;
         this.equipments = equipments;
         this.allocations = allocations;
+        this.loans = loans;
     }
 
     UUID issue(Issue issue, String requestId, boolean canCorrectRecords, UUID actorId) {
@@ -136,6 +142,14 @@ class InventoryIssues {
         }
         if (!expected.isEmpty()) {
             equipments.lockAt(expected, date);
+        }
+        List<ThirdPartyOut> borrowed = lines.stream()
+                .filter(line -> line.ownerType() == OwnerType.THIRD_PARTY)
+                .map(line -> new ThirdPartyOut(
+                        line.productId(), line.ownerPartnerId(), line.quantity(), line.equipmentIds()))
+                .toList();
+        if (!borrowed.isEmpty()) {
+            loans.ifAvailable(l -> l.checkPermanentOut(borrowed));
         }
 
         List<LedgerEntry> entries = new ArrayList<>();

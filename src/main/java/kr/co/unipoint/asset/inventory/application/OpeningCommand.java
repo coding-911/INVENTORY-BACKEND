@@ -18,7 +18,7 @@ public record OpeningCommand(LocalDate businessDate, String note, List<Line> lin
     }
 
     /**
-     * @param loanDocumentId 타사·대여처 재고의 대차 문서. 대차 기능 전에는 넣을 수 없다
+     * @param loanLineId 대차가 걸린 재고(타사 소유, 대여처·고객사 현장)의 대차 품목. 그 밖의 재고면 null
      * @param serials 시리얼 제품이면 수량만큼. 아니면 비운다
      */
     public record Line(
@@ -28,7 +28,7 @@ public record OpeningCommand(LocalDate businessDate, String note, List<Line> lin
             OwnerType ownerType,
             UUID ownerPartnerId,
             int quantity,
-            UUID loanDocumentId,
+            UUID loanLineId,
             List<Serial> serials) {
 
         public Line {

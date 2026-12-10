@@ -2,11 +2,15 @@
 @ApplicationModule(
         allowedDependencies = {
             "inventory",
+            "inventory :: api",
+            "inventory :: response",
             "equipment",
             "allocation",
+            "allocation :: api",
             "project",
             "project :: api",
             "delivery",
+            "delivery :: api",
             "partner",
             "partner :: api",
             "product",

@@ -12,6 +12,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
+import kr.co.unipoint.asset.delivery.api.DirectLoanLines;
+import kr.co.unipoint.asset.delivery.api.DirectLoanLines.LoanTake;
 import kr.co.unipoint.asset.delivery.domain.Delivery;
 import kr.co.unipoint.asset.delivery.domain.DeliveryLine;
 import kr.co.unipoint.asset.delivery.domain.DeliveryRepository;
@@ -27,12 +29,14 @@ import kr.co.unipoint.asset.project.api.TradeFulfillments;
 import kr.co.unipoint.asset.project.api.TradeFulfillments.FulfillmentDocument;
 import kr.co.unipoint.asset.project.api.TradeFulfillments.FulfillmentLine;
 import kr.co.unipoint.asset.project.api.TradeFulfillments.LineFulfillment;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 현장 직납과 그 취소 (API 목록 "현장 직납 기록", "직납 회차 취소", WH-08, INV-26·34). 공급사가 고객사 현장으로 바로 보낸 물건이라 창고 재고·원장은 그대로
- * 두고(inventory를 부르지 않는다), 납품 회차(직납)와 매출·발주 품목의 처리 수량, 시리얼 장비(납품 완료)만 바꾼다. 차입 직납(대차 품목)은 대차 기능에서 더한다.
+ * 두고(inventory를 부르지 않는다), 납품 회차(직납)와 매출·발주 품목의 처리 수량, 시리얼 장비(납품 완료)만 바꾼다. 차입 직납은 발주 품목 대신 대차 품목에
+ * 잇고 그 받은 수량을 올린다({@link DirectLoanLines}, loan 구현). 장비는 빌려준 업체 소유다.
  */
 @Service
 public class DirectDeliveryService {
@@ -44,24 +48,27 @@ public class DirectDeliveryService {
     private final ProductLookup products;
     private final DirectDeliveries equipment;
     private final DeliveryRepository deliveries;
+    private final ObjectProvider<DirectLoanLines> loans;
 
     DirectDeliveryService(
             TradeFulfillments documents,
             BusinessDates dates,
             ProductLookup products,
             DirectDeliveries equipment,
-            DeliveryRepository deliveries) {
+            DeliveryRepository deliveries,
+            ObjectProvider<DirectLoanLines> loans) {
         this.documents = documents;
         this.dates = dates;
         this.products = products;
         this.equipment = equipment;
         this.deliveries = deliveries;
+        this.loans = loans;
     }
 
     /**
-     * 검사 순서: 문서·품목(매출 문서 없음·품목이 그 문서에 없음·발주 품목 없음 400, 매출·매입이 아님·창고 경유·제품이 다름 {@code TRADE_LINE_MISMATCH}, 작성 중
-     * {@code TRADE_DOCUMENT_STATE_INVALID}, 완료·취소 문서·마감 품목 {@code TRADE_LINE_CLOSED}) → 잔량(매출·발주 {@code
-     * DELIVERY_EXCEEDS_REMAINING}) → 제품(없음 400)·시리얼 수({@code SERIAL_COUNT_MISMATCH}) → 업무 날짜 → 시리얼 겹침({@code
+     * 검사 순서: 발주·대차 품목 중 하나만(둘 다·둘 다 없음 400) → 문서·품목(매출 문서 없음·품목이 그 문서에 없음·발주 품목 없음 400, 매출·매입이 아님·창고
+     * 경유·제품이 다름 {@code TRADE_LINE_MISMATCH}, 작성 중 {@code TRADE_DOCUMENT_STATE_INVALID}, 완료·취소 문서·마감 품목 {@code
+     * TRADE_LINE_CLOSED}) → 잔량(매출·발주 {@code DELIVERY_EXCEEDS_REMAINING}) → 대차 품목({@link DirectLoanLines#take}) → 제품(없음 400)·시리얼 수({@code SERIAL_COUNT_MISMATCH}) → 업무 날짜 → 시리얼 겹침({@code
      * SERIAL_DUPLICATE}).
      *
      * @return 만든 납품 회차 id
@@ -69,6 +76,13 @@ public class DirectDeliveryService {
     @Transactional
     public UUID deliver(DirectDeliveryCommand command, boolean canCorrectRecords, UUID actorId) {
         List<DirectDeliveryCommand.Line> lines = command.lines();
+        for (int i = 0; i < lines.size(); i++) {
+            DirectDeliveryCommand.Line line = lines.get(i);
+            if ((line.purchaseLineId() == null) == (line.loanLineId() == null)) {
+                throw BusinessException.invalidField(
+                        "lines[" + i + "].purchaseLineId", "ONE_SOURCE", "발주 품목과 대차 품목 중 하나만 고릅니다");
+            }
+        }
         Map<UUID, FulfillmentDocument> locked = lock(lines.stream()
                 .flatMap(l -> Stream.of(l.salesLineId(), l.purchaseLineId()))
                 .toList());
@@ -95,6 +109,10 @@ public class DirectDeliveryService {
                 throw notLineOf(i);
             }
             checkLine(salesLine, "직납");
+            salesRequested.merge(salesLine.id(), line.quantity(), Integer::sum);
+            if (line.loanLineId() != null) {
+                continue;
+            }
             FulfillmentDocument purchase = purchaseDocByLine.get(line.purchaseLineId());
             if (purchase == null) {
                 throw BusinessException.invalidField("lines[" + i + "].purchaseLineId", "NOT_FOUND", "없는 발주 품목입니다");
@@ -109,7 +127,6 @@ public class DirectDeliveryService {
                         "INV-26",
                         Map.of("line", i, "salesLineId", salesLine.id(), "purchaseLineId", purchaseLine.id()));
             }
-            salesRequested.merge(salesLine.id(), line.quantity(), Integer::sum);
             purchaseRequested.merge(purchaseLine.id(), line.quantity(), Integer::sum);
         }
         salesRequested.forEach((id, quantity) -> checkRemaining(sales, salesLines.get(id), quantity));
@@ -117,6 +134,7 @@ public class DirectDeliveryService {
             FulfillmentDocument purchase = purchaseDocByLine.get(id);
             checkRemaining(purchase, linesOf(purchase).get(id), quantity);
         });
+        Map<UUID, UUID> lenderByLoanLine = takeLoans(lines, salesLines);
 
         Map<UUID, ProductSnapshot> productById = products.lockForStock(salesRequested.keySet().stream()
                 .map(id -> salesLines.get(id).productId())
@@ -154,7 +172,8 @@ public class DirectDeliveryService {
         List<DirectSerial> serials = new ArrayList<>();
         for (DirectDeliveryCommand.Line line : lines) {
             UUID productId = salesLines.get(line.salesLineId()).productId();
-            line.serialNos().forEach(serial -> serials.add(new DirectSerial(productId, serial)));
+            UUID lenderId = line.loanLineId() == null ? null : lenderByLoanLine.get(line.loanLineId());
+            line.serialNos().forEach(serial -> serials.add(new DirectSerial(productId, serial, lenderId)));
         }
         List<UUID> equipmentIds = equipment.deliver(
                 serials,
@@ -164,10 +183,17 @@ public class DirectDeliveryService {
         for (DirectDeliveryCommand.Line line : lines) {
             UUID productId = salesLines.get(line.salesLineId()).productId();
             if (line.serialNos().isEmpty()) {
-                delivery.addLine(productId, line.quantity(), line.salesLineId(), line.purchaseLineId(), null);
+                delivery.addDirectLine(
+                        productId, line.quantity(), line.salesLineId(), line.purchaseLineId(), line.loanLineId(), null);
             } else {
                 for (int k = 0; k < line.quantity(); k++) {
-                    delivery.addLine(productId, 1, line.salesLineId(), line.purchaseLineId(), equipmentIds.get(next++));
+                    delivery.addDirectLine(
+                            productId,
+                            1,
+                            line.salesLineId(),
+                            line.purchaseLineId(),
+                            line.loanLineId(),
+                            equipmentIds.get(next++));
                 }
             }
         }
@@ -183,7 +209,7 @@ public class DirectDeliveryService {
     }
 
     /**
-     * 직납 회차를 취소한다. 회차와 품목은 남기고(취소, 사유), 매출·발주 품목의 처리 수량을 되돌리고, 장비는 받은 적이 없는 기록(입고 취소)으로 끝낸다. 날짜 규칙은
+     * 직납 회차를 취소한다. 회차와 품목은 남기고(취소, 사유), 매출·발주 품목의 처리 수량과 대차 품목의 받은 수량을 되돌리고, 장비는 받은 적이 없는 기록(입고 취소)으로 끝낸다. 날짜 규칙은
      * 원래 납품일로 본다.
      *
      * <p>검사 순서: 회차(없음 404) → version({@code VERSION_CONFLICT}) → 상태({@code REVERSAL_NOT_ALLOWED}: 창고 출고 {@code
@@ -219,9 +245,18 @@ public class DirectDeliveryService {
                 reason.strip(),
                 actorId);
         Map<UUID, Integer> byLine = new LinkedHashMap<>();
+        Map<UUID, Integer> byLoanLine = new LinkedHashMap<>();
         for (DeliveryLine line : lines) {
             byLine.merge(line.salesLineId(), line.quantity(), Integer::sum);
-            byLine.merge(line.purchaseLineId(), line.quantity(), Integer::sum);
+            if (line.purchaseLineId() != null) {
+                byLine.merge(line.purchaseLineId(), line.quantity(), Integer::sum);
+            }
+            if (line.loanLineId() != null) {
+                byLoanLine.merge(line.loanLineId(), line.quantity(), Integer::sum);
+            }
+        }
+        if (!byLoanLine.isEmpty()) {
+            loans().giveBack(byLoanLine);
         }
         for (FulfillmentDocument document : locked.values()) {
             List<LineFulfillment> reverting = fulfillments(onlyLinesOf(document, byLine));
@@ -231,6 +266,30 @@ public class DirectDeliveryService {
         }
         delivery.cancelDirect(reason, actorId);
         deliveries.saveAndFlush(delivery);
+    }
+
+    /** 차입 직납 줄의 대차 품목을 잡는다(받은 수량 +). 매출·발주 문서를 잠근 뒤 부른다. */
+    private Map<UUID, UUID> takeLoans(List<DirectDeliveryCommand.Line> lines, Map<UUID, FulfillmentLine> salesLines) {
+        List<LoanTake> takes = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) {
+            DirectDeliveryCommand.Line line = lines.get(i);
+            if (line.loanLineId() != null) {
+                takes.add(new LoanTake(
+                        "lines[" + i + "].loanLineId",
+                        line.loanLineId(),
+                        salesLines.get(line.salesLineId()).productId(),
+                        line.quantity()));
+            }
+        }
+        return takes.isEmpty() ? Map.of() : loans().take(takes);
+    }
+
+    private DirectLoanLines loans() {
+        DirectLoanLines loanLines = loans.getIfAvailable();
+        if (loanLines == null) {
+            throw new IllegalStateException("대차 모듈이 없어 차입 직납을 처리할 수 없습니다");
+        }
+        return loanLines;
     }
 
     /** 매출·발주 문서를 문서 id 순서로 잠근다. */

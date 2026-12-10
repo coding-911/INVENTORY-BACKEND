@@ -1,5 +1,6 @@
 package kr.co.unipoint.asset.allocation.application;
 
+import java.util.Map;
 import java.util.UUID;
 import kr.co.unipoint.asset.allocation.domain.AllocationSource;
 import kr.co.unipoint.asset.allocation.domain.AllocationTarget;
@@ -26,8 +27,22 @@ public final class Refs {
 
     public record LocationRef(UUID id, String locationCode, String locationName, String locationType) {}
 
-    /** 배정 대상. 차입 상환({@code LOAN_REPAY})은 대차 묶음에서 {@code loanDocument}를 더한다. */
-    public record AllocationTargetRef(AllocationTarget type, ProjectRef project) {}
+    /**
+     * 배정 대상. 프로젝트 배정이면 {@code project}, 차입 상환({@code LOAN_REPAY})이면 {@code loanDocument}.
+     */
+    public record AllocationTargetRef(AllocationTarget type, ProjectRef project, LoanDocumentRef loanDocument) {
+
+        /** 대차 번호를 채운다(배정 조회는 대차 테이블을 읽지 않는다). */
+        public AllocationTargetRef withLoanNo(Map<UUID, String> loanNos) {
+            return loanDocument == null
+                    ? this
+                    : new AllocationTargetRef(
+                            type, project, new LoanDocumentRef(loanDocument.id(), loanNos.get(loanDocument.id())));
+        }
+    }
+
+    /** 차입 상환 대상 차입 문서. */
+    public record LoanDocumentRef(UUID id, String loanNo) {}
 
     /**
      * 거래 문서 품목. 예정 배정의 출처, 입고로 전환된 배정의 출처 발주 품목.

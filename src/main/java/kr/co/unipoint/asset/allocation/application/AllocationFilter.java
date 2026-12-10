@@ -11,7 +11,12 @@ import kr.co.unipoint.asset.allocation.domain.AllocationStatus;
  * @param status 비면 활성만
  */
 public record AllocationFilter(
-        UUID projectId, UUID productId, AllocationSource sourceType, List<AllocationStatus> status, UUID equipmentId) {
+        UUID projectId,
+        UUID loanDocumentId,
+        UUID productId,
+        AllocationSource sourceType,
+        List<AllocationStatus> status,
+        UUID equipmentId) {
 
     public AllocationFilter {
         status = status == null || status.isEmpty() ? List.of(AllocationStatus.ACTIVE) : List.copyOf(status);

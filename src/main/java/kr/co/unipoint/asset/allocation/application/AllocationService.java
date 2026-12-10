@@ -4,12 +4,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import kr.co.unipoint.asset.allocation.api.LoanRepayTargets;
 import kr.co.unipoint.asset.allocation.domain.Allocation;
 import kr.co.unipoint.asset.allocation.domain.AllocationAction;
 import kr.co.unipoint.asset.allocation.domain.AllocationEvent;
 import kr.co.unipoint.asset.allocation.domain.AllocationEventRepository;
 import kr.co.unipoint.asset.allocation.domain.AllocationRepository;
 import kr.co.unipoint.asset.allocation.domain.AllocationSource;
+import kr.co.unipoint.asset.allocation.domain.AllocationTarget;
+import kr.co.unipoint.asset.allocation.domain.AllocationTargetKey;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.api.AllocatableStock;
@@ -23,6 +26,7 @@ import kr.co.unipoint.asset.project.api.ProjectLookup.ProjectState;
 import kr.co.unipoint.asset.project.api.TradeFulfillments;
 import kr.co.unipoint.asset.project.api.TradeFulfillments.FulfillmentDocument;
 import kr.co.unipoint.asset.project.api.TradeFulfillments.FulfillmentLine;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -45,6 +49,7 @@ public class AllocationService {
     private final ProjectLookup projects;
     private final ProductLookup products;
     private final TradeFulfillments tradeDocuments;
+    private final ObjectProvider<LoanRepayTargets> loans;
 
     AllocationService(
             AllocationRepository allocations,
@@ -53,7 +58,9 @@ public class AllocationService {
             AllocatableStock stock,
             ProjectLookup projects,
             ProductLookup products,
-            TradeFulfillments tradeDocuments) {
+            TradeFulfillments tradeDocuments,
+            ObjectProvider<LoanRepayTargets> loans) {
+        this.loans = loans;
         this.allocations = allocations;
         this.events = events;
         this.queries = queries;
@@ -65,7 +72,9 @@ public class AllocationService {
 
     @Transactional(readOnly = true)
     public Page<AllocationView> list(AllocationFilter filter, Pageable pageable) {
-        return queries.findPage(filter, pageable);
+        Page<AllocationView> page = queries.findPage(filter, pageable);
+        Map<UUID, String> loanNos = loanNos(page.getContent());
+        return page.map(view -> view.withLoanNos(loanNos));
     }
 
     @Transactional(readOnly = true)
@@ -76,7 +85,8 @@ public class AllocationService {
     /** 이력을 붙인다. 없으면 404. */
     @Transactional(readOnly = true)
     public AllocationView get(UUID id) {
-        return read(id).withEvents(queries.findEvents(id));
+        AllocationView view = read(id).withEvents(queries.findEvents(id));
+        return view.withLoanNos(loanNos(List.of(view)));
     }
 
     @Transactional(readOnly = true)
@@ -85,7 +95,8 @@ public class AllocationService {
     }
 
     /**
-     * 보유 재고 배정. 검사 순서: 수량·장비(400) → 프로젝트(없음·스탁·진행 중 아님 400) → 제품(없음 400, 사용 중지 {@code PRODUCT_INACTIVE}) → 실사
+     * 보유 재고 배정. 검사 순서: 수량·장비(400) → 대상(프로젝트·차입 문서 중 하나만 400, 프로젝트 없음·스탁·진행 중 아님 400, 차입 문서 없음 400·① 방식의
+     * 진행 중인 차입이 아님 {@code LOAN_STATE_INVALID}) → 제품(없음 400, 사용 중지 {@code PRODUCT_INACTIVE}) → 실사
      * 잠금({@code STOCK_COUNT_LOCKED}) → 장비 배정이면 장비(자사 창고 정상 재고가 아님 {@code EQUIPMENT_STATE_INVALID}, 다른 활성 배정 {@code
      * EQUIPMENT_ALREADY_ALLOCATED}) → 배정 가능 수량({@code ALLOCATION_EXCEEDS_AVAILABLE}).
      */
@@ -97,7 +108,7 @@ public class AllocationService {
         if (command.equipmentId() != null && command.quantity() != null && command.quantity() != 1) {
             throw BusinessException.invalidField("quantity", "EQUIPMENT_UNIT", "장비 배정은 수량이 1입니다");
         }
-        checkProject(command.projectId());
+        AllocationTargetKey target = target(command.projectId(), command.loanDocumentId());
         ProductSnapshot product =
                 products.lockForStock(List.of(command.productId())).get(command.productId());
         if (product == null) {
@@ -107,22 +118,26 @@ public class AllocationService {
             throw new BusinessException(ErrorCode.PRODUCT_INACTIVE, null, "INV-70", null);
         }
         Allocation allocation = command.equipmentId() != null
-                ? equipmentAllocation(command, product, actorId)
-                : quantityAllocation(command, actorId);
+                ? equipmentAllocation(command, target, product, actorId)
+                : quantityAllocation(command, target, actorId);
+        if (target.type() == AllocationTarget.LOAN_REPAY && allocation.owned().ownerType() != OwnerType.OWN) {
+            throw BusinessException.invalidField("ownerType", "OWN_ONLY", "차입 상환은 자사 소유 재고로 배정합니다");
+        }
         Allocation saved = save(allocation);
         events.saveAndFlush(AllocationEvent.of(saved.id(), AllocationAction.ALLOCATE, saved.quantity(), null, actorId));
         return saved.id();
     }
 
     /**
-     * 발주 예정 물량 배정(#88). 품목의 활성 예정 배정 합계 + 요청 수량 ≤ 발주 잔량(수량 − 기준일 이전 처리 − 처리 − 마감). 문서 행을 잠가 입고·잔량 마감·다른 예정
-     * 배정과 차례를 맞춘다(잠금 순서: 프로젝트(공유) → 문서 → 제품(공유)). 검사 순서: 프로젝트(없음·스탁·진행 중 아님 400) → 품목(없음 400) → 문서(매출 {@code
+     * 발주 예정 물량 배정(#88). 대상은 프로젝트나 차입 상환 중 하나. 품목의 활성 예정 배정 합계 + 요청 수량 ≤ 발주 잔량(수량 − 기준일 이전 처리 − 처리 − 마감). 문서 행을 잠가 입고·잔량 마감·다른 예정
+     * 배정과 차례를 맞춘다(잠금 순서: 프로젝트(공유)·차입 문서 → 문서 → 제품(공유)). 검사 순서: 대상(보유 배정과 같다) → 품목(없음 400) → 문서(매출 {@code
      * TRADE_LINE_MISMATCH}, 확정 아님 {@code TRADE_DOCUMENT_STATE_INVALID}) → 품목(직납 {@code TRADE_LINE_MISMATCH}, 잔량 마감 {@code
      * TRADE_LINE_CLOSED}) → 제품(사용 중지 {@code PRODUCT_INACTIVE}) → 발주 잔량({@code ALLOCATION_EXCEEDS_REMAINING}).
      */
     @Transactional
-    public UUID allocatePlanned(UUID projectId, UUID tradeLineId, int quantity, String note, UUID actorId) {
-        checkProject(projectId);
+    public UUID allocatePlanned(
+            UUID projectId, UUID loanDocumentId, UUID tradeLineId, int quantity, String note, UUID actorId) {
+        AllocationTargetKey target = target(projectId, loanDocumentId);
         FulfillmentDocument document = tradeDocuments
                 .lockByLine(tradeLineId)
                 .orElseThrow(() -> BusinessException.invalidField("sourceTradeLineId", "NOT_FOUND", "없는 품목입니다"));
@@ -167,7 +182,7 @@ public class AllocationService {
             throw new BusinessException(ErrorCode.ALLOCATION_EXCEEDS_REMAINING, null, "#88", details);
         }
         Allocation saved = allocations.saveAndFlush(
-                Allocation.ofPlanned(projectId, line.productId(), tradeLineId, quantity, note, actorId));
+                Allocation.ofPlanned(target, line.productId(), tradeLineId, quantity, note, actorId));
         events.saveAndFlush(AllocationEvent.of(saved.id(), AllocationAction.ALLOCATE, quantity, null, actorId));
         return saved.id();
     }
@@ -197,23 +212,29 @@ public class AllocationService {
     }
 
     /**
-     * 다른 프로젝트로 옮기기: 원래 배정에서 {@code quantity}(없으면 남은 전부)만큼 풀고 같은 출처·소유·장비로 새 배정을 만든다. 배정 가능 수량은 바뀌지 않는다.
-     * 검사 순서: 없음 404 → version → 활성 → 프로젝트(없음·스탁·진행 중 아님·같은 프로젝트 400) → 수량(남은 수량 초과 400).
+     * 다른 프로젝트·차입 상환으로 옮기기: 원래 배정에서 {@code quantity}(없으면 남은 전부)만큼 풀고 같은 출처·소유·장비로 새 배정을 만든다. 배정 가능 수량은
+     * 바뀌지 않는다. 검사 순서: 없음 404 → version → 활성 → 대상(보유 배정과 같다, 지금 대상과 같음 400, 차입 상환은 자사 소유만 400) → 수량(남은 수량 초과
+     * 400).
      */
     @Transactional
-    public Moved move(UUID id, int version, UUID projectId, Integer quantity, String reason, UUID actorId) {
+    public Moved move(
+            UUID id, int version, UUID projectId, UUID loanDocumentId, Integer quantity, String reason, UUID actorId) {
         Allocation from = find(id);
         from.checkVersion(version);
         from.checkActive();
-        checkProject(projectId);
-        if (projectId.equals(from.projectId())) {
-            throw BusinessException.invalidField("projectId", "SAME_PROJECT", "지금 배정된 프로젝트입니다");
+        AllocationTargetKey target = target(projectId, loanDocumentId);
+        if (target.equals(from.target())) {
+            throw BusinessException.invalidField(
+                    projectId != null ? "projectId" : "loanDocumentId", "SAME_TARGET", "지금 배정된 대상입니다");
+        }
+        if (target.type() == AllocationTarget.LOAN_REPAY && from.owned().ownerType() == OwnerType.THIRD_PARTY) {
+            throw BusinessException.invalidField("loanDocumentId", "OWN_ONLY", "차입 상환은 자사 소유 재고로 배정합니다");
         }
         int moving = quantity == null ? from.remainingQuantity() : quantity;
         from.moveOut(moving, actorId);
         // 장비 배정은 원래 배정을 먼저 풀어야 활성 장비 배정 유니크 인덱스에 걸리지 않는다
         allocations.saveAndFlush(from);
-        Allocation to = save(from.copyTo(projectId, moving, actorId));
+        Allocation to = save(from.copyTo(target, moving, actorId));
         events.saveAllAndFlush(AllocationEvent.moved(from.id(), to.id(), moving, reason, actorId));
         return new Moved(from.id(), to.id());
     }
@@ -232,7 +253,7 @@ public class AllocationService {
         return read(id);
     }
 
-    private Allocation quantityAllocation(AllocateCommand command, UUID actorId) {
+    private Allocation quantityAllocation(AllocateCommand command, AllocationTargetKey target, UUID actorId) {
         if (command.ownerType() == null) {
             throw BusinessException.invalidField("ownerType", "REQUIRED", "소유 구분을 골라 주세요");
         }
@@ -242,11 +263,12 @@ public class AllocationService {
         }
         OwnedProduct owned = new OwnedProduct(command.productId(), command.ownerType(), command.ownerPartnerId());
         checkAvailable(owned, stock.lockAvailable(owned), command.quantity());
-        return Allocation.ofStock(command.projectId(), owned, null, command.quantity(), command.note(), actorId);
+        return Allocation.ofStock(target, owned, null, command.quantity(), command.note(), actorId);
     }
 
     /** 장비의 소유를 쓴다. 요청의 소유 칸은 보지 않는다. */
-    private Allocation equipmentAllocation(AllocateCommand command, ProductSnapshot product, UUID actorId) {
+    private Allocation equipmentAllocation(
+            AllocateCommand command, AllocationTargetKey target, ProductSnapshot product, UUID actorId) {
         if (!product.serialManaged()) {
             throw BusinessException.invalidField("equipmentId", "NOT_SERIAL_MANAGED", "시리얼 관리 제품이 아닙니다");
         }
@@ -265,7 +287,7 @@ public class AllocationService {
             throw equipmentTaken(equipmentId, taken.getFirst().id());
         }
         checkAvailable(equipment.owned(), equipment.availableQuantity(), 1);
-        return Allocation.ofStock(command.projectId(), equipment.owned(), equipmentId, 1, command.note(), actorId);
+        return Allocation.ofStock(target, equipment.owned(), equipmentId, 1, command.note(), actorId);
     }
 
     /** {@code wanted}만큼 더 배정할 수 있는지. 못 하면 400 {@code ALLOCATION_EXCEEDS_AVAILABLE}, {@code details}에 최신 배정 가능 수량. */
@@ -283,6 +305,32 @@ public class AllocationService {
             details.put("requested", wanted);
             throw new BusinessException(ErrorCode.ALLOCATION_EXCEEDS_AVAILABLE, null, "INV-35", details);
         }
+    }
+
+    /** 프로젝트나 차입 문서 중 하나만. 차입 문서는 loan이 보고 잠근다. */
+    private AllocationTargetKey target(UUID projectId, UUID loanDocumentId) {
+        if ((projectId == null) == (loanDocumentId == null)) {
+            throw BusinessException.invalidField("projectId", "ONE_TARGET", "프로젝트와 차입 문서 중 하나만 고릅니다");
+        }
+        if (projectId != null) {
+            checkProject(projectId);
+            return AllocationTargetKey.project(projectId);
+        }
+        LoanRepayTargets loanTargets = loans.getIfAvailable();
+        if (loanTargets == null) {
+            throw BusinessException.invalidField("loanDocumentId", "NOT_FOUND", "없는 차입 문서입니다");
+        }
+        loanTargets.lockForRepay(loanDocumentId, "loanDocumentId");
+        return AllocationTargetKey.loanRepay(loanDocumentId);
+    }
+
+    private Map<UUID, String> loanNos(List<AllocationView> views) {
+        List<UUID> ids = views.stream()
+                .flatMap(AllocationView::loanDocumentIds)
+                .distinct()
+                .toList();
+        LoanRepayTargets loanTargets = loans.getIfAvailable();
+        return ids.isEmpty() || loanTargets == null ? Map.of() : loanTargets.loanNos(ids);
     }
 
     /** 진행 중이고 스탁이 아닌 프로젝트만 배정 대상이 된다. 상태가 바뀌지 않게 공유 잠금한다. */
@@ -329,9 +377,11 @@ public class AllocationService {
      *
      * @param quantity 수량 배정이면 필수. 장비 배정이면 비우거나 1
      * @param equipmentId 장비 배정이면 그 장비. 소유는 장비를 따른다
+     * @param loanDocumentId 차입 상환 배정이면 그 차입 문서. 프로젝트와 둘 중 하나만
      */
     public record AllocateCommand(
             UUID projectId,
+            UUID loanDocumentId,
             UUID productId,
             OwnerType ownerType,
             UUID ownerPartnerId,

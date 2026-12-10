@@ -161,6 +161,13 @@ public class Delivery {
         lines.add(DeliveryLine.of(lines.size() + 1, productId, quantity, salesLineId, purchaseLineId, equipmentId));
     }
 
+    /** 직납 줄. 발주 품목과 대차 품목 중 하나만 준다. */
+    public void addDirectLine(
+            UUID productId, int quantity, UUID salesLineId, UUID purchaseLineId, UUID loanLineId, UUID equipmentId) {
+        lines.add(DeliveryLine.of(
+                lines.size() + 1, productId, quantity, salesLineId, purchaseLineId, loanLineId, equipmentId));
+    }
+
     /** 출고 처리를 취소했다(재고 원장 처리 규칙 10절). 회차와 품목은 지우지 않고 남긴다. */
     public void cancel(UUID actorId) {
         this.status = DeliveryStatus.CANCELLED;

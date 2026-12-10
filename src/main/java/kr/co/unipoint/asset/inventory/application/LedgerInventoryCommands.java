@@ -14,13 +14,34 @@ class LedgerInventoryCommands implements InventoryCommands {
     private final InventoryIssues issues;
     private final InventoryReturns returns;
     private final ReversalService reversals;
+    private final InventoryLoans loans;
 
     LedgerInventoryCommands(
-            InventoryReceipts receipts, InventoryIssues issues, InventoryReturns returns, ReversalService reversals) {
+            InventoryReceipts receipts,
+            InventoryIssues issues,
+            InventoryReturns returns,
+            ReversalService reversals,
+            InventoryLoans loans) {
         this.receipts = receipts;
         this.issues = issues;
         this.returns = returns;
         this.reversals = reversals;
+        this.loans = loans;
+    }
+
+    @Override
+    public UUID loanReceive(LoanReceipt receipt, String requestId, boolean canCorrectRecords, UUID actorId) {
+        return loans.receive(receipt, requestId, canCorrectRecords, actorId);
+    }
+
+    @Override
+    public UUID loanIssue(LoanIssue issue, String requestId, boolean canCorrectRecords, UUID actorId) {
+        return loans.issue(issue, requestId, canCorrectRecords, actorId);
+    }
+
+    @Override
+    public UUID tempInstall(TempInstall install, String requestId, boolean canCorrectRecords, UUID actorId) {
+        return loans.tempInstall(install, requestId, canCorrectRecords, actorId);
     }
 
     @Override

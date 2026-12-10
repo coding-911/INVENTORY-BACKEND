@@ -1,5 +1,7 @@
 package kr.co.unipoint.asset.loan.domain;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -10,6 +12,9 @@ public interface LoanDocumentRepository {
     Optional<LoanDocument> findForUpdate(UUID id);
 
     LoanDocument saveAndFlush(LoanDocument document);
+
+    /** 그 품목들(뺀 줄 포함)이 있는 문서 id. 잠그지 않는다. 문서는 {@link #findForUpdate}로 id 순서대로 잠근다. */
+    List<UUID> findIdsByLines(Collection<UUID> lineIds);
 
     /** 대차 번호 {@code LN-만든 날-번호}의 번호. 시퀀스 {@code loan.sq_loan_documents_no}. */
     long nextNumber();

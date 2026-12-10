@@ -79,6 +79,7 @@ class LedgerStockAllocations implements StockAllocations {
                     details.put("equipmentId", a.equipmentId());
                     details.put("allocationId", a.id());
                     details.put("projectId", a.projectId());
+                    details.put("loanDocumentId", a.loanDocumentId());
                     throw new BusinessException(ErrorCode.ALLOCATED_TO_OTHER_PROJECT, null, "INV-35", details);
                 }
                 log.add(a.consume(a.remainingQuantity(), actorId).inTransaction(transactionId));
@@ -341,6 +342,7 @@ class LedgerStockAllocations implements StockAllocations {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("id", a.id());
                     m.put("projectId", a.projectId());
+                    m.put("loanDocumentId", a.loanDocumentId());
                     m.put("equipmentId", a.equipmentId());
                     m.put("remainingQuantity", a.remainingQuantity());
                     return m;

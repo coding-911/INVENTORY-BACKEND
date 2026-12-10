@@ -28,6 +28,9 @@ public interface EquipmentQueries {
     /** 장비 id → 시리얼(미확인이면 null). 없는 id는 결과에 없다. */
     Map<UUID, String> findSerials(Collection<UUID> ids);
 
+    /** 위치 id → 위치 유형. 장비 상태가 위치 유형을 따른다(대여처·고객사 현장). 없는 id는 결과에 없다. */
+    Map<UUID, String> findLocationTypes(Collection<UUID> locationIds);
+
     /** 그 제품들·위치들에 재고로 있는 장비(입고·검수 대기·불량·수리 중). 장비 id 순서. */
     List<StockedRow> findStocked(Collection<UUID> productIds, Collection<UUID> locationIds);
 

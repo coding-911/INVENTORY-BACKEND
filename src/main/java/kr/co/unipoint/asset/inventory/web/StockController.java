@@ -120,8 +120,9 @@ class StockController {
     }
 
     /**
-     * 기준일 날짜로, 첫 월 마감 전까지만 넣는다(INV-58). 시리얼 제품은 수량만큼 장비를 만든다. 타사 소유·대여처·고객사 현장 재고는 대차 기능 전에는 400 {@code
-     * OPENING_NOT_ALLOWED}(INV-60).
+     * 기준일 날짜로, 첫 월 마감 전까지만 넣는다(INV-58). 시리얼 제품은 수량만큼 장비를 만든다. 타사 소유·대여처·고객사 현장 재고는 기준일 전 대차의 품목
+     * ({@code loanLineId})에 연결해야 하고(없으면 400 {@code OPENING_NOT_ALLOWED}, INV-60), 대차 문서 하나씩 따로 넣는다(#86). 그 대차 품목의
+     * 받은·내보낸 수량이 오른다. 검사 순서·오류는 {@link OpeningService#open}.
      */
     @PostMapping("/opening")
     @PreAuthorize("hasAuthority('STOCK_ADJUST')")
@@ -178,7 +179,7 @@ class StockController {
                                 ownerOrOwn(line.ownerType()),
                                 line.ownerPartnerId(),
                                 line.quantity(),
-                                line.loanDocumentId(),
+                                line.loanLineId(),
                                 line.serials() == null
                                         ? List.of()
                                         : line.serials().stream()
