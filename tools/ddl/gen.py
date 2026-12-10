@@ -888,7 +888,7 @@ T("cost", "cost_changes", "금액 변경 이력", [
     C("changed_by", "uuid", True, comment="변경자"),
     C("changed_at", "timestamptz", True, "now()", "변경 시각")],
   checks=[inlist("target_type", ["LINE_PRICE", "EXTRA_COST", "LOAN_FEE", "OPENING_COST"])],
-  indexes=[["target_type", "target_id"]])
+  indexes=[["target_type", "target_id"], ["changed_at", "id"]])
 
 # ================================================================ importing
 ATTACH_TARGETS = ["TRADE_DOCUMENT"]

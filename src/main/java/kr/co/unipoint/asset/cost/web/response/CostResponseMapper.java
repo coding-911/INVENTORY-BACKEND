@@ -3,6 +3,9 @@ package kr.co.unipoint.asset.cost.web.response;
 import java.math.BigDecimal;
 import java.util.List;
 import kr.co.unipoint.asset.common.api.CommonMapperConfig;
+import kr.co.unipoint.asset.cost.application.CostChangeView;
+import kr.co.unipoint.asset.cost.application.ExtraCostView;
+import kr.co.unipoint.asset.cost.application.LoanFeeView;
 import kr.co.unipoint.asset.cost.application.OpeningCostView;
 import kr.co.unipoint.asset.cost.application.TradeDocumentPricesView;
 import org.mapstruct.Mapper;
@@ -16,6 +19,12 @@ public interface CostResponseMapper {
     OpeningCostResponse toResponse(OpeningCostView cost);
 
     List<OpeningCostResponse> toOpeningResponses(List<OpeningCostView> costs);
+
+    ExtraCostResponse toResponse(ExtraCostView cost);
+
+    LoanFeeResponse toResponse(LoanFeeView fee);
+
+    CostChangeResponse toResponse(CostChangeView change);
 
     default String amount(BigDecimal value) {
         return value == null ? null : value.toPlainString();

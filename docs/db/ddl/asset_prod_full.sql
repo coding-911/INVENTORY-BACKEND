@@ -1276,6 +1276,7 @@ CREATE INDEX ix_loan_fees_currency ON cost.loan_fees (currency);
 CREATE INDEX ix_opening_costs_ledger_entry_id ON cost.opening_costs (ledger_entry_id);
 CREATE INDEX ix_opening_costs_currency ON cost.opening_costs (currency);
 CREATE INDEX ix_cost_changes_target_type_target_id ON cost.cost_changes (target_type, target_id);
+CREATE INDEX ix_cost_changes_changed_at_id ON cost.cost_changes (changed_at, id);
 CREATE INDEX ix_files_target_type_target_id ON importing.files (target_type, target_id);
 CREATE INDEX ix_files_content_hash ON importing.files (content_hash);
 CREATE INDEX ix_idempotency_keys_created_at ON common.idempotency_keys (created_at);
