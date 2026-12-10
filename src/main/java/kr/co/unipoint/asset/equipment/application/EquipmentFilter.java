@@ -14,6 +14,7 @@ import kr.co.unipoint.asset.equipment.domain.SerialStatus;
  *     VALIDATION_FAILED}({@code code}={@code SIZE})
  * @param statuses 하나라도 맞으면
  * @param locationId 현재 위치
+ * @param loanLineIds 이 대차 품목들로 들어온 장비(받기·대여 출고·초기 재고 연결의 살아 있는 줄). 하나라도 맞으면
  */
 public record EquipmentFilter(
         String serialNo,
@@ -23,7 +24,8 @@ public record EquipmentFilter(
         UUID locationId,
         UUID projectId,
         UUID deliveredPartnerId,
-        OriginType originType) {
+        OriginType originType,
+        List<UUID> loanLineIds) {
 
     /** 시리얼 검색어 최소 길이. pg_trgm은 3글자 조각으로 찾으므로 더 짧으면 인덱스를 못 탄다. */
     public static final int MIN_SERIAL_LENGTH = 3;
@@ -34,5 +36,6 @@ public record EquipmentFilter(
             throw BusinessException.invalidField("serialNo", "SIZE", "시리얼은 3자 이상 넣어 주세요");
         }
         statuses = statuses == null ? List.of() : List.copyOf(statuses);
+        loanLineIds = loanLineIds == null ? List.of() : List.copyOf(loanLineIds);
     }
 }

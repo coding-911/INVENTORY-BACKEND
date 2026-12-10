@@ -118,6 +118,14 @@ class JdbcEquipmentQueries implements EquipmentQueries {
             conditions.add("q.origin_type = :originType");
             params.put("originType", filter.originType().name());
         }
+        if (!filter.loanLineIds().isEmpty()) {
+            conditions.add("""
+                    EXISTS (SELECT 1 FROM inventory.ledger_entries e
+                            WHERE e.equipment_id = q.id AND e.loan_line_id IN (:loanLineIds)
+                              AND e.quantity_delta > 0 AND e.reversal_of_entry_id IS NULL
+                              AND NOT EXISTS (SELECT 1 FROM inventory.ledger_entries r WHERE r.reversal_of_entry_id = e.id))""");
+            params.put("loanLineIds", filter.loanLineIds());
+        }
         String where = conditions.stream().map(c -> "AND " + c + "\n").reduce("", String::concat);
         long total = jdbc.sql(
                         "SELECT count(*) FROM equipment.equipment q JOIN product.products p ON p.id = q.product_id "

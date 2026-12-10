@@ -6,6 +6,7 @@ import static kr.co.unipoint.asset.support.StockFixtures.today;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.http.Cookie;
+import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.support.StockFixtures;
 import kr.co.unipoint.asset.support.TestLogins;
@@ -150,6 +151,10 @@ class LoanSettlementApiTest {
         UUID equipment = equipmentOf(serialNo);
         String own = newCode("N");
         fixtures.open(adjuster, serial, warehouse, 1, "[{\"serialNo\":\"%s\"}]".formatted(own));
+        assertThat(fixtures.get(viewer, "/api/v1/equipment?productId={p}&loanLineId={l}", serial, loan.line))
+                .bodyJson()
+                .extractingPath("$.data.items[*].serialNo")
+                .isEqualTo(List.of(serialNo));
 
         MvcTestResult notThisLoan = settle(
                 operator, loan, line(loan.line, 1, warehouse, null, "[\"%s\"]".formatted(equipmentOf(own)), null));
