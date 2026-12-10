@@ -37,7 +37,7 @@
 
 **적용 순서**
 
-1. 개발·테스트 DB: v1 적용 → 서비스 개발·테스트 (2026-11-24부터 Flyway 마이그레이션으로 적용한다. v1 = Flyway V1~V36)
+1. 개발·테스트 DB: v1 적용 → 서비스 개발·테스트 (2026-11-24부터 Flyway 마이그레이션으로 적용한다. v1 = Flyway V1~V37)
 2. 서비스 테스트가 끝나면 v2 적용. ADD CONSTRAINT는 기존 데이터를 검사하므로, 막히면 에러의 제약 이름으로 서비스 버그나 잘못된 데이터를 찾는다. 파일 전체가 한 트랜잭션이라 중간 상태로 남지 않는다
 3. 운영 DB: Flyway 마이그레이션으로 만든다(예전 계획은 운영 최종본 하나만 적용)
 
@@ -267,7 +267,7 @@
 | note | text | Y |  |  |
 | created_at / created_by | timestamptz / uuid | N |  | 수정 컬럼 없음 |
 
-인덱스: (product_id, location_id, stock_condition, owner_type, owner_partner_id, business_date) — 과거 날짜 입력 시 날짜별 재고 재검증에 사용.
+인덱스: (product_id, location_id, stock_condition, owner_type, owner_partner_id, business_date) — 과거 날짜 입력 시 날짜별 재고 재검증에 사용. (trade_line_id) — 거래 품목의 마지막 처리일(금액 귀속, #103)과 원가 계산(V37).
 
 ### 4.3 inventory.stock_balances — 현재 재고 (기존 v_current_stock 대체)
 

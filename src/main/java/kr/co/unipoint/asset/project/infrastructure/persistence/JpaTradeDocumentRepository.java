@@ -27,6 +27,11 @@ interface JpaTradeDocumentRepository extends JpaRepository<TradeDocument, UUID>,
     Optional<TradeDocument> findForUpdate(UUID id);
 
     @Override
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT d FROM TradeDocument d WHERE d.id = :id")
+    Optional<TradeDocument> findForShare(UUID id);
+
+    @Override
     @Query(
             value = "SELECT document_id FROM project.trade_lines WHERE id = :lineId AND deleted_at IS NULL",
             nativeQuery = true)

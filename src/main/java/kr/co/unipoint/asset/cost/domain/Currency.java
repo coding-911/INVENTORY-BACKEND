@@ -47,6 +47,11 @@ public class Currency {
         return new Currency(code, name, minorUnit, active);
     }
 
+    /** 켜진 통화. 꺼진 통화로는 새 금액을 넣지 않는다(API 명세서 1.12). */
+    public boolean active() {
+        return active;
+    }
+
     public void rename(String name) {
         this.name = name;
     }

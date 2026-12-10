@@ -5,6 +5,7 @@ import java.util.UUID;
 import kr.co.unipoint.asset.project.api.ProjectLookup;
 import kr.co.unipoint.asset.project.domain.ProjectRepository;
 import kr.co.unipoint.asset.project.domain.TradeDocumentRepository;
+import kr.co.unipoint.asset.project.domain.TradeLine;
 import org.springframework.stereotype.Component;
 
 /** {@link ProjectLookup} 구현. */
@@ -35,5 +36,16 @@ class ProjectLookups implements ProjectLookup {
         return documents
                 .findById(documentId)
                 .map(d -> new DocumentRef(d.id(), d.projectId(), d.tradeType().name()));
+    }
+
+    @Override
+    public Optional<PricingDocument> lockForPricing(UUID documentId) {
+        return documents
+                .findForShare(documentId)
+                .map(d -> new PricingDocument(
+                        d.id(),
+                        d.status().name(),
+                        d.documentDate(),
+                        d.lines().stream().map(TradeLine::id).toList()));
     }
 }

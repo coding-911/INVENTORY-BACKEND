@@ -1173,6 +1173,7 @@ CREATE INDEX ix_stock_transactions_related_transaction_id ON inventory.stock_tra
 CREATE INDEX ix_stock_transactions_counterparty_partner_id ON inventory.stock_transactions (counterparty_partner_id);
 CREATE INDEX ix_ledger_entries_product_id_location_id_stock_condition_o ON inventory.ledger_entries (product_id, location_id, stock_condition, owner_type, owner_partner_id, business_date);
 CREATE INDEX ix_ledger_entries_business_date ON inventory.ledger_entries (business_date);
+CREATE INDEX ix_ledger_entries_trade_line_id ON inventory.ledger_entries (trade_line_id);
 CREATE INDEX ix_ledger_entries_transaction_id ON inventory.ledger_entries (transaction_id);
 CREATE INDEX ix_ledger_entries_product_id ON inventory.ledger_entries (product_id);
 CREATE INDEX ix_ledger_entries_location_id ON inventory.ledger_entries (location_id);

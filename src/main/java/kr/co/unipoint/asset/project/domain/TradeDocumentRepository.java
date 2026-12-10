@@ -11,6 +11,9 @@ public interface TradeDocumentRepository {
     /** 삭제된 것은 없다고 본다. 행을 잠근다(PESSIMISTIC_WRITE). */
     Optional<TradeDocument> findForUpdate(UUID id);
 
+    /** 삭제된 것은 없다고 본다. 행을 공유 잠금한다(PESSIMISTIC_READ = FOR SHARE). 다른 모듈이 문서에 딸린 기록을 쓰는 동안 문서가 바뀌지 않게 한다. */
+    Optional<TradeDocument> findForShare(UUID id);
+
     /** 삭제된 것은 없다고 본다. */
     Optional<TradeDocument> findById(UUID id);
 

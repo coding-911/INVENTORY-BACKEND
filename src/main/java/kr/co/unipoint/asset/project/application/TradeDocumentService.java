@@ -21,6 +21,7 @@ import kr.co.unipoint.asset.inventory.api.PeriodClosings;
 import kr.co.unipoint.asset.partner.api.PartnerLookup;
 import kr.co.unipoint.asset.product.api.ProductLookup;
 import kr.co.unipoint.asset.product.api.ProductSnapshot;
+import kr.co.unipoint.asset.project.api.LinePriceLocks;
 import kr.co.unipoint.asset.project.api.TradeLineAllocations;
 import kr.co.unipoint.asset.project.api.TradeLineAllocations.ReleasedAllocation;
 import kr.co.unipoint.asset.project.application.TradeDocumentUpdate.LineUpdate;
@@ -62,6 +63,7 @@ public class TradeDocumentService {
     private final ProductLookup products;
     private final PeriodClosings periodClosings;
     private final ObjectProvider<TradeLineAllocations> allocations;
+    private final ObjectProvider<LinePriceLocks> priceLocks;
     private final Clock clock;
 
     TradeDocumentService(
@@ -73,6 +75,7 @@ public class TradeDocumentService {
             ProductLookup products,
             PeriodClosings periodClosings,
             ObjectProvider<TradeLineAllocations> allocations,
+            ObjectProvider<LinePriceLocks> priceLocks,
             Clock clock) {
         this.documents = documents;
         this.changes = changes;
@@ -82,6 +85,7 @@ public class TradeDocumentService {
         this.products = products;
         this.periodClosings = periodClosings;
         this.allocations = allocations;
+        this.priceLocks = priceLocks;
         this.clock = clock;
     }
 
@@ -122,8 +126,8 @@ public class TradeDocumentService {
     /**
      * 보낸 것만 바꾼다. 상태별로 고칠 수 있는 것은 재고 원장 처리 규칙 11절이다: 작성 중은 모두, 확정은 11.2 조건 안에서, 완료는 메모만, 취소는 아무것도 못
      * 고친다. 검사 순서: 없음 404 → version → 상태 → 거래처·프로젝트 바꾸기(확정 문서는 {@code RECORD_CORRECT} 403, 처리가 있으면 {@code
-     * TRADE_DOCUMENT_HAS_PROCESSING}) → 머리 항목 → 품목 → 기준일 이전 처리 수량(권한 403 → 마감된 달 {@code PERIOD_CLOSED} INV-55 → 수량 한도).
-     * 작성 중이 아닌 문서의 수정과 기준일 이전 처리 수량 변경은 모두 변경 이력에 남긴다.
+     * TRADE_DOCUMENT_HAS_PROCESSING}) → 머리 항목 → 품목 → 기준일 이전 처리 수량(권한 403 → 마감된 달 {@code PERIOD_CLOSED} INV-55 → 수량 한도)
+     * → 마감된 달에 귀속된 단가({@code PERIOD_CLOSED} INV-85). 작성 중이 아닌 문서의 수정과 기준일 이전 처리 수량 변경은 모두 변경 이력에 남긴다.
      */
     @Transactional
     public TradeDocumentView update(
@@ -172,6 +176,7 @@ public class TradeDocumentService {
         if (!plan.openings().isEmpty()) {
             checkOpenings(plan, canAdjustStock);
         }
+        checkPriceLocks(document, dateChanged ? header.documentDate() : null, plan);
 
         // native 조회는 먼저 flush하므로 바꾸기 전에 읽어야 version이 한 번만 오른다.
         int nextLineNo = plan.requests().stream().anyMatch(r -> r.id() == null) ? documents.maxLineNo(id) + 1 : 0;
@@ -236,7 +241,8 @@ public class TradeDocumentService {
 
     /**
      * 작성 중·확정이고 처리된 수량(기준일 이전 처리 포함)이 없는 문서만 소프트 삭제한다. 검사 순서: 없음 404 → version → 상태·처리({@code
-     * TRADE_DOCUMENT_STATE_INVALID}). 문서번호는 다시 쓸 수 없다(INV-31). 삭제는 변경 이력에 남긴다.
+     * TRADE_DOCUMENT_STATE_INVALID}) → 마감된 달에 귀속된 단가({@code PERIOD_CLOSED} INV-85). 문서번호는 다시 쓸 수 없다(INV-31). 삭제는 변경
+     * 이력에 남긴다.
      */
     @Transactional
     public void delete(UUID id, int version, UUID actorId) {
@@ -248,6 +254,7 @@ public class TradeDocumentService {
             throw new BusinessException(
                     ErrorCode.TRADE_DOCUMENT_STATE_INVALID, "처리가 있거나 완료·취소된 문서는 삭제할 수 없습니다", null, null);
         }
+        checkNoLockedPrice(id, "마감된 달에 귀속된 단가가 있어 삭제할 수 없습니다");
         document.delete(actorId);
         documents.saveAndFlush(document);
         changes.saveAll(List.of(TradeDocumentChange.of(id, null, "deleted", null, "true", actorId)));
@@ -271,7 +278,8 @@ public class TradeDocumentService {
 
     /**
      * 확정 → 취소. 작성 중인 문서는 삭제한다. 검사 순서: 없음 404 → version → 상태({@code TRADE_DOCUMENT_STATE_INVALID}) → 처리(잔량 마감·기준일
-     * 이전 처리 포함)나 이 문서 품목을 출처로 한 활성 배정({@code TRADE_DOCUMENT_HAS_PROCESSING}). 사유와 함께 변경 이력에 남긴다.
+     * 이전 처리 포함)나 이 문서 품목을 출처로 한 활성 배정({@code TRADE_DOCUMENT_HAS_PROCESSING}) → 마감된 달에 귀속된 단가({@code PERIOD_CLOSED}
+     * INV-85). 사유와 함께 변경 이력에 남긴다.
      */
     @Transactional
     public TradeDocumentView cancel(UUID id, int version, String reason, UUID actorId) {
@@ -285,6 +293,7 @@ public class TradeDocumentService {
         if (document.hasProcessing() || hasActiveAllocation(lineIds)) {
             throw new BusinessException(ErrorCode.TRADE_DOCUMENT_HAS_PROCESSING);
         }
+        checkNoLockedPrice(id, "마감된 달에 귀속된 단가가 있어 취소할 수 없습니다");
         document.cancel(actorId);
         documents.saveAndFlush(document);
         changes.saveAll(List.of(TradeDocumentChange.of(
@@ -673,6 +682,45 @@ public class TradeDocumentService {
 
         List<TradeDocumentChange> entries() {
             return entries;
+        }
+    }
+
+    /**
+     * 귀속월이 마감된 단가가 있는 품목의 수량을 바꾸거나 빼거나, 그런 단가가 귀속일로 쓰는 문서 일자를 바꾸면 400 {@code PERIOD_CLOSED} (#103, INV-85).
+     * 단가로 계산한 금액이 마감된 달에서 바뀌기 때문이다.
+     *
+     * @param newDate 문서 일자를 바꾸지 않으면 null
+     */
+    private void checkPriceLocks(TradeDocument document, LocalDate newDate, LinePlan plan) {
+        LinePriceLocks locks = priceLocks.getIfAvailable();
+        if (locks == null) {
+            return;
+        }
+        if (newDate != null && locks.documentDateLocked(document.id(), newDate)) {
+            throw new BusinessException(ErrorCode.PERIOD_CLOSED, "마감된 달에 귀속된 단가가 있어 문서 일자를 바꿀 수 없습니다", "INV-85", null);
+        }
+        Set<UUID> touched = new HashSet<>();
+        plan.removed().forEach(line -> touched.add(line.id()));
+        plan.requests().stream()
+                .filter(request -> request.id() != null)
+                .filter(request -> plan.existing().get(request.id()).quantity()
+                        != request.fields().quantity())
+                .forEach(request -> touched.add(request.id()));
+        if (touched.isEmpty()) {
+            return;
+        }
+        Set<UUID> locked = locks.lockedLines(document.id());
+        if (touched.stream().anyMatch(locked::contains)) {
+            throw new BusinessException(
+                    ErrorCode.PERIOD_CLOSED, "마감된 달에 귀속된 단가가 있는 품목은 수량을 바꾸거나 뺄 수 없습니다", "INV-85", null);
+        }
+    }
+
+    /** 귀속월이 마감된 단가가 있으면 400 {@code PERIOD_CLOSED} (#103, INV-85). 문서를 취소·삭제하면 그 금액이 빠지기 때문이다. */
+    private void checkNoLockedPrice(UUID documentId, String message) {
+        LinePriceLocks locks = priceLocks.getIfAvailable();
+        if (locks != null && !locks.lockedLines(documentId).isEmpty()) {
+            throw new BusinessException(ErrorCode.PERIOD_CLOSED, message, "INV-85", null);
         }
     }
 

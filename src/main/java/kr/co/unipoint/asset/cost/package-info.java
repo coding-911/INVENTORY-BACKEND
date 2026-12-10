@@ -1,10 +1,10 @@
 /** 원가·판매 금액·마진. 허용 의존은 docs/dev/directory-structure.md 5절. */
 @ApplicationModule(
         allowedDependencies = {
-            "project",
+            "project :: api",
             "product",
             "loan",
-            "inventory",
+            "inventory :: api",
             "delivery",
             "equipment",
             "allocation",

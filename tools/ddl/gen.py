@@ -316,7 +316,7 @@ T("inventory", "ledger_entries", "재고 원장(INSERT 전용)", [
        ("location_id", "locations"), ("owner_partner_id", "partners"),
        ("equipment_id", "equipment"), ("reversal_of_entry_id", "ledger_entries")],
   indexes=[["product_id", "location_id", "stock_condition", "owner_type", "owner_partner_id",
-            "business_date"], ["business_date"]],
+            "business_date"], ["business_date"], ["trade_line_id"]],
   pg_extra=["""CREATE OR REPLACE FUNCTION inventory.fn_ledger_entries_append_only()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

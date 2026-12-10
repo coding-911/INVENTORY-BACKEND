@@ -1,0 +1,51 @@
+package kr.co.unipoint.asset.cost.web.request;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import kr.co.unipoint.asset.cost.domain.LinePriceBasis;
+import kr.co.unipoint.asset.cost.domain.TaxType;
+
+/**
+ * 거래 문서 품목 단가 넣기·고치기·비우기 (API 목록 같은 이름의 행, #103).
+ *
+ * @param lines 바꿀 품목만 보낸다. 보낸 줄이 그 품목 단가의 값 전체다(빠진 항목은 비운다)
+ * @param reason 확정·완료 문서에서 넣은 단가를 바꾸거나 비울 때 필수
+ */
+public record LinePriceRequest(@NotEmpty @Size(max = 200) List<@Valid @NotNull LinePriceLine> lines, String reason) {
+
+    /**
+     * @param unitPrice 원래 통화 단가(문자열, 소수 넷째 자리까지). null이면 비운다
+     * @param currency 없으면 원화
+     * @param exchangeRate 원래 통화 1단위의 원화 값. 원화는 1(생략 가능), 외화는 필수
+     * @param exchangeRateDate 외화면 필수
+     * @param attributionBasis 없으면 {@code DOCUMENT_DATE}
+     * @param attributionDate {@code MANUAL}일 때만
+     * @param version 지금 단가의 version. 단가가 없던 품목은 생략
+     */
+    public record LinePriceLine(
+            @NotNull UUID tradeLineId,
+
+            @Schema(type = "string", example = "1500000") @DecimalMin("0") @Digits(integer = 15, fraction = 4)
+            BigDecimal unitPrice,
+
+            @Pattern(regexp = "[A-Z]{3}") String currency,
+
+            @Schema(type = "string", example = "1") @Digits(integer = 12, fraction = 6)
+            BigDecimal exchangeRate,
+
+            LocalDate exchangeRateDate,
+            TaxType taxType,
+            LinePriceBasis attributionBasis,
+            LocalDate attributionDate,
+            Integer version) {}
+}
