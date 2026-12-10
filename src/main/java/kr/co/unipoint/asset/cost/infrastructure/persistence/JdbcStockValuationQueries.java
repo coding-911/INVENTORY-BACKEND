@@ -34,12 +34,13 @@ class JdbcStockValuationQueries implements StockValuationQueries {
             """;
 
     /**
-     * 들어오는 행의 단가: 발주 입고는 발주 품목 단가, 초기 재고는 초기 재고 단가, 매입 전환은 그 처리의 전환 매입 문서에서 같은 제품 품목 단가(수량 가중 평균),
+     * 차입 상환 행은 거래 품목 자리에 대차 품목을 넣는다(차입 장비 원가, 13.2 ① 현물 상환). 들어오는 행의 단가: 발주 입고는 발주 품목 단가, 초기 재고는 초기 재고 단가, 매입 전환은 그 처리의 전환 매입 문서에서 같은 제품 품목 단가(수량 가중 평균),
      * 고객 반품·교체 회수는 직납 발주 단가(장비는 그 장비의 직납, 수량은 그 매출 품목의 직납).
      */
     private static final String REPLAY = """
             SELECT e.transaction_id, t.transaction_type, e.product_id, e.location_id, e.stock_condition, e.quantity_delta,
-                   e.equipment_id, e.trade_line_id,
+                   e.equipment_id,
+                   CASE WHEN t.transaction_type = 'LOAN_IN_REPAY' THEN e.loan_line_id ELSE e.trade_line_id END AS line_id,
                    CASE t.transaction_type
                        WHEN 'RECEIPT' THEN lp.unit_price_krw
                        WHEN 'OPENING' THEN oc.unit_cost_krw
@@ -104,7 +105,7 @@ class JdbcStockValuationQueries implements StockValuationQueries {
                     rs.getString("stock_condition"),
                     rs.getInt("quantity_delta"),
                     rs.getObject("equipment_id", UUID.class),
-                    rs.getObject("trade_line_id", UUID.class),
+                    rs.getObject("line_id", UUID.class),
                     rs.getBigDecimal("price")));
         });
         if (!current.isEmpty()) {
