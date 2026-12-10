@@ -9,12 +9,14 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
+import kr.co.unipoint.asset.delivery.api.SiteDeliveries;
 import kr.co.unipoint.asset.delivery.domain.Delivery;
 import kr.co.unipoint.asset.delivery.domain.DeliveryRepository;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.Corrected;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.Issue;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.IssueLine;
+import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.product.api.BundleSnapshot;
 import kr.co.unipoint.asset.product.api.ProductLookup;
 import kr.co.unipoint.asset.project.api.TradeFulfillments;
@@ -32,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  * InventoryCommands#issue}). 원물 반환 차입 장비 검사({@code LOAN_NO_PERMANENT_DELIVERY}, INV-40)는 대차 기능에서 더한다.
  */
 @Service
-public class IssueService {
+public class IssueService implements SiteDeliveries {
 
     static final String DELIVERY_NUMBER = "DL-%s-%06d";
 
@@ -62,7 +64,29 @@ public class IssueService {
      */
     @Transactional
     public UUID issue(IssueCommand command, String requestId, boolean canCorrectRecords, UUID actorId) {
-        return issue(command, requestId, canCorrectRecords, actorId, Map.of(), null)
+        return issue(command, requestId, canCorrectRecords, actorId, Map.of(), null, false)
+                .id();
+    }
+
+    @Override
+    public UUID deliverInstalled(SiteDelivery delivery, String requestId, boolean canCorrectRecords, UUID actorId) {
+        IssueCommand command = new IssueCommand(
+                delivery.businessDate(),
+                delivery.tradeDocumentId(),
+                delivery.place(),
+                null,
+                delivery.note(),
+                null,
+                delivery.lines().stream()
+                        .map(line -> new IssueCommand.Line(
+                                line.tradeLineId(),
+                                line.locationId(),
+                                OwnerType.THIRD_PARTY,
+                                delivery.ownerPartnerId(),
+                                line.quantity(),
+                                line.equipmentIds()))
+                        .toList());
+        return issue(command, requestId, canCorrectRecords, actorId, Map.of(), null, true)
                 .id();
     }
 
@@ -93,7 +117,8 @@ public class IssueService {
                             canCorrectRecords,
                             actorId,
                             ReceiptService.sameDocument(correction, command.tradeDocumentId()),
-                            deliveries.findByTransactionId(transactionId).orElse(null));
+                            deliveries.findByTransactionId(transactionId).orElse(null),
+                            false);
                     return delivery[0].transactionId();
                 });
         return new CorrectedIssue(corrected.reversalId(), delivery[0].id());
@@ -105,6 +130,7 @@ public class IssueService {
     /**
      * @param correcting 정정이면 거래 품목마다 취소로 되돌린 수량. 그만큼은 마감된 품목·완료 문서에도 낸다
      * @param original 정정이면 원래 납품 회차. 아니면 null
+     * @param site 임시 설치 납품 전환이면 true(고객사 현장에서 낸다)
      */
     private Delivery issue(
             IssueCommand command,
@@ -112,7 +138,8 @@ public class IssueService {
             boolean canCorrectRecords,
             UUID actorId,
             Map<UUID, Integer> correcting,
-            Delivery original) {
+            Delivery original,
+            boolean site) {
         FulfillmentDocument document = documents
                 .lock(command.tradeDocumentId())
                 .orElseThrow(() -> BusinessException.invalidField("tradeDocumentId", "NOT_FOUND", "없는 문서입니다"));
@@ -177,7 +204,9 @@ public class IssueService {
                                 line.quantity(),
                                 line.equipmentIds()))
                         .toList());
-        UUID transactionId = inventory.issue(issue, requestId, canCorrectRecords, actorId);
+        UUID transactionId = site
+                ? inventory.issueFromSite(issue, requestId, canCorrectRecords, actorId)
+                : inventory.issue(issue, requestId, canCorrectRecords, actorId);
         documents.record(
                 document.id(),
                 requested.entrySet().stream()

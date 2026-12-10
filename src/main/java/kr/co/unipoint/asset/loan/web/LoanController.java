@@ -7,10 +7,12 @@ import java.util.function.Supplier;
 import kr.co.unipoint.asset.common.api.ApiResponse;
 import kr.co.unipoint.asset.common.api.IdempotencyExecutor;
 import kr.co.unipoint.asset.common.api.PageResponse;
+import kr.co.unipoint.asset.delivery.api.SiteDeliveries;
 import kr.co.unipoint.asset.inventory.web.response.StockTransactionResponse;
 import kr.co.unipoint.asset.inventory.web.response.StockTransactionResponses;
 import kr.co.unipoint.asset.loan.application.LoanFilter;
 import kr.co.unipoint.asset.loan.application.LoanLineInput;
+import kr.co.unipoint.asset.loan.application.LoanMethodService;
 import kr.co.unipoint.asset.loan.application.LoanMovementService;
 import kr.co.unipoint.asset.loan.application.LoanService;
 import kr.co.unipoint.asset.loan.application.LoanSettlementService;
@@ -25,6 +27,7 @@ import kr.co.unipoint.asset.loan.web.request.LoanIssueRequest;
 import kr.co.unipoint.asset.loan.web.request.LoanLineRequest;
 import kr.co.unipoint.asset.loan.web.request.LoanReceiveRequest;
 import kr.co.unipoint.asset.loan.web.request.LoanSettleRequest;
+import kr.co.unipoint.asset.loan.web.request.LoanSettlementMethodRequest;
 import kr.co.unipoint.asset.loan.web.request.LoanUpdateRequest;
 import kr.co.unipoint.asset.loan.web.request.SettlementCancelRequest;
 import kr.co.unipoint.asset.loan.web.request.TempInstallRequest;
@@ -68,6 +71,7 @@ class LoanController {
     private final LoanService loanService;
     private final LoanMovementService movementService;
     private final LoanSettlementService settlementService;
+    private final LoanMethodService methodService;
     private final LoanResponseMapper mapper;
     private final StockTransactionResponses transactions;
     private final IdempotencyExecutor idempotency;
@@ -76,12 +80,14 @@ class LoanController {
             LoanService loanService,
             LoanMovementService movementService,
             LoanSettlementService settlementService,
+            LoanMethodService methodService,
             LoanResponseMapper mapper,
             StockTransactionResponses transactions,
             IdempotencyExecutor idempotency) {
         this.loanService = loanService;
         this.movementService = movementService;
         this.settlementService = settlementService;
+        this.methodService = methodService;
         this.mapper = mapper;
         this.transactions = transactions;
         this.idempotency = idempotency;
@@ -202,6 +208,42 @@ class LoanController {
             @Valid @RequestBody LoanDueDateRequest request) {
         return ApiResponse.ok(mapper.toResponse(loanService.changeDueDate(
                 id, request.version(), request.dueDate(), request.reason(), request.reviewerId(), user.id())));
+    }
+
+    /**
+     * 정산 전인 진행 중 문서의 정산 방식을 바꾸고 사유를 변경 이력에 남긴다(13.9). 차입을 ③에서 ①②로 바꾸면 이 대차로 고객사 현장에 임시 설치된 재고를
+     * {@code lines}로 같은 트랜잭션에서 매출 납품으로 바꾼다(납품 회차, 출고 ISSUE, 장비 납품 완료). 정산했거나 진행 중이 아니면 400 {@code
+     * LOAN_STATE_INVALID}(차입 ①의 활성 상환 배정도), 같은 방식이면 400, 임시 설치 장비를 빠짐없이 고르지 않았으면 400 {@code VALIDATION_FAILED}, 차입을
+     * ③으로 바꾸는데 차입 직납했거나 받은 것이 나갔으면 400 {@code LOAN_NO_PERMANENT_DELIVERY}. 대차 문서 상세를 돌려준다.
+     */
+    @PostMapping("/{id}/settlement-method")
+    @PreAuthorize("hasAuthority('STOCK_OPERATE') and hasAuthority('RECORD_CORRECT')")
+    ResponseEntity<ApiResponse<LoanDocumentResponse>> changeSettlementMethod(
+            @AuthenticationPrincipal LoginUser user,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @PathVariable UUID id,
+            @Valid @RequestBody LoanSettlementMethodRequest request) {
+        LoanMethodService.MethodChange change = new LoanMethodService.MethodChange(
+                request.version(),
+                request.settlementMethod(),
+                request.reason(),
+                request.businessDate(),
+                request.tradeDocumentId(),
+                request.place(),
+                request.note(),
+                request.lines() == null
+                        ? List.of()
+                        : request.lines().stream()
+                                .map(line -> new SiteDeliveries.Line(
+                                        line.tradeLineId(), line.locationId(), line.quantity(), line.equipmentIds()))
+                                .toList());
+        @SuppressWarnings("unchecked")
+        ResponseEntity<ApiResponse<LoanDocumentResponse>> response = (ResponseEntity<ApiResponse<LoanDocumentResponse>>)
+                idempotency.execute(key, user.id(), "loan.settlement-method", new Keyed(id, request), () -> {
+                    methodService.change(id, change, key.toString(), canCorrectRecords(user), user.id());
+                    return ResponseEntity.ok(ApiResponse.ok(mapper.toResponse(loanService.get(id))));
+                });
+        return response;
     }
 
     /** 반려됐거나(REJECTED) 삭제로 닫힌(REQUIRED) 대여 승인을 다시 요청한다(INV-41). 아니면 400 {@code LOAN_STATE_INVALID}. */

@@ -43,6 +43,12 @@ public interface InventoryCommands {
     UUID issue(Issue issue, String requestId, boolean canCorrectRecords, UUID actorId);
 
     /**
+     * 임시 설치 납품 전환 (유형 ISSUE, 재고 원장 처리 규칙 13.9). 정산 방식을 ③에서 ①②로 바꿀 때 고객사 현장에 임시 설치된 타사 소유 재고를 그 자리에서 납품으로
+     * 내보낸다. {@link #issue}와 같고, 위치는 고객사 현장(아니면 400 {@code NOT_CUSTOMER_SITE}), 소유는 타사여야 한다.
+     */
+    UUID issueFromSite(Issue issue, String requestId, boolean canCorrectRecords, UUID actorId);
+
+    /**
      * 고객 반품 받기 (유형 CUSTOMER_RETURN, 재고 원장 처리 규칙 5.1). 돌아온 물건을 자사 창고 위치에 검수 대기로 넣는다(원래 소유 그대로). 시리얼 장비는 납품
      * 완료에서 검수 대기가 되고 납품처·프로젝트가 비워진다. 원장 줄에 매출 품목을 적는다(기준일 이전 납품이면 없음). 처리 묶음의 출처는 프로젝트, 상대 거래처는 납품처다.
      *

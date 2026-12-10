@@ -65,7 +65,8 @@ class InventoryIssues {
         this.loans = loans;
     }
 
-    UUID issue(Issue issue, String requestId, boolean canCorrectRecords, UUID actorId) {
+    /** @param site 임시 설치 납품 전환이면 true: 고객사 현장의 타사 소유 재고만 낸다 */
+    UUID issue(Issue issue, String requestId, boolean canCorrectRecords, UUID actorId, boolean site) {
         LocalDate date = issue.businessDate();
         ledger.checkDate(date, canCorrectRecords);
         List<IssueLine> lines = issue.lines();
@@ -99,7 +100,15 @@ class InventoryIssues {
             if (location == null) {
                 throw BusinessException.invalidField(field, "NOT_FOUND", "없는 위치입니다");
             }
-            if (!location.internal()) {
+            if (site) {
+                if (!LocationSnapshot.CUSTOMER_SITE.equals(location.locationType())) {
+                    throw BusinessException.invalidField(field, "NOT_CUSTOMER_SITE", "고객사 현장 위치에서만 납품으로 바꿀 수 있습니다");
+                }
+                if (lines.get(i).ownerType() != OwnerType.THIRD_PARTY) {
+                    throw BusinessException.invalidField(
+                            "lines[" + i + "].ownerType", "NOT_THIRD_PARTY", "임시 설치된 타사 소유 재고만 납품으로 바꿉니다");
+                }
+            } else if (!location.internal()) {
                 throw BusinessException.invalidField(field, "NOT_INTERNAL", "자사 창고 위치에서만 출고할 수 있습니다");
             }
         }

@@ -160,6 +160,12 @@ public class LoanDocument {
         touch(actorId);
     }
 
+    /** 정산 방식을 바꾼다(13.9). 검사는 서비스가 한다. */
+    public void changeSettlementMethod(SettlementMethod value, UUID actorId) {
+        this.settlementMethod = value;
+        touch(actorId);
+    }
+
     public void changeDueDate(LocalDate value, UUID actorId) {
         this.dueDate = value;
         touch(actorId);

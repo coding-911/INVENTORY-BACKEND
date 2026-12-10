@@ -77,6 +77,72 @@ class JdbcLoanMovementQueries implements LoanMovementQueries {
     }
 
     @Override
+    public Coverage siteCoverage(UUID partnerId, UUID productId) {
+        return jdbc.sql("""
+                        SELECT
+                          (SELECT coalesce(sum(b.quantity), 0) FROM inventory.stock_balances b
+                           JOIN warehouse.locations loc ON loc.id = b.location_id
+                           WHERE b.product_id = :productId AND b.owner_type = 'THIRD_PARTY'
+                             AND b.owner_partner_id = :partnerId AND loc.location_type = 'CUSTOMER_SITE') AS held,
+                          (SELECT coalesce(sum(l.moved_quantity - l.settled_quantity), 0)
+                           FROM loan.loan_documents d JOIN loan.loan_lines l ON l.loan_id = d.id
+                           WHERE d.partner_id = :partnerId AND l.product_id = :productId
+                             AND d.direction = 'IN' AND d.status = 'OPEN' AND d.settlement_method = 'RETURN_ORIGINAL'
+                             AND d.deleted_at IS NULL AND l.deleted_at IS NULL) AS owed
+                        """)
+                .param("partnerId", partnerId)
+                .param("productId", productId)
+                .query((rs, n) -> new Coverage(rs.getInt("held"), rs.getInt("owed")))
+                .single();
+    }
+
+    @Override
+    public Set<UUID> installedEquipment(UUID loanId) {
+        return arrivedEquipment(
+                loanId,
+                "q.status = 'TEMP_INSTALLED' AND q.owner_type = 'THIRD_PARTY' AND q.owner_partner_id = d.partner_id");
+    }
+
+    @Override
+    public Set<UUID> releasedEquipment(UUID loanId) {
+        return arrivedEquipment(loanId, """
+                (q.owner_type <> 'THIRD_PARTY' OR q.owner_partner_id IS DISTINCT FROM d.partner_id
+                 OR q.status NOT IN ('IN_STOCK', 'INSPECTION', 'DEFECTIVE', 'IN_REPAIR', 'TEMP_INSTALLED'))""");
+    }
+
+    private Set<UUID> arrivedEquipment(UUID loanId, String condition) {
+        return new HashSet<>(jdbc.sql("""
+                        SELECT DISTINCT e.equipment_id
+                        FROM inventory.ledger_entries e
+                        JOIN loan.loan_lines l ON l.id = e.loan_line_id
+                        JOIN loan.loan_documents d ON d.id = l.loan_id
+                        JOIN equipment.equipment q ON q.id = e.equipment_id
+                        WHERE l.loan_id = :loanId AND """ + " " + LIVE_ARRIVAL + " AND " + condition)
+                .param("loanId", loanId)
+                .query(UUID.class)
+                .list());
+    }
+
+    @Override
+    public boolean hasDirectDelivery(UUID loanId) {
+        return jdbc.sql("""
+                        SELECT EXISTS (
+                          SELECT 1 FROM delivery.delivery_lines dl
+                          JOIN delivery.deliveries v ON v.id = dl.delivery_id
+                          JOIN loan.loan_lines l ON l.id = dl.loan_line_id
+                          WHERE l.loan_id = :loanId AND v.status = 'POSTED')
+                        """).param("loanId", loanId).query(Boolean.class).single();
+    }
+
+    @Override
+    public int activeRepayAllocations(UUID loanId) {
+        return jdbc.sql("""
+                        SELECT count(*) FROM allocation.allocations
+                        WHERE loan_document_id = :loanId AND target_type = 'LOAN_REPAY' AND status = 'ACTIVE'
+                        """).param("loanId", loanId).query(Integer.class).single();
+    }
+
+    @Override
     public Map<UUID, String> loanNos(Collection<UUID> loanIds) {
         Map<UUID, String> result = new HashMap<>();
         jdbc.sql("SELECT id, loan_no FROM loan.loan_documents WHERE id IN (:ids)")
