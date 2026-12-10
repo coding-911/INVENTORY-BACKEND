@@ -67,12 +67,14 @@ class AllocationController {
     @GetMapping
     ApiResponse<AllocationPageResponse> list(
             @RequestParam(required = false) UUID projectId,
+            @RequestParam(required = false) UUID loanDocumentId,
             @RequestParam(required = false) UUID productId,
             @RequestParam(required = false) AllocationSource sourceType,
             @RequestParam(required = false) List<AllocationStatus> status,
             @RequestParam(required = false) UUID equipmentId,
             @ParameterObject @SortDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        AllocationFilter filter = new AllocationFilter(projectId, productId, sourceType, status, equipmentId);
+        AllocationFilter filter =
+                new AllocationFilter(projectId, loanDocumentId, productId, sourceType, status, equipmentId);
         return ApiResponse.ok(AllocationPageResponse.of(
                 PageResponse.from(service.list(filter, pageable).map(mapper::toResponse)), service.summary(filter)));
     }
@@ -112,6 +114,7 @@ class AllocationController {
             @Valid @RequestBody AllocationCreateRequest request) {
         AllocateCommand command = new AllocateCommand(
                 request.projectId(),
+                request.loanDocumentId(),
                 request.productId(),
                 request.ownerType(),
                 request.ownerPartnerId(),
@@ -142,6 +145,7 @@ class AllocationController {
                 key, user.id(), "allocation.planned", request, () -> {
                     UUID id = service.allocatePlanned(
                             request.projectId(),
+                            request.loanDocumentId(),
                             request.sourceTradeLineId(),
                             request.quantity(),
                             request.note(),
@@ -189,6 +193,7 @@ class AllocationController {
                             id,
                             request.version(),
                             request.projectId(),
+                            request.loanDocumentId(),
                             request.quantity(),
                             request.reason(),
                             user.id());

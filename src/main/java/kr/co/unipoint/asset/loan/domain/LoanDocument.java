@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
@@ -183,6 +184,16 @@ public class LoanDocument {
         touch(actorId);
     }
 
+    /** 품목의 받은·내보낸 수량을 바꾼다(받기·내보내기·그 취소). 문서 version은 그대로다(문서 수정과 다투지 않는다). */
+    public void move(LoanLine line, int delta) {
+        line.move(delta);
+    }
+
+    /** 빼지 않은 줄 중 그 id. 없으면 빈 값. */
+    public Optional<LoanLine> line(UUID lineId) {
+        return lines().stream().filter(line -> line.id().equals(lineId)).findFirst();
+    }
+
     /** 소프트 삭제. 복구는 저장소의 {@code restore}(삭제된 행은 엔티티로 읽지 않는다). 지울 수 있는지는 서비스가 본다. */
     public void delete(UUID actorId) {
         this.deletedAt = Instant.now();
@@ -212,6 +223,14 @@ public class LoanDocument {
 
     public UUID projectId() {
         return projectId;
+    }
+
+    public SettlementMethod settlementMethod() {
+        return settlementMethod;
+    }
+
+    public boolean preCutover() {
+        return preCutover;
     }
 
     public LocalDate dueDate() {

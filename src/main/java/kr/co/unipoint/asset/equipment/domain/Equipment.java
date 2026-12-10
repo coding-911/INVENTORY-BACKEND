@@ -129,10 +129,15 @@ public class Equipment {
         return equipment;
     }
 
-    /** 현장 직납으로 고객사에 바로 간 장비(창고 재고 없음, WH-08). */
+    /**
+     * 현장 직납으로 고객사에 바로 간 장비(창고 재고 없음, WH-08). 차입 직납이면 빌려준 업체 소유다.
+     *
+     * @param lenderId 차입 직납이면 빌려준 업체, 아니면 null(자사 소유)
+     */
     public static Equipment directDelivery(
             UUID productId,
             String serialNo,
+            UUID lenderId,
             UUID deliveredPartnerId,
             UUID projectId,
             LocalDate deliveredDate,
@@ -140,6 +145,10 @@ public class Equipment {
         Equipment equipment =
                 preCutoverDelivery(productId, serialNo, deliveredPartnerId, projectId, deliveredDate, null, actorId);
         equipment.originType = OriginType.DIRECT_DELIVERY;
+        if (lenderId != null) {
+            equipment.ownerType = OwnerType.THIRD_PARTY;
+            equipment.ownerPartnerId = lenderId;
+        }
         return equipment;
     }
 
@@ -164,17 +173,23 @@ public class Equipment {
     }
 
     /**
-     * 원장 줄에 따라 위치·상태를 옮기고 마지막 처리일을 바꾼다. 날짜 순서는 처리 전에 본다({@code SerialEquipments.lockAt}). 납품 완료 장비가 돌아오면(고객 반품·교체
-     * 회수) 납품처·프로젝트를 비운다. 처리 취소로 다시 납품 완료가 되면 그 처리의 프로젝트·납품처를 다시 적는다.
+     * 원장 줄에 따라 위치·상태를 옮기고 마지막 처리일을 바꾼다. 날짜 순서는 처리 전에 본다({@code SerialEquipments.lockAt}). 납품 완료 장비가 돌아오거나(고객 반품·교체
+     * 회수) 임시 설치 장비가 현장을 떠나면 납품처·프로젝트를 비운다. 처리 취소로 다시 납품 완료가 되면 그 처리의 프로젝트·납품처를 다시 적는다.
      */
     public void moveTo(UUID locationId, EquipmentStatus newStatus, LocalDate businessDate, UUID actorId) {
-        if (this.status == EquipmentStatus.DELIVERED) {
+        if (this.status == EquipmentStatus.DELIVERED || this.status == EquipmentStatus.TEMP_INSTALLED) {
             this.projectId = null;
             this.deliveredPartnerId = null;
         }
         this.currentLocationId = locationId;
         this.status = newStatus;
         this.lastEventDate = businessDate;
+        touch(actorId);
+    }
+
+    /** 고객사 현장에 임시 설치한 장비의 프로젝트를 적는다(INV-40). 위치·상태는 원장 줄로 이미 옮겼다({@link #moveTo}). 현장을 떠나면 비운다. */
+    public void installFor(UUID projectId, UUID actorId) {
+        this.projectId = projectId;
         touch(actorId);
     }
 
@@ -252,6 +267,9 @@ public class Equipment {
 
     /** 들여온 처리(초기 재고·입고)를 취소했다. 재고 자리를 비우고 입고 취소로 끝낸다. 지우지 않는다(재고 원장 처리 규칙 10절). */
     public void cancelReceipt(LocalDate businessDate, UUID actorId) {
+        if (this.status == EquipmentStatus.TEMP_INSTALLED) {
+            this.projectId = null;
+        }
         this.currentLocationId = null;
         this.status = EquipmentStatus.RECEIPT_CANCELLED;
         this.lastEventDate = businessDate;

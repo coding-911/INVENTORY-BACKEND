@@ -55,6 +55,8 @@ public class LedgerEntry {
 
     private UUID tradeLineId;
 
+    private UUID loanLineId;
+
     private String lotNo;
 
     private String itemCodeSnapshot;
@@ -104,7 +106,7 @@ public class LedgerEntry {
     }
 
     /**
-     * 이 줄을 취소하는 줄: 재고 키·업무 날짜·장비·거래 품목·제품 사본이 같고 수량은 반대다(INV-11). 한 줄은 한 번만 취소된다({@code
+     * 이 줄을 취소하는 줄: 재고 키·업무 날짜·장비·거래 품목·대차 품목·제품 사본이 같고 수량은 반대다(INV-11). 한 줄은 한 번만 취소된다({@code
      * uq_ledger_entries_reversal_of_entry_id}, INV-10).
      */
     LedgerEntry reversedBy(UUID reversalTransactionId, int reversalLineNo, UUID reversalPairId, UUID actorId) {
@@ -122,6 +124,7 @@ public class LedgerEntry {
         entry.pairId = reversalPairId;
         entry.reversalOfEntryId = id;
         entry.tradeLineId = tradeLineId;
+        entry.loanLineId = loanLineId;
         entry.lotNo = lotNo;
         entry.itemCodeSnapshot = itemCodeSnapshot;
         entry.productNameSnapshot = productNameSnapshot;
@@ -143,6 +146,10 @@ public class LedgerEntry {
         return tradeLineId;
     }
 
+    public UUID loanLineId() {
+        return loanLineId;
+    }
+
     public UUID reversalOfEntryId() {
         return reversalOfEntryId;
     }
@@ -150,6 +157,12 @@ public class LedgerEntry {
     /** 발주 입고처럼 거래 품목에 연결한 줄이면 그 품목을 적는다. 저장 전에 부른다. */
     public LedgerEntry forTradeLine(UUID tradeLineId) {
         this.tradeLineId = tradeLineId;
+        return this;
+    }
+
+    /** 차입 받기·대여 출고·대차에 연결한 초기 재고처럼 대차 품목에 연결한 줄이면 그 품목을 적는다(#89). 저장 전에 부른다. */
+    public LedgerEntry forLoanLine(UUID loanLineId) {
+        this.loanLineId = loanLineId;
         return this;
     }
 

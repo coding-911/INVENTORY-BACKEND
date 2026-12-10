@@ -24,6 +24,7 @@ public interface TransactionReversals {
      * @param reasonCode 원래 묶음의 사유 코드(예: 공급사 반품의 {@code REFUND}). 없으면 null
      * @param whole 원래 묶음의 줄을 모두 취소했으면 true
      * @param lines 취소한 줄 중 거래 품목에 연결된 것. 거래 품목마다 하나로 합친다
+     * @param loanLines 취소한 줄 중 대차 품목에 연결된 것(차입 받기·대여 출고·대차에 연결한 초기 재고). 대차 품목마다 하나로 합친다
      */
     record Reversal(
             UUID transactionId,
@@ -32,8 +33,12 @@ public interface TransactionReversals {
             UUID sourceId,
             String reasonCode,
             boolean whole,
-            List<ReversedTradeLine> lines) {}
+            List<ReversedTradeLine> lines,
+            List<ReversedLoanLine> loanLines) {}
 
     /** @param quantity 원래 처리가 거래 품목에 더한 수량(양수) */
     record ReversedTradeLine(UUID tradeLineId, int quantity) {}
+
+    /** @param quantity 원래 처리가 대차 품목의 받은·내보낸 수량에 더한 수량(양수). 짝 줄은 들어온 쪽만 센다 */
+    record ReversedLoanLine(UUID loanLineId, int quantity) {}
 }

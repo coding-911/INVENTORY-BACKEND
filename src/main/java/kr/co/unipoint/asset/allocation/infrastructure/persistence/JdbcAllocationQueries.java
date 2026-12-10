@@ -19,6 +19,7 @@ import kr.co.unipoint.asset.allocation.application.AvailableView;
 import kr.co.unipoint.asset.allocation.application.Refs.AllocationRef;
 import kr.co.unipoint.asset.allocation.application.Refs.AllocationTargetRef;
 import kr.co.unipoint.asset.allocation.application.Refs.EquipmentRef;
+import kr.co.unipoint.asset.allocation.application.Refs.LoanDocumentRef;
 import kr.co.unipoint.asset.allocation.application.Refs.LocationRef;
 import kr.co.unipoint.asset.allocation.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.allocation.application.Refs.ProductRef;
@@ -48,7 +49,7 @@ class JdbcAllocationQueries implements AllocationQueries {
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private static final String COLUMNS = """
-            SELECT a.id, a.target_type, a.project_id, pj.project_code, pj.project_name,
+            SELECT a.id, a.target_type, a.project_id, pj.project_code, pj.project_name, a.loan_document_id,
                    a.product_id, p.item_code, p.product_name, a.source_type, a.owner_type, a.owner_partner_id,
                    op.partner_name AS op_name, a.equipment_id, e.serial_no, a.quantity, a.consumed_quantity, a.status,
                    a.note, a.created_by, cu.name AS created_by_name, a.created_at, a.updated_at, a.version,
@@ -127,6 +128,10 @@ class JdbcAllocationQueries implements AllocationQueries {
         if (filter.projectId() != null) {
             conditions.add("a.project_id = :projectId");
             params.put("projectId", filter.projectId());
+        }
+        if (filter.loanDocumentId() != null) {
+            conditions.add("a.loan_document_id = :loanDocumentId");
+            params.put("loanDocumentId", filter.loanDocumentId());
         }
         if (filter.productId() != null) {
             conditions.add("a.product_id = :productId");
@@ -211,7 +216,8 @@ class JdbcAllocationQueries implements AllocationQueries {
     public List<AllocationView.Event> findEvents(UUID allocationId) {
         return jdbc.sql("""
                         SELECT ev.action, ev.quantity, ev.reason, ev.acted_by, u.name AS acted_by_name, ev.acted_at,
-                               ev.related_allocation_id, ra.target_type, ra.source_type, ra.project_id, rp.project_code, rp.project_name
+                               ev.related_allocation_id, ra.target_type, ra.source_type, ra.project_id, rp.project_code, rp.project_name,
+                               ra.loan_document_id
                         FROM allocation.allocation_events ev
                         LEFT JOIN auth.users u ON u.id = ev.acted_by
                         LEFT JOIN allocation.allocations ra ON ra.id = ev.related_allocation_id
@@ -381,14 +387,19 @@ class JdbcAllocationQueries implements AllocationQueries {
         return sql.toString();
     }
 
-    /** {@code target_type}·{@code project_id}·{@code project_code}·{@code project_name} 칸으로 배정 대상을 만든다. */
+    /**
+     * {@code target_type}·{@code project_id}·{@code project_code}·{@code project_name}·{@code loan_document_id} 칸으로 배정 대상을 만든다. 대차
+     * 번호는 서비스가 채운다.
+     */
     private static AllocationTargetRef target(ResultSet rs) throws SQLException {
         UUID projectId = rs.getObject("project_id", UUID.class);
+        UUID loanDocumentId = rs.getObject("loan_document_id", UUID.class);
         return new AllocationTargetRef(
                 AllocationTarget.valueOf(rs.getString("target_type")),
                 projectId == null
                         ? null
-                        : new ProjectRef(projectId, rs.getString("project_code"), rs.getString("project_name")));
+                        : new ProjectRef(projectId, rs.getString("project_code"), rs.getString("project_name")),
+                loanDocumentId == null ? null : new LoanDocumentRef(loanDocumentId, null));
     }
 
     private static AllocationView allocation(ResultSet rs, int rowNum) throws SQLException {

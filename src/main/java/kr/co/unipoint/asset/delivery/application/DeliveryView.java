@@ -112,6 +112,7 @@ public record DeliveryView(
     /**
      * @param salesLine 매출 문서 품목
      * @param purchaseLine 직납이면 공급사 발주 품목. 아니면 null
+     * @param loanLineId 차입 직납이면 대차 품목. 아니면 null
      * @param equipment 시리얼 장비 줄이면 그 장비(수량 1). 아니면 null
      */
     public record Line(
@@ -122,6 +123,7 @@ public record DeliveryView(
             int returnedQuantity,
             SalesLineRef salesLine,
             PurchaseLineRef purchaseLine,
+            UUID loanLineId,
             EquipmentRef equipment) {}
 
     /** @param transactionId 반품을 받은 처리 묶음 */

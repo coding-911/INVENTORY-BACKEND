@@ -12,6 +12,7 @@ import kr.co.unipoint.asset.delivery.application.DeliveryView.SalesLineRef;
  *
  * @param salesLine 매출 문서 품목
  * @param purchaseLine 직납이면 공급사 발주 품목
+ * @param loanLineId 차입 직납이면 대차 품목
  * @param equipment 시리얼 장비 줄이면 그 장비(수량 1). 아니면 null
  */
 public record DeliveryLineResponse(
@@ -22,4 +23,5 @@ public record DeliveryLineResponse(
         int returnedQuantity,
         SalesLineRef salesLine,
         @JsonInclude(JsonInclude.Include.NON_NULL) PurchaseLineRef purchaseLine,
+        @JsonInclude(JsonInclude.Include.NON_NULL) UUID loanLineId,
         EquipmentRef equipment) {}

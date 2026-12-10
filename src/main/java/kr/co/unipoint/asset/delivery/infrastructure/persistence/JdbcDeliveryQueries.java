@@ -195,7 +195,7 @@ class JdbcDeliveryQueries implements DeliveryQueries {
                 .sql("""
                         SELECT dl.delivery_id, dl.id, dl.line_no, dl.product_id, p.item_code, p.product_name, dl.quantity,
                                dl.returned_quantity, dl.sales_line_id, sl.line_no AS sales_line_no,
-                               dl.purchase_line_id, pl.line_no AS purchase_line_no, pl.document_id AS purchase_document_id,
+                               dl.purchase_line_id, dl.loan_line_id, pl.line_no AS purchase_line_no, pl.document_id AS purchase_document_id,
                                pd.document_no AS purchase_document_no, dl.equipment_id, e.serial_no
                         FROM delivery.delivery_lines dl
                         JOIN product.products p ON p.id = dl.product_id
@@ -232,6 +232,7 @@ class JdbcDeliveryQueries implements DeliveryQueries {
                                                     rs.getInt("purchase_line_no"),
                                                     rs.getObject("purchase_document_id", UUID.class),
                                                     rs.getString("purchase_document_no")),
+                                    rs.getObject("loan_line_id", UUID.class),
                                     equipmentId == null
                                             ? null
                                             : new EquipmentRef(equipmentId, rs.getString("serial_no"))));

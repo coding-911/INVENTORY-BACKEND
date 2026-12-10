@@ -1,6 +1,8 @@
 package kr.co.unipoint.asset.loan.infrastructure.persistence;
 
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import kr.co.unipoint.asset.loan.domain.DeletedLoan;
@@ -18,6 +20,10 @@ interface JpaLoanDocumentRepository extends JpaRepository<LoanDocument, UUID>, L
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT d FROM LoanDocument d WHERE d.id = :id")
     Optional<LoanDocument> findForUpdate(UUID id);
+
+    @Override
+    @Query(value = "SELECT DISTINCT loan_id FROM loan.loan_lines WHERE id IN (:lineIds)", nativeQuery = true)
+    List<UUID> findIdsByLines(Collection<UUID> lineIds);
 
     @Override
     @Query(value = "SELECT nextval('loan.sq_loan_documents_no')", nativeQuery = true)

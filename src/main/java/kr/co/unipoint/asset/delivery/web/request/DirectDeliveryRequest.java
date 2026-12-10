@@ -25,13 +25,15 @@ public record DirectDeliveryRequest(
 
     /**
      * @param salesLineId 이 매출 문서의 직납 품목
-     * @param purchaseLineId 공급사 발주 품목(확정된 매입·선발주의 직납 품목, 같은 제품)
+     * @param purchaseLineId 공급사 발주 품목(확정된 매입·선발주의 직납 품목, 같은 제품). 대차 품목과 둘 중 하나만 준다
+     * @param loanLineId 차입 직납이면 대차 품목(진행 중인 ①② 방식 차입, 같은 제품)
      * @param quantity 현장에서 실제로 받은 수량
      * @param serials 시리얼 제품이면 수량만큼(모르면 serialNo를 비운다). 아니면 비운다
      */
     public record DirectLine(
             @NotNull UUID salesLineId,
-            @NotNull UUID purchaseLineId,
+            UUID purchaseLineId,
+            UUID loanLineId,
             @NotNull @Positive Integer quantity,
             List<@NotNull @Valid DirectSerial> serials) {}
 

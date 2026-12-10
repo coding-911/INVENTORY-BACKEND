@@ -25,6 +25,8 @@ public class DeliveryLine {
 
     private UUID purchaseLineId;
 
+    private UUID loanLineId;
+
     private UUID equipmentId;
 
     private int returnedQuantity;
@@ -33,7 +35,19 @@ public class DeliveryLine {
 
     static DeliveryLine of(
             int lineNo, UUID productId, int quantity, UUID salesLineId, UUID purchaseLineId, UUID equipmentId) {
+        return of(lineNo, productId, quantity, salesLineId, purchaseLineId, null, equipmentId);
+    }
+
+    static DeliveryLine of(
+            int lineNo,
+            UUID productId,
+            int quantity,
+            UUID salesLineId,
+            UUID purchaseLineId,
+            UUID loanLineId,
+            UUID equipmentId) {
         DeliveryLine line = new DeliveryLine();
+        line.loanLineId = loanLineId;
         line.lineNo = lineNo;
         line.productId = productId;
         line.quantity = quantity;
@@ -66,6 +80,11 @@ public class DeliveryLine {
 
     public UUID purchaseLineId() {
         return purchaseLineId;
+    }
+
+    /** 차입 직납이면 대차 품목. */
+    public UUID loanLineId() {
+        return loanLineId;
     }
 
     public UUID equipmentId() {

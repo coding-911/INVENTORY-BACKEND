@@ -34,8 +34,8 @@ public interface InventoryCommands {
      * <p>검사 순서: 업무 날짜 → 소유 칸(400) → 제품(없음 400) → 시리얼 장비 수({@code SERIAL_COUNT_MISMATCH}) → 위치(없음·자사 창고 아님 400) → 실사
      * 잠금 → 배정 소진(그 프로젝트의 장비 배정 → 수량 배정, 오래된 것부터. 다른 프로젝트에 배정된 장비는 {@code ALLOCATED_TO_OTHER_PROJECT}) → 현재
      * 재고({@code STOCK_INSUFFICIENT}·{@code STOCK_NEGATIVE_ON_PAST_DATE}, 남은 정상 재고가 다른 배정보다 적으면 {@code
-     * ALLOCATED_TO_OTHER_PROJECT}) → 장비({@code EQUIPMENT_STATE_INVALID}·{@code EQUIPMENT_DATE_ORDER}). 오류의 필드 이름은 {@code
-     * lines[i]}로 요청 줄 순서를 따른다.
+     * ALLOCATED_TO_OTHER_PROJECT}) → 장비({@code EQUIPMENT_STATE_INVALID}·{@code EQUIPMENT_DATE_ORDER}) → 타사 소유면 ③ 원물 반환 차입분이
+     * 아닌지({@code LOAN_NO_PERMANENT_DELIVERY}, {@link LoanStock#checkPermanentOut}). 오류의 필드 이름은 {@code lines[i]}로 요청 줄 순서를 따른다.
      *
      * @param canCorrectRecords {@code RECORD_CORRECT}가 있으면 7일보다 지난 날짜와 실사 중 범위도 된다
      * @return 만든 처리 묶음 id
@@ -62,7 +62,8 @@ public interface InventoryCommands {
      * <p>검사 순서: 업무 날짜 → 회수 장비(납품 완료 아님 {@code EQUIPMENT_STATE_INVALID}, 건마다 프로젝트·납품처가 다르면 400) → 대체 장비(같은 장비 400,
      * 다른 제품 400, 자사 창고 정상 재고가 아니면 {@code EQUIPMENT_STATE_INVALID}) → 위치(받을 위치: 없음·자사 창고 아님 400, 사용 중지 {@code
      * LOCATION_INACTIVE}) → 실사 잠금 → 현재 재고(정상 재고가 배정보다 적어지면 {@code ALLOCATION_SHORTAGE}) → 장비 날짜({@code
-     * EQUIPMENT_DATE_ORDER}, 배정된 대체 장비는 같은 프로젝트 배정이라도 {@code ALLOCATION_SHORTAGE}).
+     * EQUIPMENT_DATE_ORDER}, 배정된 대체 장비는 같은 프로젝트 배정이라도 {@code ALLOCATION_SHORTAGE}) → 타사 소유 대체 장비면 ③ 원물 반환 차입분이
+     * 아닌지({@code LOAN_NO_PERMANENT_DELIVERY}).
      *
      * @return 만든 처리 묶음 id
      */
@@ -81,6 +82,46 @@ public interface InventoryCommands {
      * @return 만든 처리 묶음 id
      */
     UUID supplierReturn(SupplierReturn supplierReturn, String requestId, boolean canCorrectRecords, UUID actorId);
+
+    /**
+     * 차입 받기 (유형 LOAN_IN_RECEIPT, 재고 원장 처리 규칙 13.2, #71). 빌려준 업체 소유(타사)로 자사 창고 위치에 넣거나, 고객사 현장 위치에 바로 넣는다(차입 직접
+     * 임시 설치: 정상 상태, 장비는 임시 설치·프로젝트 연결). 시리얼 제품은 수량만큼 장비를 만든다. 원장 줄에 대차 품목을 적는다. 처리 묶음의 출처는 대차 문서, 상대
+     * 거래처는 빌려준 업체다. 대차 쪽 검사(방향·상태·남은 수량)는 부르는 쪽이 한다.
+     *
+     * <p>검사 순서: 업무 날짜 → 제품(없음 400, 사용 중지 {@code PRODUCT_INACTIVE}) → 시리얼 수({@code SERIAL_COUNT_MISMATCH}) → 위치(없음 400, 자사
+     * 창고·고객사 현장이 아니면 400, 사용 중지 {@code LOCATION_INACTIVE}. 고객사 현장은 {@code toSiteAllowed}가 아니면 {@code
+     * LOAN_NO_PERMANENT_DELIVERY}, 정상 상태만, {@code projectId} 필수. 자사 창고는 수리 중 상태 불가) → 실사 잠금 → 시리얼 겹침({@code
+     * SERIAL_DUPLICATE}).
+     *
+     * @return 만든 처리 묶음 id
+     */
+    UUID loanReceive(LoanReceipt receipt, String requestId, boolean canCorrectRecords, UUID actorId);
+
+    /**
+     * 대여 출고 (유형 LOAN_OUT_ISSUE, 재고 원장 처리 규칙 13.3, INV-41). 자사 창고의 자사 정상 재고를 대여처 위치로 옮긴다(짝 줄, 자사 소유 그대로, 정상
+     * 상태). 장비는 대여 중이 된다. 원장 줄에 대차 품목을 적는다. 처리 묶음의 출처는 대차 문서, 상대 거래처는 빌려 가는 업체다. 승인·대차 쪽 검사는 부르는 쪽이 한다.
+     *
+     * <p>검사 순서: 업무 날짜 → 제품(없음 400) → 시리얼 장비 수({@code SERIAL_COUNT_MISMATCH}) → 위치(출발: 없음·자사 창고 아님 400, 도착: 없음·대여처
+     * 아님·다른 업체의 대여처 400, 사용 중지 {@code LOCATION_INACTIVE}) → 실사 잠금 → 현재 재고({@code STOCK_INSUFFICIENT}·{@code
+     * STOCK_NEGATIVE_ON_PAST_DATE}, 정상 재고가 배정보다 적어지면 {@code ALLOCATION_SHORTAGE}) → 장비({@code EQUIPMENT_STATE_INVALID}·{@code
+     * EQUIPMENT_DATE_ORDER}, 배정된 장비는 {@code ALLOCATION_SHORTAGE}).
+     *
+     * @return 만든 처리 묶음 id
+     */
+    UUID loanIssue(LoanIssue issue, String requestId, boolean canCorrectRecords, UUID actorId);
+
+    /**
+     * 빌려 온 장비 임시 설치 (유형 TEMP_INSTALL, 재고 원장 처리 규칙 13.2 ③, INV-40). 자사 창고에 있는 빌려준 업체 소유 정상 재고를 고객사 현장 위치로 옮긴다(짝
+     * 줄, 소유·상태 그대로). 장비는 임시 설치가 되고 프로젝트가 적힌다. 대차 품목의 받은 수량·매출 납품 잔량은 그대로다. 처리 묶음의 출처는 대차 문서다.
+     *
+     * <p>검사 순서: 업무 날짜 → 제품(없음 400) → 시리얼 장비 수({@code SERIAL_COUNT_MISMATCH}) → 위치(출발: 없음·자사 창고 아님 400, 현장: 없음·고객사
+     * 현장 아님 400, 사용 중지 {@code LOCATION_INACTIVE}) → 실사 잠금 → 현재 재고({@code STOCK_INSUFFICIENT}·{@code
+     * STOCK_NEGATIVE_ON_PAST_DATE}, 정상 재고가 배정보다 적어지면 {@code ALLOCATION_SHORTAGE}) → 장비({@code EQUIPMENT_STATE_INVALID}·{@code
+     * EQUIPMENT_DATE_ORDER}, 배정된 장비는 {@code ALLOCATION_SHORTAGE}).
+     *
+     * @return 만든 처리 묶음 id
+     */
+    UUID tempInstall(TempInstall install, String requestId, boolean canCorrectRecords, UUID actorId);
 
     /**
      * 처리 정정 (재고 원장 처리 규칙 2절 "정정", 10절). 원래 묶음의 아직 취소하지 않은 줄을 모두 취소하고({@code requestId + ":reversal"}), {@code
@@ -268,6 +309,88 @@ public interface InventoryCommands {
 
         public ReceiptLine {
             serialNos = serialNos == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(serialNos));
+        }
+    }
+
+    /**
+     * @param lenderId 빌려준 업체. 받은 재고의 소유 업체이고 처리 묶음의 상대 거래처다
+     * @param locationId 자사 창고 위치 또는 고객사 현장 위치
+     * @param projectId 고객사 현장으로 받으면 필수(장비의 프로젝트)
+     * @param toSiteAllowed 고객사 현장으로 바로 받을 수 있는지(③ 원물 반환 방식, INV-40)
+     */
+    record LoanReceipt(
+            LocalDate businessDate,
+            UUID loanDocumentId,
+            UUID lenderId,
+            UUID locationId,
+            UUID projectId,
+            boolean toSiteAllowed,
+            String note,
+            List<LoanReceiptLine> lines) {
+
+        public LoanReceipt {
+            lines = List.copyOf(lines);
+        }
+    }
+
+    /** @param serialNos 시리얼 제품이면 수량만큼(미확인은 null). 아니면 비운다 */
+    record LoanReceiptLine(
+            UUID loanLineId, UUID productId, StockCondition stockCondition, int quantity, List<String> serialNos) {
+
+        public LoanReceiptLine {
+            serialNos = serialNos == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(serialNos));
+        }
+    }
+
+    /**
+     * @param borrowerId 빌려 가는 업체. 대여처 위치의 거래처여야 하고 처리 묶음의 상대 거래처다
+     * @param toLocationId 그 업체의 대여처 위치
+     */
+    record LoanIssue(
+            LocalDate businessDate,
+            UUID loanDocumentId,
+            UUID borrowerId,
+            UUID toLocationId,
+            String note,
+            List<LoanIssueLine> lines) {
+
+        public LoanIssue {
+            lines = List.copyOf(lines);
+        }
+    }
+
+    /** @param equipmentIds 시리얼 제품이면 내보낼 장비(수량만큼). 아니면 비운다 */
+    record LoanIssueLine(UUID loanLineId, UUID productId, UUID fromLocationId, int quantity, List<UUID> equipmentIds) {
+
+        public LoanIssueLine {
+            equipmentIds = equipmentIds == null ? List.of() : List.copyOf(equipmentIds);
+        }
+    }
+
+    /**
+     * @param lenderId 빌려준 업체. 옮길 재고의 소유 업체이고 처리 묶음의 상대 거래처다
+     * @param projectId 임시 설치한 프로젝트(장비에 적는다)
+     * @param siteLocationId 고객사 현장 위치
+     */
+    record TempInstall(
+            LocalDate businessDate,
+            UUID loanDocumentId,
+            UUID lenderId,
+            UUID projectId,
+            UUID siteLocationId,
+            String note,
+            List<TempInstallLine> lines) {
+
+        public TempInstall {
+            lines = List.copyOf(lines);
+        }
+    }
+
+    /** @param equipmentIds 시리얼 제품이면 옮길 장비(수량만큼). 아니면 비운다 */
+    record TempInstallLine(UUID productId, UUID fromLocationId, int quantity, List<UUID> equipmentIds) {
+
+        public TempInstallLine {
+            equipmentIds = equipmentIds == null ? List.of() : List.copyOf(equipmentIds);
         }
     }
 }

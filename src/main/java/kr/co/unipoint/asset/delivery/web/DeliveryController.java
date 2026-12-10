@@ -97,7 +97,9 @@ class DeliveryController {
     /**
      * 공급사가 고객사 현장으로 바로 보낸 물건을 기록한다. 창고 재고·처리 이력은 그대로이고(INV-34), 납품 회차(직납, 확정)를 만들고 매출·발주 품목의 처리 수량을
      * 올린다. 시리얼 제품은 장비가 납품 완료(납품처 = 매출 문서 거래처)로 생긴다. 매출·발주 잔량을 넘으면 400 {@code DELIVERY_EXCEEDS_REMAINING}({@code
-     * details}에 문서·잔량), 창고 경유 품목·다른 제품이면 400 {@code TRADE_LINE_MISMATCH}. 201.
+     * details}에 문서·잔량), 창고 경유 품목·다른 제품이면 400 {@code TRADE_LINE_MISMATCH}. 차입 직납은 발주 품목 대신 대차 품목({@code
+     * loanLineId})을 준다: 장비는 빌려준 업체 소유, 대차 품목의 받은 수량이 오르고, ③ 원물 반환 방식이면 400 {@code LOAN_NO_PERMANENT_DELIVERY}(INV-40).
+     * 201.
      */
     @PostMapping("/direct")
     @PreAuthorize("hasAuthority('STOCK_OPERATE')")
@@ -115,6 +117,7 @@ class DeliveryController {
                         .map(l -> new DirectDeliveryCommand.Line(
                                 l.salesLineId(),
                                 l.purchaseLineId(),
+                                l.loanLineId(),
                                 l.quantity(),
                                 l.serials() == null
                                         ? List.of()

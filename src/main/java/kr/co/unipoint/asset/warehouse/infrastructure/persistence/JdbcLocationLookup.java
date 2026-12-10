@@ -28,14 +28,17 @@ class JdbcLocationLookup implements LocationLookup {
             return result;
         }
         jdbc.sql("""
-                        SELECT id, location_type, is_active FROM warehouse.locations
+                        SELECT id, location_type, partner_id, is_active FROM warehouse.locations
                         WHERE id IN (:ids) AND deleted_at IS NULL
                         ORDER BY id
                         FOR SHARE
                         """)
                 .param("ids", ids)
                 .query((rs, n) -> new LocationSnapshot(
-                        rs.getObject("id", UUID.class), rs.getString("location_type"), rs.getBoolean("is_active")))
+                        rs.getObject("id", UUID.class),
+                        rs.getString("location_type"),
+                        rs.getObject("partner_id", UUID.class),
+                        rs.getBoolean("is_active")))
                 .list()
                 .forEach(l -> result.put(l.id(), l));
         return result;

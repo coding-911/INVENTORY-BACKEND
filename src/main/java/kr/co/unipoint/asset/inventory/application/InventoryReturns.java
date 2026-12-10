@@ -19,6 +19,8 @@ import kr.co.unipoint.asset.inventory.api.InventoryCommands.ExchangeItem;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.ReturnLine;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.SupplierReturn;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.SupplierReturnLine;
+import kr.co.unipoint.asset.inventory.api.LoanStock;
+import kr.co.unipoint.asset.inventory.api.LoanStock.ThirdPartyOut;
 import kr.co.unipoint.asset.inventory.api.OwnedProduct;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
@@ -42,6 +44,7 @@ import kr.co.unipoint.asset.product.api.ProductLookup;
 import kr.co.unipoint.asset.product.api.ProductSnapshot;
 import kr.co.unipoint.asset.warehouse.api.LocationLookup;
 import kr.co.unipoint.asset.warehouse.api.LocationSnapshot;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -62,6 +65,7 @@ class InventoryReturns {
     private final SerialEquipments equipments;
     private final InventoryRecords records;
     private final StockTransactionRepository transactions;
+    private final ObjectProvider<LoanStock> loans;
 
     InventoryReturns(
             StockLedger ledger,
@@ -69,13 +73,15 @@ class InventoryReturns {
             LocationLookup locations,
             SerialEquipments equipments,
             InventoryRecords records,
-            StockTransactionRepository transactions) {
+            StockTransactionRepository transactions,
+            ObjectProvider<LoanStock> loans) {
         this.ledger = ledger;
         this.products = products;
         this.locations = locations;
         this.equipments = equipments;
         this.records = records;
         this.transactions = transactions;
+        this.loans = loans;
     }
 
     UUID customerReturn(CustomerReturn request, String requestId, boolean canCorrectRecords, UUID actorId) {
@@ -296,6 +302,20 @@ class InventoryReturns {
                     key.ownerPartnerId()));
         }
         equipments.lockAt(expected, date);
+        List<ThirdPartyOut> borrowed = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            StockKey key = outKeys.get(i);
+            if (key.ownerType() == OwnerType.THIRD_PARTY) {
+                borrowed.add(new ThirdPartyOut(
+                        key.productId(),
+                        key.ownerPartnerId(),
+                        1,
+                        List.of(items.get(i).replacementEquipmentId())));
+            }
+        }
+        if (!borrowed.isEmpty()) {
+            loans.ifAvailable(l -> l.checkPermanentOut(borrowed));
+        }
         List<LedgerEntry> entries = new ArrayList<>();
         for (int i = 0; i < items.size(); i++) {
             ExchangeItem item = items.get(i);

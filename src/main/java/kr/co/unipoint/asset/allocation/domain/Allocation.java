@@ -71,20 +71,19 @@ public class Allocation {
     protected Allocation() {}
 
     /**
-     * 보유 재고에서 프로젝트에 배정한다. 배정 가능 수량 검사는 서비스가 한다.
+     * 보유 재고에서 프로젝트·차입 상환에 배정한다. 배정 가능 수량 검사는 서비스가 한다.
      *
      * @param equipmentId 장비 배정이면 그 장비(수량 1), 아니면 null
      */
     public static Allocation ofStock(
-            UUID projectId, OwnedProduct owned, UUID equipmentId, int quantity, String note, UUID actorId) {
+            AllocationTargetKey target, OwnedProduct owned, UUID equipmentId, int quantity, String note, UUID actorId) {
         Allocation a = new Allocation();
+        a.target(target);
         a.productId = owned.productId();
         a.ownerType = owned.ownerType();
         a.ownerPartnerId = owned.ownerPartnerId();
         a.equipmentId = equipmentId;
         a.quantity = quantity;
-        a.targetType = AllocationTarget.PROJECT;
-        a.projectId = projectId;
         a.sourceType = AllocationSource.STOCK;
         a.status = AllocationStatus.ACTIVE;
         a.note = blankToNull(note);
@@ -93,14 +92,15 @@ public class Allocation {
         return a;
     }
 
-    /** 확정 발주 품목의 아직 들어오지 않은 수량에서 프로젝트에 배정한다(예정 배정, #88). 소유는 입고할 때 정해진다. 발주 잔량 검사는 서비스가 한다. */
+    /**
+     * 확정 발주 품목의 아직 들어오지 않은 수량에서 프로젝트·차입 상환에 배정한다(예정 배정, #88). 소유는 입고할 때 정해진다. 발주 잔량 검사는 서비스가 한다.
+     */
     public static Allocation ofPlanned(
-            UUID projectId, UUID productId, UUID tradeLineId, int quantity, String note, UUID actorId) {
+            AllocationTargetKey target, UUID productId, UUID tradeLineId, int quantity, String note, UUID actorId) {
         Allocation a = new Allocation();
+        a.target(target);
         a.productId = productId;
         a.quantity = quantity;
-        a.targetType = AllocationTarget.PROJECT;
-        a.projectId = projectId;
         a.sourceType = AllocationSource.PLANNED;
         a.sourceTradeLineId = tradeLineId;
         a.status = AllocationStatus.ACTIVE;
@@ -181,15 +181,10 @@ public class Allocation {
         return AllocationEvent.of(id, AllocationAction.RELEASE, releasing, reason, actorId);
     }
 
-    /** 같은 출처·소유·장비로 다른 프로젝트에 {@code quantity}만큼 새로 배정한다(옮기기). */
-    public Allocation copyTo(UUID projectId, int quantity, UUID actorId) {
+    /** 같은 출처·소유·장비로 다른 대상에 {@code quantity}만큼 새로 배정한다(옮기기). */
+    public Allocation copyTo(AllocationTargetKey target, int quantity, UUID actorId) {
         Allocation a = ofStock(
-                projectId,
-                new OwnedProduct(productId, ownerType, ownerPartnerId),
-                equipmentId,
-                quantity,
-                note,
-                actorId);
+                target, new OwnedProduct(productId, ownerType, ownerPartnerId), equipmentId, quantity, note, actorId);
         a.sourceType = sourceType;
         a.sourceTradeLineId = sourceTradeLineId;
         return a;
@@ -295,6 +290,21 @@ public class Allocation {
 
     public UUID projectId() {
         return projectId;
+    }
+
+    /** 차입 상환 배정이면 그 차입 문서. */
+    public UUID loanDocumentId() {
+        return loanDocumentId;
+    }
+
+    public AllocationTargetKey target() {
+        return new AllocationTargetKey(targetType, projectId, loanDocumentId);
+    }
+
+    private void target(AllocationTargetKey target) {
+        this.targetType = target.type();
+        this.projectId = target.projectId();
+        this.loanDocumentId = target.loanDocumentId();
     }
 
     public UUID equipmentId() {

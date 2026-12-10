@@ -307,7 +307,7 @@ class AllocationApiTest {
                 .extractingPath("$.data.from.events[2].action")
                 .isEqualTo("MOVE_OUT");
         assertThat(rest).bodyJson().doesNotHavePath("$.data.from.events[0].relatedAllocation");
-        assertThat(same).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("SAME_PROJECT");
+        assertThat(same).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("SAME_TARGET");
         assertThat(fixtures.get(operator, BASE + "/available?productId={id}", product))
                 .bodyJson()
                 .extractingPath("$.data.availableQuantity")

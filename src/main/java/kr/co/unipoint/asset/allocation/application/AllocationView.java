@@ -2,7 +2,9 @@ package kr.co.unipoint.asset.allocation.application;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import kr.co.unipoint.asset.allocation.application.Refs.AllocationRef;
 import kr.co.unipoint.asset.allocation.application.Refs.AllocationTargetRef;
 import kr.co.unipoint.asset.allocation.application.Refs.EquipmentRef;
@@ -43,6 +45,59 @@ public record AllocationView(
         OffsetDateTime updatedAt,
         int version,
         List<Event> events) {
+
+    /** 대상의 차입 문서 id. 상세면 이력의 상대 배정까지. */
+    public Stream<UUID> loanDocumentIds() {
+        Stream<AllocationTargetRef> targets = Stream.concat(
+                Stream.of(target),
+                events == null
+                        ? Stream.empty()
+                        : events.stream()
+                                .filter(e -> e.relatedAllocation() != null)
+                                .map(e -> e.relatedAllocation().target()));
+        return targets.filter(t -> t.loanDocument() != null)
+                .map(t -> t.loanDocument().id());
+    }
+
+    /** 대차 번호를 채운다. */
+    public AllocationView withLoanNos(Map<UUID, String> loanNos) {
+        return new AllocationView(
+                id,
+                target.withLoanNo(loanNos),
+                product,
+                sourceType,
+                sourceTradeLine,
+                ownerType,
+                ownerPartner,
+                equipment,
+                quantity,
+                consumedQuantity,
+                remainingQuantity,
+                status,
+                note,
+                createdBy,
+                createdAt,
+                updatedAt,
+                version,
+                events == null
+                        ? null
+                        : events.stream()
+                                .map(e -> e.relatedAllocation() == null
+                                        ? e
+                                        : new Event(
+                                                e.action(),
+                                                e.quantity(),
+                                                e.reason(),
+                                                e.actedBy(),
+                                                e.actedAt(),
+                                                new AllocationRef(
+                                                        e.relatedAllocation().id(),
+                                                        e.relatedAllocation()
+                                                                .target()
+                                                                .withLoanNo(loanNos),
+                                                        e.relatedAllocation().sourceType())))
+                                .toList());
+    }
 
     public AllocationView withEvents(List<Event> list) {
         return new AllocationView(

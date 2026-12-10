@@ -289,6 +289,7 @@ CREATE TABLE `ledger_entries` (
     `pair_id` CHAR(36) NULL COMMENT '쌍 처리 묶음 ID',
     `reversal_of_entry_id` CHAR(36) NULL COMMENT '취소 대상 원장 행',
     `trade_line_id` CHAR(36) NULL COMMENT '연결 거래 품목(참조)',
+    `loan_line_id` CHAR(36) NULL COMMENT '연결 대차 품목(참조)',
     `lot_no` VARCHAR(50) NULL COMMENT '로트 번호',
     `item_code_snapshot` VARCHAR(50) NOT NULL COMMENT '처리 당시 Item Code',
     `product_name_snapshot` VARCHAR(200) NOT NULL COMMENT '처리 당시 제품명',

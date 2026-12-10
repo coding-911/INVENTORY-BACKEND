@@ -149,7 +149,7 @@ class OpeningApiTest {
     }
 
     @Test
-    void INV60_타사_소유와_대여처_재고는_대차_기능_전에는_넣을_수_없다() {
+    void INV60_타사_소유와_대여처_재고는_대차_품목_없이_넣을_수_없다() {
         MvcTestResult thirdParty = fixtures.post(adjuster, "/api/v1/inventory/opening", """
                 {"businessDate":"%s","lines":[{"productId":"%s","locationId":"%s","stockCondition":"AVAILABLE",
                  "ownerType":"THIRD_PARTY","ownerPartnerId":"%s","quantity":1}]}

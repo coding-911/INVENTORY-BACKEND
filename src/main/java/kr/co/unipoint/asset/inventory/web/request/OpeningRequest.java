@@ -24,7 +24,7 @@ public record OpeningRequest(
     /**
      * @param ownerType 없으면 OWN
      * @param ownerPartnerId 타사 소유(THIRD_PARTY)면 소유 업체
-     * @param loanDocumentId 타사·대여처 재고의 대차 문서
+     * @param loanLineId 대차가 걸린 재고(타사 소유, 대여처·고객사 현장)의 대차 품목. 그 밖의 재고면 비운다
      * @param serials 시리얼 제품이면 수량만큼(시리얼을 모르면 serialNo를 비운다). 아니면 비운다
      */
     public record OpeningLine(
@@ -34,7 +34,7 @@ public record OpeningRequest(
             OwnerType ownerType,
             UUID ownerPartnerId,
             @NotNull @Positive Integer quantity,
-            UUID loanDocumentId,
+            UUID loanLineId,
             List<@NotNull @Valid OpeningSerial> serials) {}
 
     /** @param serialNo 비우면 미확인 장비 */

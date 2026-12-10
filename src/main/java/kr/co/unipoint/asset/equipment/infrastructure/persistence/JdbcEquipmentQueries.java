@@ -208,6 +208,20 @@ class JdbcEquipmentQueries implements EquipmentQueries {
     }
 
     @Override
+    public Map<UUID, String> findLocationTypes(Collection<UUID> locationIds) {
+        Map<UUID, String> result = new HashMap<>();
+        if (locationIds.isEmpty()) {
+            return result;
+        }
+        jdbc.sql("SELECT id, location_type FROM warehouse.locations WHERE id IN (:ids)")
+                .param("ids", locationIds)
+                .query(rs -> {
+                    result.put(rs.getObject("id", UUID.class), rs.getString("location_type"));
+                });
+        return result;
+    }
+
+    @Override
     public List<StockedRow> findStocked(Collection<UUID> productIds, Collection<UUID> locationIds) {
         if (productIds.isEmpty() || locationIds.isEmpty()) {
             return List.of();
