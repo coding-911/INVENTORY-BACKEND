@@ -127,12 +127,6 @@ class LoanSettlementApiTest {
         assertThat(again).bodyJson().extractingPath("$.code").isEqualTo("LOAN_STATE_INVALID");
 
         String transaction = read(settled, "$.data.transaction.id");
-        MvcTestResult partial = fixtures.post(
-                operator,
-                "/api/v1/inventory/stock-transaction/%s/reversal".formatted(transaction),
-                "{\"reason\":\"잘못 갚음\",\"lineIds\":[\"%s\"]}".formatted(UUID.randomUUID()));
-        assertThat(partial).hasStatus(HttpStatus.BAD_REQUEST);
-
         assertThat(reverse(transaction)).hasStatus(HttpStatus.CREATED);
         assertThat(fixtures.balance(product, warehouse, "AVAILABLE")).isEqualTo(3);
         assertThat(settledQuantity(loan.line)).isZero();
@@ -333,6 +327,15 @@ class LoanSettlementApiTest {
         assertThat(column(newEquipment, "current_location_id")).isEqualTo(warehouse.toString());
         assertThat(column(newEquipment, "owner_type")).isEqualTo("OWN");
         assertThat(fixtures.balance(serial, warehouse, "INSPECTION")).isEqualTo(1);
+
+        String transaction = read(settled, "$.data.transaction.id");
+        String lineId = read(settled, "$.data.transaction.lines[0].id");
+        MvcTestResult partial = fixtures.post(
+                operator,
+                "/api/v1/inventory/stock-transaction/%s/reversal".formatted(transaction),
+                "{\"reason\":\"현물 회수 일부\",\"lineIds\":[\"%s\"]}".formatted(lineId));
+        assertThat(partial).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(partial).bodyJson().extractingPath("$.data.details.reason").isEqualTo("WHOLE_TRANSACTION_ONLY");
     }
 
     @Test
