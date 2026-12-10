@@ -70,6 +70,7 @@ class EquipmentController {
      * @param serialNo 시리얼에 들어 있는 글자. 3자 이상(1~2자면 400)
      * @param status 여러 개 가능
      * @param locationId 현재 위치
+     * @param loanLineId 이 대차 품목으로 받거나 내보낸 장비. 여러 개 가능(대차 정산·이동의 장비 고르기)
      * @param pageable 정렬할 수 있는 항목: serialNo, itemCode, productName, status, lastEventDate. 기본 itemCode, serialNo
      */
     @GetMapping
@@ -82,9 +83,18 @@ class EquipmentController {
             @RequestParam(required = false) UUID projectId,
             @RequestParam(required = false) UUID deliveredPartnerId,
             @RequestParam(required = false) OriginType originType,
+            @RequestParam(required = false) List<UUID> loanLineId,
             @ParameterObject Pageable pageable) {
         EquipmentFilter filter = new EquipmentFilter(
-                serialNo, productId, status, serialStatus, locationId, projectId, deliveredPartnerId, originType);
+                serialNo,
+                productId,
+                status,
+                serialStatus,
+                locationId,
+                projectId,
+                deliveredPartnerId,
+                originType,
+                loanLineId);
         return ApiResponse.ok(
                 PageResponse.from(equipmentService.list(filter, pageable).map(mapper::toResponse)));
     }
