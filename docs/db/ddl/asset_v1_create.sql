@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V34를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V35를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5(Flyway가 건 것 빼고)
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -753,7 +753,8 @@ CREATE TABLE loan.loan_lines (
     CONSTRAINT uq_loan_lines_loan_id_line_no UNIQUE (loan_id, line_no),
     CONSTRAINT ck_loan_lines_1 CHECK (quantity > 0),
     CONSTRAINT ck_loan_lines_2 CHECK (settled_quantity >= 0 AND settled_quantity <= quantity),
-    CONSTRAINT ck_loan_lines_3 CHECK (moved_quantity >= 0 AND moved_quantity <= quantity)
+    CONSTRAINT ck_loan_lines_3 CHECK (moved_quantity >= 0 AND moved_quantity <= quantity),
+    CONSTRAINT ck_loan_lines_4 CHECK (settled_quantity <= moved_quantity)
 );
 
 CREATE TABLE loan.loan_settlements (
@@ -773,8 +774,13 @@ CREATE TABLE loan.loan_settlements (
     updated_at timestamptz,
     updated_by uuid,
     version integer NOT NULL DEFAULT 0,
+    cancel_reason text,
     CONSTRAINT pk_loan_settlements PRIMARY KEY (id),
-    CONSTRAINT ck_loan_settlements_1 CHECK (quantity > 0)
+    CONSTRAINT ck_loan_settlements_1 CHECK (quantity > 0),
+    CONSTRAINT ck_loan_settlements_2 CHECK (method IN ('IN_KIND', 'CONVERT', 'RETURN_ORIGINAL')),
+    CONSTRAINT ck_loan_settlements_3 CHECK (status IN ('PENDING_APPROVAL', 'POSTED', 'REJECTED', 'CANCELLED')),
+    CONSTRAINT ck_loan_settlements_4 CHECK (method <> 'CONVERT' OR trade_document_id IS NOT NULL),
+    CONSTRAINT ck_loan_settlements_5 CHECK (equipment_id IS NULL OR quantity = 1)
 );
 
 CREATE TABLE loan.loan_document_changes (
@@ -1092,6 +1098,7 @@ CREATE INDEX ix_locations_partner_id ON warehouse.locations (partner_id);
 CREATE INDEX ix_partner_roles_partner_id ON partner.partner_roles (partner_id);
 CREATE INDEX ix_contacts_partner_id ON partner.contacts (partner_id);
 CREATE INDEX ix_stock_transactions_business_date ON inventory.stock_transactions (business_date);
+CREATE INDEX ix_stock_transactions_source_id ON inventory.stock_transactions (source_id);
 CREATE INDEX ix_stock_transactions_related_transaction_id ON inventory.stock_transactions (related_transaction_id);
 CREATE INDEX ix_stock_transactions_counterparty_partner_id ON inventory.stock_transactions (counterparty_partner_id);
 CREATE INDEX ix_ledger_entries_product_id_location_id_stock_condition_o ON inventory.ledger_entries (product_id, location_id, stock_condition, owner_type, owner_partner_id, business_date);
@@ -1832,6 +1839,7 @@ COMMENT ON COLUMN loan.loan_settlements.created_by IS '생성자';
 COMMENT ON COLUMN loan.loan_settlements.updated_at IS '수정 시각';
 COMMENT ON COLUMN loan.loan_settlements.updated_by IS '수정자';
 COMMENT ON COLUMN loan.loan_settlements.version IS '버전(낙관적 잠금)';
+COMMENT ON COLUMN loan.loan_settlements.cancel_reason IS '취소 사유(재고가 움직이지 않은 전환의 취소. 처리 묶음이 있는 정산은 그 취소 묶음에 사유가 있다)';
 COMMENT ON TABLE loan.loan_document_changes IS '대차 문서 변경 이력';
 COMMENT ON COLUMN loan.loan_document_changes.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN loan.loan_document_changes.loan_id IS '대차 문서';
@@ -2112,6 +2120,11 @@ COMMIT;
 --   ck_loan_documents_5                        승인은 기준일 전 대차가 아닌 대여에만(V33, INV-41)
 --   uq_loan_lines_loan_id_line_no              문서 안 대차 품목 줄 번호는 하나(V33)
 --   ck_loan_lines_3                            받은·내보낸 수량은 0 이상 대차 수량 이하(V33)
+--   ck_loan_lines_4                            정산 수량 <= 받은·내보낸 수량(V35, 점검 C15)
+--   ck_loan_settlements_2                      정산 방식 값(V35)
+--   ck_loan_settlements_3                      정산 기록 상태 값(V35)
+--   ck_loan_settlements_4                      전환이면 거래 문서 필수(V35)
+--   ck_loan_settlements_5                      장비가 있으면 수량 1(V35)
 --   ux_allocations_active_equipment            장비 1대에 활성 배정 1건(V25, INV-24)
 --   ck_allocations_equipment_unit              시리얼 장비 배정은 수량 1(V25, INV-19)
 

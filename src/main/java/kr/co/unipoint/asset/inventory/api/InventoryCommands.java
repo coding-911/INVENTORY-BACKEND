@@ -124,6 +124,31 @@ public interface InventoryCommands {
     UUID tempInstall(TempInstall install, String requestId, boolean canCorrectRecords, UUID actorId);
 
     /**
+     * 대차 정산의 재고 처리 (재고 원장 처리 규칙 13.2·13.3). {@link SettlementKind}마다:
+     *
+     * <ul>
+     *   <li>{@code REPAY}(LOAN_IN_REPAY): 자사 창고의 자사 정상 재고를 내보낸다. 그 차입의 차입 상환 배정을 먼저 소진한다
+     *   <li>{@code RETURN_BORROWED}(LOAN_IN_RETURN): 빌려준 업체 소유 재고를 자사 창고·수리처·고객사 현장(정상)에서 내보낸다
+     *   <li>{@code CONVERT_BORROWED}(OWNERSHIP_TRANSFER): 자사 창고·수리처의 빌려준 업체 소유 재고를 같은 자리·상태에서 자사 소유로 바꾼다(짝 줄)
+     *   <li>{@code RETURN_LENT}(LOAN_OUT_RETURN): 그 업체 대여처의 자사 재고를 자사 창고 검수 대기로 옮긴다(짝 줄)
+     *   <li>{@code SETTLE_LENT}(LOAN_OUT_SETTLE): 대여처의 자사 재고를 빼고, 받은 같은 모델을 자사 창고 검수 대기(자사 소유)로 넣는다
+     *   <li>{@code CONVERT_LENT}(OWNERSHIP_TRANSFER): 대여처의 자사 재고를 뺀다
+     * </ul>
+     *
+     * 나간 장비는 타사로 이전(TRANSFERRED_OUT)으로 끝난다. 처리 묶음의 출처는 대차 문서, 상대 거래처는 그 업체다. 원장 줄에는 대차 품목을 적지 않는다(받은·내보낸 수량을
+     * 바꾸지 않는다). 정산 수량·대차 쪽 검사는 부르는 쪽이 한다.
+     *
+     * <p>검사 순서: 업무 날짜 → 제품(없음 400) → 시리얼 장비 수·받는 시리얼 수({@code SERIAL_COUNT_MISMATCH}) → 위치(없음·맞지 않는 유형 400, 다른 업체의
+     * 대여처 {@code PARTNER_MISMATCH}, 도착지 사용 중지 {@code LOCATION_INACTIVE}) → 실사 잠금 → 배정 소진(상환, {@code
+     * ALLOCATED_TO_OTHER_PROJECT}) → 현재 재고({@code STOCK_INSUFFICIENT}·{@code STOCK_NEGATIVE_ON_PAST_DATE}, 정상 재고가 배정보다 적어지면
+     * {@code ALLOCATION_SHORTAGE}) → 장비({@code EQUIPMENT_STATE_INVALID}·{@code EQUIPMENT_DATE_ORDER}) → 시리얼 겹침({@code
+     * SERIAL_DUPLICATE}).
+     *
+     * @return 만든 처리 묶음 id
+     */
+    UUID loanSettle(LoanSettlement settlement, String requestId, boolean canCorrectRecords, UUID actorId);
+
+    /**
      * 처리 정정 (재고 원장 처리 규칙 2절 "정정", 10절). 원래 묶음의 아직 취소하지 않은 줄을 모두 취소하고({@code requestId + ":reversal"}), {@code
      * redo}로 원래 유형의 처리를 다시 기록한 뒤 그 묶음이 원래 묶음을 가리키게 한다. 취소 검사·오류는 처리 취소와 같다. 원래 묶음이 없거나 유형이 다르면 404.
      *
@@ -383,6 +408,53 @@ public interface InventoryCommands {
 
         public TempInstall {
             lines = List.copyOf(lines);
+        }
+    }
+
+    /** 대차 정산의 재고 처리 종류. */
+    enum SettlementKind {
+        REPAY,
+        RETURN_BORROWED,
+        CONVERT_BORROWED,
+        RETURN_LENT,
+        SETTLE_LENT,
+        CONVERT_LENT
+    }
+
+    /** @param partnerId 상대 업체(빌려준·빌려 간 업체). 처리 묶음의 상대 거래처 */
+    record LoanSettlement(
+            SettlementKind kind,
+            LocalDate businessDate,
+            UUID loanDocumentId,
+            UUID partnerId,
+            String note,
+            List<LoanSettlementLine> lines) {
+
+        public LoanSettlement {
+            lines = List.copyOf(lines);
+        }
+    }
+
+    /**
+     * @param fromLocationId 나가는 자리. 상환은 자사 창고, 차입 반환은 자사 창고·수리처·고객사 현장, 매입 전환은 자사 창고·수리처, 대여 쪽은 그 업체의 대여처
+     * @param toLocationId 대여 회수·현물 회수에서 받을 자사 창고 위치. 아니면 null
+     * @param stockCondition 차입 반환·매입 전환에서 나가는 재고 상태. 아니면 무시(정상)
+     * @param equipmentIds 시리얼 제품이면 나가는 장비(수량만큼). 아니면 비운다
+     * @param serialNos 현물 회수에서 받는 시리얼 제품의 시리얼(수량만큼, 모르면 빈 값). 아니면 비운다
+     */
+    record LoanSettlementLine(
+            UUID productId,
+            UUID fromLocationId,
+            UUID toLocationId,
+            StockCondition stockCondition,
+            int quantity,
+            List<UUID> equipmentIds,
+            List<String> serialNos) {
+
+        public LoanSettlementLine {
+            equipmentIds = equipmentIds == null ? List.of() : List.copyOf(equipmentIds);
+            serialNos = serialNos == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(serialNos));
+            stockCondition = stockCondition == null ? StockCondition.AVAILABLE : stockCondition;
         }
     }
 

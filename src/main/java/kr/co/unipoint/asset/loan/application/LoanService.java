@@ -468,7 +468,10 @@ public class LoanService {
     private LoanDocumentView read(UUID id) {
         LoanDocumentView view =
                 queries.findById(id, today()).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        return view.with(queries.findLines(List.of(id)).getOrDefault(id, List.of()), queries.findChanges(id));
+        return view.with(
+                queries.findLines(List.of(id)).getOrDefault(id, List.of()),
+                queries.findChanges(id),
+                queries.findSettlements(id));
     }
 
     private LocalDate today() {

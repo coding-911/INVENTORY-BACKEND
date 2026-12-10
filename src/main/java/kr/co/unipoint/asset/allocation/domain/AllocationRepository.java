@@ -27,6 +27,9 @@ public interface AllocationRepository {
     /** 그 프로젝트·제품들의 활성 보유 수량 배정(장비 배정 빼고). 먼저 만든 것(id 순서)부터, 잠근다. */
     List<Allocation> lockActiveQuantity(UUID projectId, Collection<UUID> productIds);
 
+    /** {@link #lockActiveQuantity}와 같고 대상이 그 차입 문서의 차입 상환이다. */
+    List<Allocation> lockActiveLoanQuantity(UUID loanDocumentId, Collection<UUID> productIds);
+
     /** 그 발주 품목의 활성 예정 배정. 먼저 만든 것(id 순서)부터, 잠근다. */
     List<Allocation> lockActivePlanned(UUID tradeLineId);
 

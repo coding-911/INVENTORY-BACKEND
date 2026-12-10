@@ -9,6 +9,7 @@ import kr.co.unipoint.asset.inventory.domain.TransactionType;
  * 처리 묶음 목록 검색 조건 (API 목록 "처리 묶음 목록"). 제품·위치·장비 조건은 그 줄이 하나라도 있는 묶음이다.
  *
  * @param transactionNo 처리 번호에 들어 있는 글자
+ * @param sourceId 이 업무 기록(거래 문서·대차 문서 등)이 만든 묶음
  */
 public record TransactionFilter(
         List<TransactionType> types,
@@ -18,7 +19,8 @@ public record TransactionFilter(
         UUID locationId,
         UUID equipmentId,
         UUID createdBy,
-        String transactionNo) {
+        String transactionNo,
+        UUID sourceId) {
 
     public TransactionFilter {
         types = types == null ? List.of() : List.copyOf(types);

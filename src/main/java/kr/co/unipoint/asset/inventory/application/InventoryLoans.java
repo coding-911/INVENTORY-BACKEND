@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
@@ -16,13 +17,20 @@ import kr.co.unipoint.asset.inventory.api.InventoryCommands.LoanIssue;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.LoanIssueLine;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.LoanReceipt;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.LoanReceiptLine;
+import kr.co.unipoint.asset.inventory.api.InventoryCommands.LoanSettlement;
+import kr.co.unipoint.asset.inventory.api.InventoryCommands.LoanSettlementLine;
+import kr.co.unipoint.asset.inventory.api.InventoryCommands.SettlementKind;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.TempInstall;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.TempInstallLine;
+import kr.co.unipoint.asset.inventory.api.OwnedProduct;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
+import kr.co.unipoint.asset.inventory.api.SerialEquipments.EndEvent;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.EquipmentAt;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.LedgerEvent;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.NewEquipment;
+import kr.co.unipoint.asset.inventory.api.StockAllocations;
+import kr.co.unipoint.asset.inventory.api.StockAllocations.IssuedStock;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
 import kr.co.unipoint.asset.inventory.domain.LedgerEntry;
 import kr.co.unipoint.asset.inventory.domain.StockKey;
@@ -33,11 +41,12 @@ import kr.co.unipoint.asset.product.api.ProductLookup;
 import kr.co.unipoint.asset.product.api.ProductSnapshot;
 import kr.co.unipoint.asset.warehouse.api.LocationLookup;
 import kr.co.unipoint.asset.warehouse.api.LocationSnapshot;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
  * 대차 이동: 차입 받기({@link InventoryCommands#loanReceive}), 대여 출고({@link InventoryCommands#loanIssue}), 임시 설치({@link
- * InventoryCommands#tempInstall}). 재고 원장 처리 규칙 13절. 검사 순서와 오류는 인터페이스를 본다. 처리 묶음의 출처는 대차 문서({@code LOAN_DOCUMENT})다.
+ * InventoryCommands#tempInstall}), 대차 정산({@link InventoryCommands#loanSettle}). 재고 원장 처리 규칙 13절. 검사 순서와 오류는 인터페이스를 본다. 처리 묶음의 출처는 대차 문서({@code LOAN_DOCUMENT})다.
  */
 @Component
 class InventoryLoans {
@@ -49,18 +58,21 @@ class InventoryLoans {
     private final LocationLookup locations;
     private final SerialEquipments equipments;
     private final CorrectionEquipment correctionEquipment;
+    private final ObjectProvider<StockAllocations> allocations;
 
     InventoryLoans(
             StockLedger ledger,
             ProductLookup products,
             LocationLookup locations,
             SerialEquipments equipments,
-            CorrectionEquipment correctionEquipment) {
+            CorrectionEquipment correctionEquipment,
+            ObjectProvider<StockAllocations> allocations) {
         this.ledger = ledger;
         this.products = products;
         this.locations = locations;
         this.equipments = equipments;
         this.correctionEquipment = correctionEquipment;
+        this.allocations = allocations;
     }
 
     UUID receive(LoanReceipt receipt, String requestId, boolean canCorrectRecords, UUID actorId) {
@@ -260,6 +272,233 @@ class InventoryLoans {
                 actorId);
     }
 
+    UUID settle(LoanSettlement settlement, String requestId, boolean canCorrectRecords, UUID actorId) {
+        LocalDate date = settlement.businessDate();
+        ledger.checkDate(date, canCorrectRecords);
+        SettlementKind kind = settlement.kind();
+        List<LoanSettlementLine> lines = settlement.lines();
+        Map<UUID, ProductSnapshot> productById = products.lockForStock(
+                lines.stream().map(LoanSettlementLine::productId).distinct().toList());
+        Set<UUID> seen = new HashSet<>();
+        for (int i = 0; i < lines.size(); i++) {
+            LoanSettlementLine line = lines.get(i);
+            ProductSnapshot product = product(productById, line.productId(), i);
+            SerialLines.check(product, line.equipmentIds(), line.quantity(), i, "lines[" + i + "].equipmentIds", seen);
+            if (kind == SettlementKind.SETTLE_LENT) {
+                checkSerialCount(product, line.serialNos().size(), line.quantity(), i);
+            } else if (!line.serialNos().isEmpty()) {
+                throw BusinessException.invalidField("lines[" + i + "].serialNos", "NOT_ALLOWED", "현물 회수에서만 시리얼을 받습니다");
+            }
+        }
+        Map<UUID, LocationSnapshot> locationById = locations.lockForStock(Stream.concat(
+                        lines.stream().map(LoanSettlementLine::fromLocationId),
+                        lines.stream().map(LoanSettlementLine::toLocationId).filter(id -> id != null))
+                .distinct()
+                .toList());
+        UUID partnerId = settlement.partnerId();
+        List<StockKey> outKeys = new ArrayList<>();
+        List<StockKey> inKeys = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) {
+            LoanSettlementLine line = lines.get(i);
+            LocationSnapshot from = locationById.get(line.fromLocationId());
+            String fromField = "lines[" + i + "].fromLocationId";
+            UUID productId = line.productId();
+            StockKey out;
+            StockKey in = null;
+            switch (kind) {
+                case REPAY -> {
+                    checkInternal(from, fromField);
+                    out = new StockKey(productId, from.id(), StockCondition.AVAILABLE, OwnerType.OWN, null);
+                }
+                case RETURN_BORROWED -> {
+                    checkFound(from, fromField);
+                    boolean site = LocationSnapshot.CUSTOMER_SITE.equals(from.locationType());
+                    if (!from.internal() && !site && !LocationSnapshot.REPAIR.equals(from.locationType())) {
+                        throw BusinessException.invalidField(fromField, "NOT_ALLOWED", "자사 창고·수리처·고객사 현장에서만 돌려보냅니다");
+                    }
+                    if (site && line.stockCondition() != StockCondition.AVAILABLE) {
+                        throw BusinessException.invalidField(
+                                "lines[" + i + "].stockCondition", "NOT_ALLOWED", "고객사 현장의 재고는 정상 상태입니다");
+                    }
+                    out = new StockKey(productId, from.id(), line.stockCondition(), OwnerType.THIRD_PARTY, partnerId);
+                }
+                case CONVERT_BORROWED -> {
+                    checkFound(from, fromField);
+                    if (!from.internal() && !LocationSnapshot.REPAIR.equals(from.locationType())) {
+                        throw BusinessException.invalidField(fromField, "NOT_ALLOWED", "자사 창고·수리처의 재고만 소유를 바꿉니다");
+                    }
+                    out = new StockKey(productId, from.id(), line.stockCondition(), OwnerType.THIRD_PARTY, partnerId);
+                    in = new StockKey(productId, from.id(), line.stockCondition(), OwnerType.OWN, null);
+                }
+                default -> {
+                    checkFound(from, fromField);
+                    if (!LocationSnapshot.LOAN_OUT.equals(from.locationType())) {
+                        throw BusinessException.invalidField(fromField, "NOT_ALLOWED", "대여처 위치가 아닙니다");
+                    }
+                    if (!partnerId.equals(from.partnerId())) {
+                        throw BusinessException.invalidField(fromField, "PARTNER_MISMATCH", "빌려 간 업체의 대여처 위치가 아닙니다");
+                    }
+                    out = new StockKey(productId, from.id(), StockCondition.AVAILABLE, OwnerType.OWN, null);
+                    if (kind != SettlementKind.CONVERT_LENT) {
+                        String toField = "lines[" + i + "].toLocationId";
+                        if (line.toLocationId() == null) {
+                            throw BusinessException.invalidField(toField, "REQUIRED", "받을 자사 창고 위치를 골라 주세요");
+                        }
+                        LocationSnapshot to = locationById.get(line.toLocationId());
+                        checkInternal(to, toField);
+                        if (!to.active()) {
+                            throw new BusinessException(
+                                    ErrorCode.LOCATION_INACTIVE, null, null, Map.of("locationId", to.id()));
+                        }
+                        in = new StockKey(productId, to.id(), StockCondition.INSPECTION, OwnerType.OWN, null);
+                    }
+                }
+            }
+            outKeys.add(out);
+            inKeys.add(in);
+        }
+        ledger.checkCounting(
+                Stream.concat(outKeys.stream(), inKeys.stream().filter(k -> k != null))
+                        .toList(),
+                canCorrectRecords);
+        // 상환의 소진 이력이 이 묶음을 가리키도록 묶음을 먼저 저장한다(정산 취소가 이 묶음으로 소진을 되돌린다)
+        StockTransaction transaction = ledger.start(
+                type(kind),
+                date,
+                requestId,
+                settlement.note(),
+                t -> t.from(LOAN_DOCUMENT, settlement.loanDocumentId(), partnerId, null),
+                actorId);
+        if (kind == SettlementKind.REPAY) {
+            allocations.ifAvailable(a -> a.consumeForLoanRepay(
+                    settlement.loanDocumentId(),
+                    IntStream.range(0, lines.size())
+                            .mapToObj(i -> new IssuedStock(
+                                    new OwnedProduct(lines.get(i).productId(), OwnerType.OWN, null),
+                                    lines.get(i).quantity(),
+                                    lines.get(i).equipmentIds()))
+                            .toList(),
+                    transaction.id(),
+                    actorId));
+        }
+        StockPosting posting = new StockPosting();
+        for (int i = 0; i < lines.size(); i++) {
+            posting.add(outKeys.get(i), -lines.get(i).quantity());
+            if (inKeys.get(i) != null) {
+                posting.add(inKeys.get(i), lines.get(i).quantity());
+            }
+        }
+        ledger.apply(posting, date, kind == SettlementKind.REPAY);
+        List<EquipmentAt> expected = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) {
+            StockKey key = outKeys.get(i);
+            for (UUID equipmentId : lines.get(i).equipmentIds()) {
+                expected.add(new EquipmentAt(
+                        equipmentId,
+                        key.productId(),
+                        key.locationId(),
+                        key.condition(),
+                        key.ownerType(),
+                        key.ownerPartnerId()));
+            }
+        }
+        if (!expected.isEmpty()) {
+            equipments.lockAt(expected, date);
+        }
+        List<NewEquipment> newEquipment = new ArrayList<>();
+        if (kind == SettlementKind.SETTLE_LENT) {
+            for (int i = 0; i < lines.size(); i++) {
+                StockKey key = inKeys.get(i);
+                for (String serialNo : lines.get(i).serialNos()) {
+                    newEquipment.add(new NewEquipment(
+                            key.productId(),
+                            blankToNull(serialNo),
+                            key.locationId(),
+                            key.condition(),
+                            key.ownerType(),
+                            key.ownerPartnerId(),
+                            date));
+                }
+            }
+        }
+        List<UUID> received = newEquipment.isEmpty() ? List.of() : correctionEquipment.create(newEquipment, actorId);
+
+        // 짝 줄(같은 장비가 옮겨 감): 매입 전환·대여 회수. 현물 회수는 나가는 장비와 받는 장비가 달라 짝이 아니다
+        boolean paired = kind == SettlementKind.CONVERT_BORROWED || kind == SettlementKind.RETURN_LENT;
+        List<LedgerEntry> entries = new ArrayList<>();
+        int next = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            LoanSettlementLine line = lines.get(i);
+            ProductSnapshot product = productById.get(line.productId());
+            StockKey out = outKeys.get(i);
+            StockKey in = inKeys.get(i);
+            if (product.serialManaged()) {
+                for (UUID equipmentId : line.equipmentIds()) {
+                    UUID pairId = paired ? UUID.randomUUID() : null;
+                    entries.add(transaction.line(entries.size() + 1, out, -1, product, equipmentId, pairId, null));
+                    if (paired) {
+                        entries.add(transaction.line(entries.size() + 1, in, 1, product, equipmentId, pairId, null));
+                    }
+                }
+                if (in != null && !paired) {
+                    for (int s = 0; s < line.quantity(); s++) {
+                        entries.add(
+                                transaction.line(entries.size() + 1, in, 1, product, received.get(next++), null, null));
+                    }
+                }
+            } else {
+                UUID pairId = paired ? UUID.randomUUID() : null;
+                entries.add(transaction.line(entries.size() + 1, out, -line.quantity(), product, null, pairId, null));
+                if (in != null) {
+                    entries.add(transaction.line(entries.size() + 1, in, line.quantity(), product, null, pairId, null));
+                }
+            }
+        }
+        List<LedgerEntry> saved = ledger.write(entries);
+        String eventType = type(kind).name();
+        Set<UUID> arrived = new HashSet<>();
+        List<LedgerEvent> arrivals = new ArrayList<>();
+        for (LedgerEntry entry : saved) {
+            if (entry.equipmentId() != null && entry.quantityDelta() > 0) {
+                arrived.add(entry.equipmentId());
+                boolean owned = kind == SettlementKind.CONVERT_BORROWED;
+                arrivals.add(new LedgerEvent(
+                        entry.equipmentId(),
+                        eventType,
+                        date,
+                        entry.locationId(),
+                        entry.stockCondition(),
+                        entry.id(),
+                        settlement.note(),
+                        owned ? OwnerType.OWN : null,
+                        null));
+            }
+        }
+        if (!arrivals.isEmpty()) {
+            equipments.recordLedger(arrivals, actorId);
+        }
+        List<EndEvent> ended = saved.stream()
+                .filter(entry -> entry.equipmentId() != null
+                        && entry.quantityDelta() < 0
+                        && !arrived.contains(entry.equipmentId()))
+                .map(entry -> new EndEvent(entry.equipmentId(), eventType, date, entry.id(), settlement.note()))
+                .toList();
+        if (!ended.isEmpty()) {
+            equipments.recordTransferOut(ended, actorId);
+        }
+        return transaction.id();
+    }
+
+    private static TransactionType type(SettlementKind kind) {
+        return switch (kind) {
+            case REPAY -> TransactionType.LOAN_IN_REPAY;
+            case RETURN_BORROWED -> TransactionType.LOAN_IN_RETURN;
+            case RETURN_LENT -> TransactionType.LOAN_OUT_RETURN;
+            case SETTLE_LENT -> TransactionType.LOAN_OUT_SETTLE;
+            case CONVERT_BORROWED, CONVERT_LENT -> TransactionType.OWNERSHIP_TRANSFER;
+        };
+    }
+
     /**
      * 자사 창고에서 외부 위치로 짝 줄을 쓴다. 실사 잠금 → 현재 재고 → 장비 순서로 본다.
      *
@@ -368,10 +607,14 @@ class InventoryLoans {
         return site;
     }
 
-    private static void checkInternal(LocationSnapshot location, String field) {
+    private static void checkFound(LocationSnapshot location, String field) {
         if (location == null) {
             throw BusinessException.invalidField(field, "NOT_FOUND", "없는 위치입니다");
         }
+    }
+
+    private static void checkInternal(LocationSnapshot location, String field) {
+        checkFound(location, field);
         if (!location.internal()) {
             throw BusinessException.invalidField(field, "NOT_INTERNAL", "자사 창고 위치가 아닙니다");
         }

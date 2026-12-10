@@ -60,6 +60,8 @@ public class LoanDocument {
 
     private boolean preCutover;
 
+    private UUID convertedTradeDocumentId;
+
     private String note;
 
     @OneToMany(cascade = CascadeType.ALL)
@@ -187,6 +189,31 @@ public class LoanDocument {
     /** 품목의 받은·내보낸 수량을 바꾼다(받기·내보내기·그 취소). 문서 version은 그대로다(문서 수정과 다투지 않는다). */
     public void move(LoanLine line, int delta) {
         line.move(delta);
+    }
+
+    /**
+     * 품목의 정산 수량을 바꾸고(정산·그 취소) 모든 품목을 정산했으면 정산 완료, 아니면 진행 중으로 둔다. 남은 수량 검사는 서비스가 한다.
+     */
+    public void settle(LoanLine line, int delta, UUID actorId) {
+        line.settle(delta);
+        LoanStatus next = lines().stream().allMatch(LoanLine::settled) ? LoanStatus.SETTLED : LoanStatus.OPEN;
+        if (next != status) {
+            this.status = next;
+            touch(actorId);
+        }
+    }
+
+    /** ② 전환 정산의 거래 문서(차입은 매입, 대여는 매출)를 잇는다. 한 대차 문서에 하나다. */
+    public void linkConversion(UUID tradeDocumentId, UUID actorId) {
+        if (convertedTradeDocumentId == null) {
+            this.convertedTradeDocumentId = tradeDocumentId;
+            touch(actorId);
+        }
+    }
+
+    /** ② 전환 정산의 거래 문서. 아직 전환하지 않았으면 null. */
+    public UUID convertedTradeDocumentId() {
+        return convertedTradeDocumentId;
     }
 
     /** 빼지 않은 줄 중 그 id. 없으면 빈 값. */

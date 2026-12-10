@@ -58,7 +58,12 @@ public class ReversalService {
             TransactionType.ISSUE,
             TransactionType.CUSTOMER_RETURN,
             TransactionType.EXCHANGE,
-            TransactionType.SUPPLIER_RETURN);
+            TransactionType.SUPPLIER_RETURN,
+            TransactionType.LOAN_IN_REPAY,
+            TransactionType.LOAN_IN_RETURN,
+            TransactionType.LOAN_OUT_RETURN,
+            TransactionType.LOAN_OUT_SETTLE,
+            TransactionType.OWNERSHIP_TRANSFER);
 
     /** 고객에게서 장비를 돌려받은 처리. 취소하면 장비가 다시 납품 완료가 된다. */
     private static final Set<TransactionType> FROM_CUSTOMER =
@@ -95,7 +100,7 @@ public class ReversalService {
      * STOCK_NEGATIVE_ON_PAST_DATE}) → 장비 뒤 처리({@code REVERSAL_NOT_ALLOWED}).
      *
      * <p>{@code REVERSAL_NOT_ALLOWED}의 {@code details.reason}: {@code NOT_POSTED}(승인 대기·반려 묶음), {@code REVERSAL_LINE}(취소 묶음), {@code ALREADY_REVERSED}({@code
-     * lineIds}), {@code WHOLE_TRANSACTION_ONLY}(출고·고객 반품·교체해 주기·공급사 반품의 일부), {@code LATER_TRANSACTIONS}({@code transactions}: 뒤 처리 id·번호·유형),
+     * lineIds}), {@code WHOLE_TRANSACTION_ONLY}(출고·고객 반품·교체해 주기·공급사 반품·대차 정산의 일부), {@code LATER_TRANSACTIONS}({@code transactions}: 뒤 처리 id·번호·유형),
      * {@code SUPPLIER_RETURNED}(공급사에 반품한 것보다 적게 남는 입고 취소). 문서·납품 쪽 이유({@code RETURNED}·{@code TRADE_LINE_REMAINING})는
      * {@code TransactionReversals} 구현이 낸다.
      *
@@ -509,7 +514,9 @@ public class ReversalService {
                         out.locationId(),
                         out.stockCondition(),
                         reversalOf.get(out.id()).id(),
-                        reason));
+                        reason,
+                        out.key().ownerType(),
+                        out.key().ownerPartnerId()));
             }
         });
         return events;

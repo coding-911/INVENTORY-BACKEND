@@ -21,6 +21,12 @@ public interface StockAllocations {
     void consumeForIssue(UUID projectId, List<IssuedStock> lines, UUID transactionId, UUID actorId);
 
     /**
+     * 차입 상환 출고(대차 정산)에서 재고 행을 잠그기 전에 부른다. {@link #consumeForIssue}와 같은 순서로 그 차입 문서의 차입 상환 배정을 소진한다. 고른 장비가 다른 대상에
+     * 배정돼 있으면 400 {@code ALLOCATED_TO_OTHER_PROJECT}. 처리 취소가 되돌린다.
+     */
+    void consumeForLoanRepay(UUID loanDocumentId, List<IssuedStock> lines, UUID transactionId, UUID actorId);
+
+    /**
      * 발주 입고와 발주 품목에 이은 늘리는 오류 조정이 원장 줄을 쓰기 전에 부른다(#88). 발주 품목마다 활성 예정 배정을 먼저 만든 것부터 받은 수량만큼 전환한다: 정상 →
      * 보유, 검수 대기 → 검수 대기 배정. 불량·수리 중으로 받은 수량만큼은 남은 예정 배정을 나중에 만든 것부터 풀고 배정한 사람에게 알린다(예정 배정 ≤ 발주 잔량).
      */

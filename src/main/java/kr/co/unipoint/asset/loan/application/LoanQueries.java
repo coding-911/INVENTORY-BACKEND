@@ -23,4 +23,7 @@ public interface LoanQueries {
 
     /** 오래된 것부터. */
     List<LoanChangeView> findChanges(UUID loanId);
+
+    /** 정산 기록. 오래된 것부터(취소·반려 포함). */
+    List<LoanSettlementView> findSettlements(UUID loanId);
 }

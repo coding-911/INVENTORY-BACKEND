@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.loan.application.Refs.ConvertedDocumentRef;
 import kr.co.unipoint.asset.loan.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.loan.application.Refs.ProjectRef;
 import kr.co.unipoint.asset.loan.application.Refs.UserRef;
@@ -22,6 +23,8 @@ import kr.co.unipoint.asset.loan.domain.SettlementMethod;
  * @param approval 대여 승인. 차입·기준일 전 대차는 null
  * @param lines 줄 번호 순
  * @param changes 상세 조회에서만(오래된 것부터). 목록에서는 null
+ * @param settlements 상세 조회에서만(오래된 것부터). 목록에서는 null
+ * @param convertedTradeDocument ② 전환 정산의 거래 문서. 없으면 null
  * @param deletedAt 삭제된 문서만
  * @param deletedBy 삭제된 문서만
  */
@@ -40,6 +43,8 @@ public record LoanDocumentView(
         String note,
         List<LoanLineView> lines,
         List<LoanChangeView> changes,
+        List<LoanSettlementView> settlements,
+        ConvertedDocumentRef convertedTradeDocument,
         OffsetDateTime createdAt,
         UserRef createdBy,
         OffsetDateTime updatedAt,
@@ -55,6 +60,13 @@ public record LoanDocumentView(
     public record Approval(LoanApprovalStatus status, UserRef approvedBy, OffsetDateTime approvedAt) {}
 
     public LoanDocumentView with(List<LoanLineView> lineValues, List<LoanChangeView> changeValues) {
+        return with(lineValues, changeValues, null);
+    }
+
+    public LoanDocumentView with(
+            List<LoanLineView> lineValues,
+            List<LoanChangeView> changeValues,
+            List<LoanSettlementView> settlementValues) {
         return new LoanDocumentView(
                 id,
                 loanNo,
@@ -70,6 +82,8 @@ public record LoanDocumentView(
                 note,
                 lineValues,
                 changeValues,
+                settlementValues,
+                convertedTradeDocument,
                 createdAt,
                 createdBy,
                 updatedAt,

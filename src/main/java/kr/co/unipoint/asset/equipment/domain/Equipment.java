@@ -242,6 +242,24 @@ public class Equipment {
         touch(actorId);
     }
 
+    /** 대차 정산으로 다른 업체에 넘어갔다(상환·반환·현물 회수·매출 전환). 재고 자리를 비우고 타사로 이전으로 끝낸다. 처리 취소로 되돌린다. */
+    public void transferOut(LocalDate businessDate, UUID actorId) {
+        if (this.status == EquipmentStatus.TEMP_INSTALLED) {
+            this.projectId = null;
+        }
+        this.currentLocationId = null;
+        this.status = EquipmentStatus.TRANSFERRED_OUT;
+        this.lastEventDate = businessDate;
+        touch(actorId);
+    }
+
+    /** 소유를 바꾼다(대차 매입 전환과 그 취소). 장비 소유는 장비가 있는 재고 자리의 소유를 따른다. */
+    public void changeOwner(OwnerType newOwnerType, UUID newOwnerPartnerId, UUID actorId) {
+        this.ownerType = newOwnerType;
+        this.ownerPartnerId = newOwnerType == OwnerType.OWN ? null : newOwnerPartnerId;
+        touch(actorId);
+    }
+
     /** 폐기했다. 재고 자리를 비우고 폐기로 끝낸다. 이력은 남는다(재고 원장 처리 규칙 5.6). 처리 취소로 되돌린다. */
     public void dispose(LocalDate businessDate, UUID actorId) {
         this.currentLocationId = null;
