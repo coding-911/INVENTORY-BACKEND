@@ -314,11 +314,12 @@ class LoanController {
     }
 
     /**
-     * 문서의 정산 방식대로 받거나 내보낸 품목을 정산한다(재고 원장 처리 규칙 13.2·13.3, 같은 모델만). 차입: ① 상환(LOAN_IN_REPAY, 우리 정상 재고를 보낸다. 이
+     * 문서의 정산 방식대로 받거나 내보낸 품목을 정산한다(재고 원장 처리 규칙 13.2·13.3). 차입: ① 상환(LOAN_IN_REPAY, 우리 정상 재고를 보낸다. 이
      * 대차의 상환 배정분을 먼저 쓴다) ② 전환(OWNERSHIP_TRANSFER, 매입 문서 필수. 이미 내보낸 것은 재고 없이 수량만) ③ 반환(LOAN_IN_RETURN). 대여: ① 현물
      * 회수(LOAN_OUT_SETTLE, 새 장비를 검수 대기로 받는다) ② 전환(OWNERSHIP_TRANSFER, 매출 문서 필수) ③ 회수(LOAN_OUT_RETURN, 검수 대기로 받는다). 모두
      * 정산하면 정산 완료. 진행 중이 아니면 {@code LOAN_STATE_INVALID}, 정산하지 않은 받은·내보낸 수량을 넘으면 {@code LOAN_EXCEEDS_REMAINING}, 이 대차의
-     * 장비가 아니면 400 {@code LOAN_MISMATCH}. 재고가 움직인 정산은 처리 이력(S-49)에서 취소한다. 201.
+     * 장비가 아니면 400 {@code LOAN_MISMATCH}. 재고가 움직인 정산은 처리 이력(S-49)에서 취소한다. ① 현물에서 동급 모델({@code settledProductId})을
+     * 고르면 요청 전체가 승인 대기가 되고({@code EQUIVALENT_SETTLEMENT}, {@code reviewerId} 필수, 문서마다 하나) 승인한 날 재고에 반영된다. 201.
      */
     @PostMapping("/{id}/settle")
     @PreAuthorize("hasAuthority('STOCK_OPERATE')")
@@ -331,6 +332,7 @@ class LoanController {
                 request.businessDate(),
                 request.tradeDocumentId(),
                 request.note(),
+                request.reviewerId(),
                 request.lines().stream()
                         .map(line -> new LoanSettlementService.SettleLine(
                                 line.loanLineId(),
@@ -340,7 +342,8 @@ class LoanController {
                                 line.stockCondition(),
                                 line.equipmentIds(),
                                 line.serialNos(),
-                                line.tradeLineId()))
+                                line.tradeLineId(),
+                                line.settledProductId()))
                         .toList());
         @SuppressWarnings("unchecked")
         ResponseEntity<ApiResponse<LoanSettleResponse>> response = (ResponseEntity<ApiResponse<LoanSettleResponse>>)
@@ -350,9 +353,8 @@ class LoanController {
                     return ResponseEntity.status(HttpStatus.CREATED)
                             .body(ApiResponse.created(new LoanSettleResponse(
                                     settled.settlementIds(),
-                                    settled.transactionId() == null
-                                            ? null
-                                            : transactions.find(settled.transactionId()))));
+                                    settled.transactionId() == null ? null : transactions.find(settled.transactionId()),
+                                    settled.reviewRequestId())));
                 });
         return response;
     }

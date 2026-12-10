@@ -277,15 +277,25 @@ class InventoryLoans {
         ledger.checkDate(date, canCorrectRecords);
         SettlementKind kind = settlement.kind();
         List<LoanSettlementLine> lines = settlement.lines();
-        Map<UUID, ProductSnapshot> productById = products.lockForStock(
-                lines.stream().map(LoanSettlementLine::productId).distinct().toList());
+        Map<UUID, ProductSnapshot> productById = products.lockForStock(Stream.concat(
+                        lines.stream().map(LoanSettlementLine::productId),
+                        lines.stream()
+                                .map(LoanSettlementLine::receivedProductId)
+                                .filter(id -> id != null))
+                .distinct()
+                .toList());
         Set<UUID> seen = new HashSet<>();
         for (int i = 0; i < lines.size(); i++) {
             LoanSettlementLine line = lines.get(i);
             ProductSnapshot product = product(productById, line.productId(), i);
             SerialLines.check(product, line.equipmentIds(), line.quantity(), i, "lines[" + i + "].equipmentIds", seen);
+            if (line.receivedProductId() != null && kind != SettlementKind.SETTLE_LENT) {
+                throw BusinessException.invalidField(
+                        "lines[" + i + "].receivedProductId", "NOT_ALLOWED", "현물 회수에서만 받는 제품을 따로 정합니다");
+            }
             if (kind == SettlementKind.SETTLE_LENT) {
-                checkSerialCount(product, line.serialNos().size(), line.quantity(), i);
+                checkSerialCount(
+                        receivedProduct(productById, line, i), line.serialNos().size(), line.quantity(), i);
             } else if (!line.serialNos().isEmpty()) {
                 throw BusinessException.invalidField("lines[" + i + "].serialNos", "NOT_ALLOWED", "현물 회수에서만 시리얼을 받습니다");
             }
@@ -350,7 +360,8 @@ class InventoryLoans {
                             throw new BusinessException(
                                     ErrorCode.LOCATION_INACTIVE, null, null, Map.of("locationId", to.id()));
                         }
-                        in = new StockKey(productId, to.id(), StockCondition.INSPECTION, OwnerType.OWN, null);
+                        UUID inProductId = line.receivedProductId() == null ? productId : line.receivedProductId();
+                        in = new StockKey(inProductId, to.id(), StockCondition.INSPECTION, OwnerType.OWN, null);
                     }
                 }
             }
@@ -432,25 +443,38 @@ class InventoryLoans {
             ProductSnapshot product = productById.get(line.productId());
             StockKey out = outKeys.get(i);
             StockKey in = inKeys.get(i);
-            if (product.serialManaged()) {
-                for (UUID equipmentId : line.equipmentIds()) {
-                    UUID pairId = paired ? UUID.randomUUID() : null;
-                    entries.add(transaction.line(entries.size() + 1, out, -1, product, equipmentId, pairId, null));
-                    if (paired) {
+            if (paired) {
+                if (product.serialManaged()) {
+                    for (UUID equipmentId : line.equipmentIds()) {
+                        UUID pairId = UUID.randomUUID();
+                        entries.add(transaction.line(entries.size() + 1, out, -1, product, equipmentId, pairId, null));
                         entries.add(transaction.line(entries.size() + 1, in, 1, product, equipmentId, pairId, null));
                     }
+                } else {
+                    UUID pairId = UUID.randomUUID();
+                    entries.add(
+                            transaction.line(entries.size() + 1, out, -line.quantity(), product, null, pairId, null));
+                    entries.add(transaction.line(entries.size() + 1, in, line.quantity(), product, null, pairId, null));
                 }
-                if (in != null && !paired) {
-                    for (int s = 0; s < line.quantity(); s++) {
-                        entries.add(
-                                transaction.line(entries.size() + 1, in, 1, product, received.get(next++), null, null));
-                    }
+                continue;
+            }
+            if (product.serialManaged()) {
+                for (UUID equipmentId : line.equipmentIds()) {
+                    entries.add(transaction.line(entries.size() + 1, out, -1, product, equipmentId, null, null));
                 }
             } else {
-                UUID pairId = paired ? UUID.randomUUID() : null;
-                entries.add(transaction.line(entries.size() + 1, out, -line.quantity(), product, null, pairId, null));
-                if (in != null) {
-                    entries.add(transaction.line(entries.size() + 1, in, line.quantity(), product, null, pairId, null));
+                entries.add(transaction.line(entries.size() + 1, out, -line.quantity(), product, null, null, null));
+            }
+            if (in != null) {
+                // 현물 회수에서 받는 제품(동급 모델이면 나가는 제품과 다르다)
+                ProductSnapshot inProduct = productById.get(in.productId());
+                if (inProduct.serialManaged()) {
+                    for (int s = 0; s < line.quantity(); s++) {
+                        entries.add(transaction.line(
+                                entries.size() + 1, in, 1, inProduct, received.get(next++), null, null));
+                    }
+                } else {
+                    entries.add(transaction.line(entries.size() + 1, in, line.quantity(), inProduct, null, null, null));
                 }
             }
         }
@@ -487,6 +511,21 @@ class InventoryLoans {
             equipments.recordTransferOut(ended, actorId);
         }
         return transaction.id();
+    }
+
+    private static ProductSnapshot receivedProduct(
+            Map<UUID, ProductSnapshot> productById, LoanSettlementLine line, int i) {
+        if (line.receivedProductId() == null) {
+            return productById.get(line.productId());
+        }
+        ProductSnapshot product = productById.get(line.receivedProductId());
+        if (product == null) {
+            throw BusinessException.invalidField("lines[" + i + "].receivedProductId", "NOT_FOUND", "없는 제품입니다");
+        }
+        if (!product.active()) {
+            throw new BusinessException(ErrorCode.PRODUCT_INACTIVE, null, "INV-70", Map.of("productId", product.id()));
+        }
+        return product;
     }
 
     private static TransactionType type(SettlementKind kind) {

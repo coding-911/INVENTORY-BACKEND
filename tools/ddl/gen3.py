@@ -53,7 +53,7 @@ CORE = {
 
 # ---------------------------------------------------------------- 나중 Flyway 마이그레이션이 처음부터 건 제약 (v1에 포함)
 # 개발을 시작한 뒤 DB 구조의 원본은 Flyway다. 아래는 V3·V5·V9–V23·V25–V27·V29–V31·V33·V35가 이미 걸었으므로(V24는 데이터만 고침) v2로 미루지 않는다.
-# 그래서 v1 파일 = Flyway V1~V35를 적용한 DB와 같은 구조다 (verify.sh가 비교).
+# 그래서 v1 파일 = Flyway V1~V36을 적용한 DB와 같은 구조다 (verify.sh가 비교).
 APPLIED = {
     "ux_spring_session_session_id": "세션 ID로 세션 1개를 찾는다(V3, Spring Session JDBC)",
     "ck_roles_code": "역할 코드는 대문자·숫자·밑줄(V5, #106)",

@@ -23,6 +23,11 @@ public interface ReviewRequests {
     /** 대여 승인 (INV-41). 대상은 대차 문서. 승인되기 전에는 대여 출고를 할 수 없다. */
     String LOAN_OUT = "LOAN_OUT";
 
+    /**
+     * 동급 모델 정산 승인 (#40, INV-62). 대상은 대차 문서(문서마다 대기 중인 요청은 하나). 승인하면 그날 날짜로 다시 검사해 재고와 정산 수량에 반영한다.
+     */
+    String EQUIVALENT_SETTLEMENT = "EQUIVALENT_SETTLEMENT";
+
     /** 대차 기한 변경 사후 확인 (#72, INV-77). 대상은 대차 문서. */
     String LOAN_DUE_CHANGE = "LOAN_DUE_CHANGE";
 

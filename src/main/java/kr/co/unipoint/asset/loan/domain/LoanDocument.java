@@ -18,8 +18,10 @@ import java.util.Optional;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.UuidGenerator;
+import org.hibernate.type.SqlTypes;
 
 /**
  * 대차 문서(차입·대여) 쓰기용 ({@code loan.loan_documents}, 테이블 정의서 5.9). 품목({@link LoanLine})을 함께 저장한다. 화면 조회는 application의
@@ -61,6 +63,9 @@ public class LoanDocument {
     private boolean preCutover;
 
     private UUID convertedTradeDocumentId;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    private String pendingSettlement;
 
     private String note;
 
@@ -209,6 +214,23 @@ public class LoanDocument {
             this.convertedTradeDocumentId = tradeDocumentId;
             touch(actorId);
         }
+    }
+
+    /** 동급 모델 정산 요청(JSON)을 승인 대기로 둔다. 이미 대기 중인 요청이 있으면 {@code LOAN_STATE_INVALID}는 서비스가 먼저 본다. */
+    public void holdSettlement(String request, UUID actorId) {
+        this.pendingSettlement = request;
+        touch(actorId);
+    }
+
+    /** 승인·반려한 동급 모델 정산 요청을 비운다. */
+    public void releaseSettlement(UUID actorId) {
+        this.pendingSettlement = null;
+        touch(actorId);
+    }
+
+    /** 승인 대기 중인 동급 모델 정산 요청(JSON). 없으면 null. */
+    public String pendingSettlement() {
+        return pendingSettlement;
     }
 
     /** ② 전환 정산의 거래 문서. 아직 전환하지 않았으면 null. */

@@ -35,6 +35,16 @@ interface JpaLoanSettlementRepository extends JpaRepository<LoanSettlement, UUID
 
     @Override
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT s FROM LoanSettlement s
+            WHERE s.loanLineId IN :loanLineIds
+              AND s.status = kr.co.unipoint.asset.loan.domain.SettlementStatus.PENDING_APPROVAL
+            ORDER BY s.id
+            """)
+    List<LoanSettlement> lockPendingByLines(Collection<UUID> loanLineIds);
+
+    @Override
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM LoanSettlement s WHERE s.id = :id")
     Optional<LoanSettlement> lockById(UUID id);
 

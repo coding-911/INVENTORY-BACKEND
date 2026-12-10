@@ -763,6 +763,7 @@ CREATE TABLE loan.loan_documents (
     deleted_by uuid,
     pre_cutover boolean NOT NULL DEFAULT false,
     approval_status varchar(20),
+    pending_settlement jsonb,
     CONSTRAINT pk_loan_documents PRIMARY KEY (id),
     CONSTRAINT uq_loan_documents_loan_no UNIQUE (loan_no),
     CONSTRAINT ck_loan_documents_1 CHECK (direction IN ('IN', 'OUT')),
@@ -1913,6 +1914,7 @@ COMMENT ON COLUMN loan.loan_documents.deleted_at IS '삭제 시각';
 COMMENT ON COLUMN loan.loan_documents.deleted_by IS '삭제자';
 COMMENT ON COLUMN loan.loan_documents.pre_cutover IS '기준일 전부터의 대차(승인 없이 초기 재고에 연결)';
 COMMENT ON COLUMN loan.loan_documents.approval_status IS '대여 승인 상태(REQUIRED·PENDING·APPROVED·REJECTED, 차입·기준일 전 대차는 없음)';
+COMMENT ON COLUMN loan.loan_documents.pending_settlement IS '승인 대기 중인 동급 모델 정산 요청(승인하면 그날 날짜로 다시 검사해 반영하고 비운다)';
 COMMENT ON TABLE loan.loan_lines IS '대차 품목';
 COMMENT ON COLUMN loan.loan_lines.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN loan.loan_lines.loan_id IS '대차 문서';

@@ -836,6 +836,7 @@ CREATE TABLE `loan_documents` (
     `deleted_by` CHAR(36) NULL COMMENT '삭제자',
     `pre_cutover` BOOLEAN NOT NULL DEFAULT FALSE COMMENT '기준일 전부터의 대차(승인 없이 초기 재고에 연결)',
     `approval_status` VARCHAR(20) NULL COMMENT '대여 승인 상태(REQUIRED·PENDING·APPROVED·REJECTED, 차입·기준일 전 대차는 없음)',
+    `pending_settlement` JSON NULL COMMENT '승인 대기 중인 동급 모델 정산 요청(승인하면 그날 날짜로 다시 검사해 반영하고 비운다)',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_loan_documents_loan_no` (`loan_no`),
     CONSTRAINT `fk_loan_documents_partner_id` FOREIGN KEY (`partner_id`) REFERENCES `partners` (`id`),
