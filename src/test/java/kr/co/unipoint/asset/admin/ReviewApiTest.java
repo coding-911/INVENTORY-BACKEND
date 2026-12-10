@@ -329,7 +329,7 @@ class ReviewApiTest {
                         fixtures.internalLocation()));
     }
 
-    /** 승인 종류(동급 모델 정산) 요청. 정산 기능 전이라 행을 넣는다. */
+    /** 승인 종류(동급 모델 정산) 요청. 대상 종류가 대차 문서가 아니라 대차 모듈은 받지 않고 시험 모듈만 받는다. */
     private UUID approvalRequest(UUID target) {
         return jdbc.sql("""
                         INSERT INTO admin.review_requests (request_type, target_type, target_id, summary, requested_by)

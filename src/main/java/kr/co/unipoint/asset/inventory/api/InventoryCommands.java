@@ -441,6 +441,7 @@ public interface InventoryCommands {
      * @param stockCondition 차입 반환·매입 전환에서 나가는 재고 상태. 아니면 무시(정상)
      * @param equipmentIds 시리얼 제품이면 나가는 장비(수량만큼). 아니면 비운다
      * @param serialNos 현물 회수에서 받는 시리얼 제품의 시리얼(수량만큼, 모르면 빈 값). 아니면 비운다
+     * @param receivedProductId 현물 회수에서 받는 제품이 나가는 제품과 다르면(승인된 동급 모델) 그 제품. 아니면 null
      */
     record LoanSettlementLine(
             UUID productId,
@@ -449,7 +450,8 @@ public interface InventoryCommands {
             StockCondition stockCondition,
             int quantity,
             List<UUID> equipmentIds,
-            List<String> serialNos) {
+            List<String> serialNos,
+            UUID receivedProductId) {
 
         public LoanSettlementLine {
             equipmentIds = equipmentIds == null ? List.of() : List.copyOf(equipmentIds);

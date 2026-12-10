@@ -14,10 +14,12 @@ import kr.co.unipoint.asset.inventory.api.StockCondition;
  * 대차 정산 요청 (API 목록 "대차 정산"). 방식·방향은 문서의 것을 쓴다.
  *
  * @param tradeDocumentId ② 전환이면 필수: 차입은 그 업체의 확정 매입 문서, 대여는 확정 매출 문서. 한 대차는 한 문서로만 전환한다
+ * @param reviewerId 동급 모델 줄이 있으면 필수: 승인할 {@code APPROVE} 권한자(본인 가능)
  */
 public record LoanSettleRequest(
         @NotNull LocalDate businessDate,
         UUID tradeDocumentId,
+        UUID reviewerId,
         @Size(max = 1000) String note,
         @NotEmpty List<@NotNull @Valid LoanSettleLine> lines) {
 
@@ -29,6 +31,8 @@ public record LoanSettleRequest(
      * @param equipmentIds 시리얼 제품이면 나가는 장비 수량만큼(차입 상환은 우리 장비, 그 밖에는 이 대차로 받거나 내보낸 장비)
      * @param serialNos 대여 현물 회수에서 받는 장비의 시리얼(시리얼 제품이면 수량만큼, 모르면 빈 값). 그 밖에는 비운다
      * @param tradeLineId ② 전환이면 필수: 같은 제품의 거래 품목
+     * @param settledProductId ① 현물에서 대차 품목과 다른 제품(동급 모델)으로 정산하면 그 제품: 차입 상환은 보내는 우리 제품(장비도 그 제품), 대여 현물 회수는
+     *     받는 제품(시리얼도 그 제품). 있으면 요청 전체가 승인 대기가 된다
      */
     public record LoanSettleLine(
             @NotNull UUID loanLineId,
@@ -38,5 +42,6 @@ public record LoanSettleRequest(
             StockCondition stockCondition,
             List<@NotNull UUID> equipmentIds,
             List<@Size(max = 100) String> serialNos,
-            UUID tradeLineId) {}
+            UUID tradeLineId,
+            UUID settledProductId) {}
 }

@@ -14,6 +14,9 @@ public interface LoanSettlementRepository {
     /** 그 처리 묶음의 확정 정산 기록을 id 순서로 잠근다. 대차 문서를 잠근 뒤 부른다. */
     List<LoanSettlement> lockPostedByTransaction(UUID transactionId);
 
+    /** 그 대차 품목들의 승인 대기 정산 기록을 id 순서로 잠근다. 대차 문서를 잠근 뒤 부른다. */
+    List<LoanSettlement> lockPendingByLines(Collection<UUID> loanLineIds);
+
     /** 잠근다. 대차 문서를 잠근 뒤 부른다. */
     Optional<LoanSettlement> lockById(UUID id);
 

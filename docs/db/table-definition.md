@@ -37,7 +37,7 @@
 
 **적용 순서**
 
-1. 개발·테스트 DB: v1 적용 → 서비스 개발·테스트 (2026-11-24부터 Flyway 마이그레이션으로 적용한다. v1 = Flyway V1~V35)
+1. 개발·테스트 DB: v1 적용 → 서비스 개발·테스트 (2026-11-24부터 Flyway 마이그레이션으로 적용한다. v1 = Flyway V1~V36)
 2. 서비스 테스트가 끝나면 v2 적용. ADD CONSTRAINT는 기존 데이터를 검사하므로, 막히면 에러의 제약 이름으로 서비스 버그나 잘못된 데이터를 찾는다. 파일 전체가 한 트랜잭션이라 중간 상태로 남지 않는다
 3. 운영 DB: Flyway 마이그레이션으로 만든다(예전 계획은 운영 최종본 하나만 적용)
 
@@ -444,6 +444,7 @@ CHECK (opening_fulfilled_quantity + fulfilled_quantity + closed_quantity \<= qua
 | approved_by / approved_at | uuid / timestamptz | Y |  | 대여 승인(`APPROVE`) |
 | approval_status | varchar(20) | Y | CHECK IN ('REQUIRED','PENDING','APPROVED','REJECTED') | 대여 승인 상태(REQUIRED = 요청 전). 차입·기준일 전 대차는 NULL(CHECK) |
 | pre_cutover | boolean | N | 기본 false | 기준일 전부터의 대차(`STOCK_ADJUST`가 만들고 승인 없이 초기 재고에 연결) |
+| pending_settlement | jsonb | Y |  | 승인 대기 중인 동급 모델 정산 요청(V36). 문서마다 하나, 승인하면 그날 날짜로 다시 검사해 반영하고 비운다 |
 | note, [AUD], [DEL] |  |  |  |  |
 
 | 테이블 | 컬럼 | 설명 |
@@ -500,7 +501,7 @@ PDF 읽기(import_jobs: 추출 결과 확인 후 작성 중 문서로 저장)는
 | notifications | id, recipient_user_id, notification_type CHECK IN ('REVIEW_REQUESTED','REVIEW_REJECTED','INTEGRITY_ALERT','ALLOCATION_RELEASED','WARRANTY_EXPIRING'), title, message Y, target_type Y, target_id Y, created_at, read_at Y. INDEX (recipient_user_id, read_at) | 알림. 승인·확인 요청이 생기면 고른 승인자에게(REVIEW_REQUESTED), 반려하면 요청자에게(실사 차이는 실사 담당자에게, #61), 정합성 점검에서 어긋난 것이 나오거나 첨부 파일이 디스크에 없으면 `AUDIT_VIEW` 권한자마다 한 줄(INTEGRITY_ALERT, O5), 보증 만료 30일 전이면 `STOCK_OPERATE` 권한자마다 한 줄(WARRANTY_EXPIRING, #95) |
 | integrity_check_results | id, check_code (C1~C16), target_type, target_key varchar(200), detail jsonb, first_found_at, last_found_at, resolved_at Y. 부분 유니크 (check_code, target_type, target_key) WHERE resolved_at IS NULL | 정합성 점검 결과. 어긋남을 찾으면 행을 만들고(이미 열린 행이 있으면 last_found_at만 갱신), 다음 점검에서 다시 나오지 않으면 resolved_at을 채운다. 열린 행이 있으면 월 마감 차단 (O5). 대상 키는 재고 키처럼 여러 값일 수 있어 문자열로 둔다 |
 
-- review_requests의 대상(느슨한 참조, 외래 키 없음): 폐기 → stock_transactions(DRAFT), 대여 출고 → loan_documents, 동급 정산 → loan_settlements, 실사 차이 → stock_counts, 발주 외 입고 → stock_transactions, 시리얼 수정 → equipment_events, 기한 변경 → loan_document_changes.
+- review_requests의 대상(느슨한 참조, 외래 키 없음): 폐기 → stock_transactions(DRAFT), 대여 출고 → loan_documents, 동급 정산 → loan_documents(문서마다 대기 하나, 요청은 `pending_settlement`, 기록은 승인 대기 정산 기록), 실사 차이 → stock_counts, 발주 외 입고 → stock_transactions, 시리얼 수정 → equipment_events, 기한 변경 → loan_document_changes.
 - 반려하면 대상은 바꾸지 않는다(#61). 실사 차이를 반려하면 실사가 세기 단계(IN_PROGRESS)로 돌아간다.
 - 대상 테이블의 approved_by·approved_at(stock_transactions, loan_documents, stock_counts)은 그대로 두고 승인 결과를 빨리 보는 용도로 쓴다. 승인·반려의 원본 기록은 review_requests다.
 - 미확인 시리얼 장비(#60)는 요청을 만들지 않고 equipment.serial_status로 목록을 만든다. 번호를 채우면 저절로 빠진다.

@@ -24,8 +24,8 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
- * 대차 정산: 차입 상환·반환·전환, 대여 회수·현물 회수·전환, 정산 기록, 처리 취소와 전환 취소 (API 목록 "대차 정산", 재고 원장 처리 규칙 13.2·13.3, #83·#89,
- * INV-76, 점검 C13·C15).
+ * 대차 정산: 차입 상환·반환·전환, 대여 회수·현물 회수·전환, 동급 모델 승인, 정산 기록, 처리 취소와 전환 취소 (API 목록 "대차 정산", 재고 원장 처리 규칙
+ * 13.2·13.3, #40·#83·#89, INV-62·76, 점검 C13·C15).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -48,6 +48,7 @@ class LoanSettlementApiTest {
     Cookie viewer;
     Cookie operator;
     Cookie adjuster;
+    Cookie approver;
     UUID approverId;
     UUID partner;
     UUID product;
@@ -61,7 +62,8 @@ class LoanSettlementApiTest {
         viewer = logins.loginWithPermissions();
         operator = logins.loginWithPermissions("STOCK_OPERATE");
         adjuster = logins.loginWithPermissions("STOCK_OPERATE", "STOCK_ADJUST");
-        approverId = logins.idOf(logins.loginWithPermissions("APPROVE"));
+        approver = logins.loginWithPermissions("APPROVE");
+        approverId = logins.idOf(approver);
         partner = fixtures.partner();
         product = fixtures.product(false);
         serial = fixtures.product(true);
@@ -385,6 +387,125 @@ class LoanSettlementApiTest {
                 """.formatted(partner, method, approverId, productId, quantity));
         fixtures.set("loan.loan_documents", loan.id, "approval_status = 'APPROVED'");
         return loan;
+    }
+
+    @Test
+    void INV62_차입_상환_동급_모델은_승인_대기로_두고_승인하면_그날_우리_재고를_보낸다() {
+        Loan loan = borrow("IN_KIND", product, 2);
+        receive(loan, 2, null);
+        UUID alternative = fixtures.product(false);
+        fixtures.open(adjuster, alternative, warehouse, 3, null);
+        String equivalentLine = """
+                {"loanLineId":"%s","quantity":1,"fromLocationId":"%s","settledProductId":"%s"}""".formatted(loan.line, warehouse, alternative);
+
+        MvcTestResult noReviewer = settle(operator, loan, equivalentLine);
+        assertThat(noReviewer)
+                .bodyJson()
+                .extractingPath("$.data.errors[0].field")
+                .isEqualTo("reviewerId");
+
+        MvcTestResult requested = settleWithReviewer(loan, equivalentLine);
+        assertThat(requested).hasStatus(HttpStatus.CREATED);
+        assertThat(requested).bodyJson().extractingPath("$.data.transaction").isNull();
+        String review = read(requested, "$.data.reviewRequestId");
+        assertThat(review).isNotNull();
+        assertThat(settledQuantity(loan.line)).isZero();
+        assertThat(fixtures.balance(alternative, warehouse, "AVAILABLE")).isEqualTo(3);
+        MvcTestResult detail = fixtures.get(operator, LOAN + "/{id}", loan.id);
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.settlements[0].status")
+                .isEqualTo("PENDING_APPROVAL");
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.settlements[0].product.id")
+                .isEqualTo(alternative.toString());
+
+        // 승인 대기 수량은 정산할 수 있는 수량에서 빠지고, 대기 중에는 다른 동급 모델 요청을 받지 않는다
+        MvcTestResult over = settle(operator, loan, line(loan.line, 2, warehouse, null, null, null));
+        assertThat(over)
+                .bodyJson()
+                .extractingPath("$.data.details.remainingQuantity")
+                .isEqualTo(1);
+        assertThat(settleWithReviewer(loan, equivalentLine))
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("LOAN_STATE_INVALID");
+
+        assertThat(decide(review, "approve")).hasStatus(HttpStatus.OK);
+        assertThat(settledQuantity(loan.line)).isEqualTo(1);
+        assertThat(fixtures.balance(alternative, warehouse, "AVAILABLE")).isEqualTo(2);
+        MvcTestResult approved = fixtures.get(operator, LOAN + "/{id}", loan.id);
+        assertThat(approved)
+                .bodyJson()
+                .extractingPath("$.data.settlements[0].status")
+                .isEqualTo("POSTED");
+        assertThat(approved)
+                .bodyJson()
+                .extractingPath("$.data.settlements[0].transaction.transactionNo")
+                .isNotNull();
+        assertThat(jdbc.sql("SELECT pending_settlement IS NULL FROM loan.loan_documents WHERE id = :id")
+                        .param("id", loan.id)
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
+    }
+
+    @Test
+    void 대여_현물_회수_동급_모델은_반려하면_그대로이고_승인하면_그_제품을_새_장비로_받는다() {
+        String serialNo = newCode("Q");
+        fixtures.open(adjuster, serial, warehouse, 1, "[{\"serialNo\":\"%s\"}]".formatted(serialNo));
+        UUID equipment = equipmentOf(serialNo);
+        Loan loan = lend("IN_KIND", serial, 1);
+        UUID loanOut = loanOut(partner);
+        issue(loan, loanOut, "[\"%s\"]".formatted(equipment));
+        UUID alternative = fixtures.product(true);
+        String received = newCode("W");
+        String equivalentLine = """
+                {"loanLineId":"%s","quantity":1,"fromLocationId":"%s","toLocationId":"%s","equipmentIds":["%s"],
+                 "serialNos":["%s"],"settledProductId":"%s"}""".formatted(loan.line, loanOut, warehouse, equipment, received, alternative);
+
+        MvcTestResult noSerial = settleWithReviewer(
+                loan, equivalentLine.replace("\"serialNos\":[\"%s\"]".formatted(received), "\"serialNos\":[]"));
+        assertThat(noSerial).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("lines[0].serialNos");
+
+        MvcTestResult first = settleWithReviewer(loan, equivalentLine);
+        assertThat(first).hasStatus(HttpStatus.CREATED);
+        assertThat(decide(read(first, "$.data.reviewRequestId"), "reject")).hasStatus(HttpStatus.OK);
+        assertThat(column(equipment, "status")).isEqualTo("LOANED_OUT");
+        assertThat(settledQuantity(loan.line)).isZero();
+        assertThat(fixtures.get(operator, LOAN + "/{id}", loan.id))
+                .bodyJson()
+                .extractingPath("$.data.settlements[0].status")
+                .isEqualTo("REJECTED");
+
+        MvcTestResult second = settleWithReviewer(loan, equivalentLine);
+        assertThat(decide(read(second, "$.data.reviewRequestId"), "approve")).hasStatus(HttpStatus.OK);
+        assertThat(column(equipment, "status")).isEqualTo("TRANSFERRED_OUT");
+        UUID newEquipment = equipmentOf(received);
+        assertThat(column(newEquipment, "product_id")).isEqualTo(alternative.toString());
+        assertThat(fixtures.balance(alternative, warehouse, "INSPECTION")).isEqualTo(1);
+        assertThat(fixtures.balance(serial, warehouse, "INSPECTION")).isZero();
+        assertThat(status(loan.id)).isEqualTo("SETTLED");
+    }
+
+    @Test
+    void 동급_모델은_현물_정산에서만_고른다() {
+        Loan loan = borrow("RETURN_ORIGINAL", product, 1);
+        receive(loan, 1, null);
+        MvcTestResult result = settleWithReviewer(loan, """
+                {"loanLineId":"%s","quantity":1,"fromLocationId":"%s","settledProductId":"%s"}""".formatted(loan.line, warehouse, fixtures.product(false)));
+        assertThat(result).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("lines[0].settledProductId");
+    }
+
+    private MvcTestResult settleWithReviewer(Loan loan, String line) {
+        return fixtures.post(operator, LOAN + "/" + loan.id + "/settle", """
+                {"businessDate":"%s","reviewerId":"%s","lines":[%s]}""".formatted(today(), approverId, line));
+    }
+
+    private MvcTestResult decide(String review, String action) {
+        return fixtures.post(approver, "/api/v1/admin/review/" + review + "/" + action, """
+                {"version":0,"reason":"동급 모델 검토"}""");
     }
 
     private Loan create(String body) {

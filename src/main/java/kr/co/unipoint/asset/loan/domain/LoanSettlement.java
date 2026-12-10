@@ -93,6 +93,51 @@ public class LoanSettlement {
         return s;
     }
 
+    /**
+     * 승인 대기 정산 기록(동급 모델, #40·#83). 정산 수량에 들어가지 않고 재고도 움직이지 않는다. 승인하면 {@link #approve}, 반려하면 {@link #reject}.
+     *
+     * @param settledProductId 실제로 주고받을 제품(동급 모델)
+     */
+    public static LoanSettlement pending(
+            UUID loanLineId,
+            LocalDate settledDate,
+            int quantity,
+            UUID settledProductId,
+            UUID equipmentId,
+            String note,
+            UUID actorId) {
+        LoanSettlement s = posted(
+                loanLineId,
+                settledDate,
+                SettlementMethod.IN_KIND,
+                quantity,
+                settledProductId,
+                equipmentId,
+                null,
+                null,
+                note,
+                actorId);
+        s.status = SettlementStatus.PENDING_APPROVAL;
+        return s;
+    }
+
+    /** 승인한 날짜로 확정하고 처리 묶음을 잇는다. 대차 품목의 정산 수량은 서비스가 올린다. */
+    public void approve(LocalDate date, UUID transactionId, UUID actorId) {
+        this.status = SettlementStatus.POSTED;
+        this.settledDate = date;
+        this.transactionId = transactionId;
+        this.updatedAt = Instant.now();
+        this.updatedBy = actorId;
+    }
+
+    /** 반려(또는 요청 철회). 사유는 취소 사유 칸에 남긴다. */
+    public void reject(String reason, UUID actorId) {
+        this.status = SettlementStatus.REJECTED;
+        this.cancelReason = LoanDocument.blankToNull(reason);
+        this.updatedAt = Instant.now();
+        this.updatedBy = actorId;
+    }
+
     /** 확정 기록을 취소한다. 대차 품목의 정산 수량은 서비스가 되돌린다. */
     public void cancel(String reason, UUID actorId) {
         this.status = SettlementStatus.CANCELLED;
@@ -123,6 +168,10 @@ public class LoanSettlement {
 
     public UUID settledProductId() {
         return settledProductId;
+    }
+
+    public UUID equipmentId() {
+        return equipmentId;
     }
 
     public SettlementStatus status() {
