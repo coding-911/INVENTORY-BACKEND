@@ -409,6 +409,13 @@ class LoanSettlementApiTest {
         assertThat(requested).bodyJson().extractingPath("$.data.transaction").isNull();
         String review = read(requested, "$.data.reviewRequestId");
         assertThat(review).isNotNull();
+        // 승인자가 무엇을 무엇으로 바꾸는지 본다
+        assertThat(jdbc.sql("SELECT summary FROM admin.review_requests WHERE id = :id")
+                        .param("id", UUID.fromString(review))
+                        .query(String.class)
+                        .single())
+                .contains(" → ")
+                .endsWith(" ×1");
         assertThat(settledQuantity(loan.line)).isZero();
         assertThat(fixtures.balance(alternative, warehouse, "AVAILABLE")).isEqualTo(3);
         MvcTestResult detail = fixtures.get(operator, LOAN + "/{id}", loan.id);

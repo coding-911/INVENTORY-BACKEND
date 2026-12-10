@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import kr.co.unipoint.asset.admin.api.ReviewDecided;
 import kr.co.unipoint.asset.admin.api.ReviewRequests;
 import kr.co.unipoint.asset.common.api.BusinessException;
@@ -338,9 +339,10 @@ public class LoanSettlementService {
             throw LoanMovementService.stateInvalid("승인 대기 중인 동급 모델 정산이 있습니다. 승인·반려된 뒤에 요청합니다", document);
         }
         SettlementKind kind = kind(document);
-        Map<UUID, ProductSnapshot> productById = products.lockForStock(requested.stream()
-                .map(SettleLine::settledProductId)
-                .filter(id -> id != null)
+        // 동급 제품과(검사) 대차 품목 제품을(승인 요청 요약) 함께 잠근다
+        Map<UUID, ProductSnapshot> productById = products.lockForStock(Stream.concat(
+                        requested.stream().map(SettleLine::settledProductId).filter(id -> id != null),
+                        lines.stream().map(LoanLine::productId))
                 .distinct()
                 .toList());
         for (int i = 0; i < requested.size(); i++) {
@@ -373,18 +375,20 @@ public class LoanSettlementService {
         reviews.checkReviewer(request.reviewerId());
 
         List<LoanSettlement> records = new ArrayList<>();
+        // 승인자가 무엇을 무엇으로 바꾸는지 보게: "1번 A → B ×1"(같은 모델 줄은 "1번 A ×1")
         StringBuilder summary = new StringBuilder(document.loanNo()).append(" 동급 모델 정산:");
         for (int i = 0; i < requested.size(); i++) {
             SettleLine line = requested.get(i);
             LoanLine loanLine = lines.get(i);
             UUID settled = settledProduct(loanLine, line);
-            ProductSnapshot product = productById.get(settled);
             summary.append(' ')
                     .append(loanLine.lineNo())
                     .append("번 ")
-                    .append(product == null ? "같은 모델" : product.itemCode())
-                    .append(" ×")
-                    .append(line.quantity());
+                    .append(productById.get(loanLine.productId()).itemCode());
+            if (!settled.equals(loanLine.productId())) {
+                summary.append(" → ").append(productById.get(settled).itemCode());
+            }
+            summary.append(" ×").append(line.quantity());
             if (line.equipmentIds().isEmpty()) {
                 records.add(LoanSettlement.pending(
                         loanLine.id(),
