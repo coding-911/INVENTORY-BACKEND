@@ -7,6 +7,7 @@ import kr.co.unipoint.asset.cost.application.CostChangeView;
 import kr.co.unipoint.asset.cost.application.ExtraCostView;
 import kr.co.unipoint.asset.cost.application.LoanFeeView;
 import kr.co.unipoint.asset.cost.application.OpeningCostView;
+import kr.co.unipoint.asset.cost.application.StockValuationView;
 import kr.co.unipoint.asset.cost.application.TradeDocumentPricesView;
 import org.mapstruct.Mapper;
 
@@ -25,6 +26,8 @@ public interface CostResponseMapper {
     LoanFeeResponse toResponse(LoanFeeView fee);
 
     CostChangeResponse toResponse(CostChangeView change);
+
+    StockValuationResponse.ValuationItem toResponse(StockValuationView.Item item);
 
     default String amount(BigDecimal value) {
         return value == null ? null : value.toPlainString();
