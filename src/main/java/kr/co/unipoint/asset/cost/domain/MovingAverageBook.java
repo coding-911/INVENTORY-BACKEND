@@ -31,14 +31,14 @@ public final class MovingAverageBook {
     private final Map<UUID, Pool> pools = new HashMap<>();
     /** 장비 → 단가(들어온 뒤면 들어온 단가, 나간 뒤면 나갈 때 원가). 값 null은 모름. */
     private final Map<UUID, BigDecimal> equipmentCosts = new HashMap<>();
-    /** 매출 품목 → 그 품목으로 나간 물건. 고객 반품을 원래 원가로 받는 데 쓴다. */
-    private final Map<UUID, Pool> issuedBySalesLine = new HashMap<>();
+    /** 거래 품목(매출 품목·대차 품목) → 그 품목으로 나간 물건. 고객 반품을 원래 원가로 받고 프로젝트 원가·차입 상환 원가를 내는 데 쓴다. */
+    private final Map<UUID, Pool> issuedByLine = new HashMap<>();
 
     /**
      * 자사 소유 원장 행 하나.
      *
      * @param quantity 들어오면 +, 나가면 −
-     * @param tradeLineId 원장 행의 거래 품목(출고·반품은 매출 품목)
+     * @param tradeLineId 원장 행의 거래 품목(출고·반품은 매출 품목, 차입 상환은 대차 품목)
      * @param price 원화 단가. 발주 입고·초기 재고·매입 전환은 그 단가(없으면 모름), 고객 반품·교체 회수는 출고 기록이 없을 때 쓸 직납 발주 단가. 그 밖에는 쓰지
      *     않는다
      */
@@ -78,6 +78,31 @@ public final class MovingAverageBook {
         return pool == null ? null : pool.average();
     }
 
+    /** 이 거래 품목(매출 품목·대차 품목)으로 지금까지 나간 물건. 들어온 것(반품)은 빼지 않는다. 나간 것이 없으면 모두 0. */
+    public Issued issued(UUID lineId) {
+        Pool pool = issuedByLine.get(lineId);
+        if (pool == null) {
+            return new Issued(0, BigDecimal.ZERO, 0);
+        }
+        int unknown = pool.unknown.values().stream().mapToInt(Integer::intValue).sum();
+        return new Issued(pool.knownQuantity, pool.knownValue, unknown);
+    }
+
+    /**
+     * 한 거래 품목으로 나간 물건.
+     *
+     * @param knownValue 단가를 아는 수량의 원가 합
+     */
+    public record Issued(int knownQuantity, BigDecimal knownValue, int unknownQuantity) {
+
+        /** 단가를 아는 것의 평균 단가. 없으면 null. */
+        public BigDecimal average() {
+            return knownQuantity <= 0
+                    ? null
+                    : knownValue.divide(BigDecimal.valueOf(knownQuantity), SCALE, RoundingMode.HALF_UP);
+        }
+    }
+
     /** 고른 위치들(모든 재고 상태)에 있는 단가 모르는 수량. */
     public int unknownQuantity(UUID productId, Collection<UUID> locationIds) {
         Pool pool = pools.get(productId);
@@ -96,7 +121,7 @@ public final class MovingAverageBook {
         for (Part part : pool.take(-out.quantity(), out.place(), knownEquipment)) {
             carried.add(new Unit(out.productId(), out.equipmentId(), part.quantity(), part.unitCost()));
             if (out.tradeLineId() != null) {
-                issuedBySalesLine
+                issuedByLine
                         .computeIfAbsent(out.tradeLineId(), id -> new Pool())
                         .add(part, out.place());
             }
@@ -127,7 +152,7 @@ public final class MovingAverageBook {
         if (in.equipmentId() != null) {
             return equipmentCosts.containsKey(in.equipmentId()) ? equipmentCosts.get(in.equipmentId()) : in.price();
         }
-        Pool issued = in.tradeLineId() == null ? null : issuedBySalesLine.get(in.tradeLineId());
+        Pool issued = in.tradeLineId() == null ? null : issuedByLine.get(in.tradeLineId());
         return issued == null ? in.price() : issued.average();
     }
 
