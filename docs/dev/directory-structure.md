@@ -168,6 +168,7 @@ equipment ─┴──▶ inventory ──▶ warehouse
                     │
                     └──▶ product
 
+dashboard ──▶ allocation (배정 가능 수량을 조회 SQL로만 읽는다)
 모든 모듈 ──▶ common, user(권한 확인)
 승인·확인 요청, 알림, 변경 이력을 쓰는 모듈 ──▶ admin (api만)
 admin ──(ReviewDecided 이벤트)──▶ 대상 모듈이 승인·반려 결과를 처리
@@ -188,7 +189,7 @@ admin ──(ReviewDecided 이벤트)──▶ 대상 모듈이 승인·반려 �
 | delivery | project, inventory, equipment(api), product, partner, user, common. allocation·loan은 모른다 (규칙 8) |
 | loan | inventory, equipment, allocation, project, delivery(정산 방식 바꾸기의 납품 회차), partner, product, admin, user, common |
 | cost | project, product, loan, inventory, delivery, equipment, allocation(마진·재고 평가액 계산), admin(금액 변경 이력), user, common |
-| dashboard | project, inventory, product, admin(대기 건수), user, common (조회 API만) |
+| dashboard | project, inventory, product, warehouse(자사 창고 위치), allocation(배정 가능 수량), user, common (조회 SQL만) |
 | importing | project(첨부 대상 문서 확인·label), user(열기 권한), admin(파일 없음 알림), common |
 | admin | user, common. 다른 모듈은 admin의 api(요청·알림 만들기, 변경 이력 인터페이스 구현)를 쓰고, 승인·반려 결과는 admin이 이벤트로 알려 대상 모듈이 처리한다(순환 의존 방지). 정합성 점검은 여러 스키마를 읽기 전용 SQL로 조회한다 (2026-11-23) |
 
