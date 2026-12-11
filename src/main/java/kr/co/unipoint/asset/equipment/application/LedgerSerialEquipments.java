@@ -491,7 +491,7 @@ class LedgerSerialEquipments implements SerialEquipments {
                 lockRows(exchanges.stream().map(Exchanged::originalId).toList());
         for (Exchanged exchange : exchanges) {
             byId.get(exchange.originalId()).unlinkReplacement(actorId);
-            warranties.removeInherited(exchange.originalId(), exchange.replacementId());
+            warranties.removeInherited(exchange.originalId(), exchange.replacementId(), actorId);
         }
         equipment.saveAllAndFlush(byId.values());
     }
