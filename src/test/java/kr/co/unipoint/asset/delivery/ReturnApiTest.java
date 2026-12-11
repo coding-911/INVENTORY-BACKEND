@@ -335,6 +335,82 @@ class ReturnApiTest {
     }
 
     @Test
+    void 원래_장비의_보증이_미확인이면_대체_장비도_미확인으로_시작하고_원래_장비를_남긴다() {
+        UUID product = fixtures.product(true);
+        String original = openSerial(product);
+        String replacement = openSerial(product);
+        UUID sales = document("SALES", "CONFIRMED");
+        issue(sales, line(sales, product, 1), 1, "\"equipmentIds\":[\"%s\"]".formatted(original));
+
+        assertThat(exchange(original, replacement, null)).hasStatus(HttpStatus.CREATED);
+
+        MvcTestResult w = fixtures.get(operator, "/api/v1/equipment/{id}/warranty", replacement);
+        assertThat(w).bodyJson().extractingPath("$.data.status").isEqualTo("UNKNOWN");
+        assertThat(w)
+                .bodyJson()
+                .extractingPath("$.data.inheritedFrom.equipmentId")
+                .isEqualTo(original);
+        assertThat(w).bodyJson().extractingPath("$.data.version").isEqualTo(0);
+    }
+
+    @Test
+    void 대체_장비에_있던_보증은_승계로_바꾸고_취소하면_그_보증으로_되돌린다() {
+        UUID product = fixtures.product(true);
+        String original = openSerial(product);
+        String replacement = openSerial(product);
+        UUID sales = document("SALES", "CONFIRMED");
+        issue(sales, line(sales, product, 1), 1, "\"equipmentIds\":[\"%s\"]".formatted(original));
+        warranty(UUID.fromString(original));
+        jdbc.sql("""
+                        INSERT INTO equipment.warranties (equipment_id, status, start_date, end_date, basis, created_by)
+                        VALUES (:id, 'CONFIRMED', DATE '2026-01-01', DATE '2027-06-30', 'PURCHASE', uuidv7())
+                        """).param("id", UUID.fromString(replacement)).update();
+
+        MvcTestResult result = exchange(original, replacement, null);
+
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        MvcTestResult w = fixtures.get(operator, "/api/v1/equipment/{id}/warranty", replacement);
+        assertThat(w).bodyJson().extractingPath("$.data.endDate").isEqualTo("2030-12-31");
+        assertThat(w)
+                .bodyJson()
+                .extractingPath("$.data.inheritedFrom.equipmentId")
+                .isEqualTo(original);
+        assertThat(w).bodyJson().extractingPath("$.data.changes[0].oldEndDate").isEqualTo("2027-06-30");
+
+        assertThat(reverse((String) read(result, "$.data.id"))).hasStatus(HttpStatus.CREATED);
+
+        MvcTestResult back = fixtures.get(operator, "/api/v1/equipment/{id}/warranty", replacement);
+        assertThat(back).bodyJson().extractingPath("$.data.status").isEqualTo("CONFIRMED");
+        assertThat(back).bodyJson().extractingPath("$.data.startDate").isEqualTo("2026-01-01");
+        assertThat(back).bodyJson().extractingPath("$.data.endDate").isEqualTo("2027-06-30");
+        assertThat(back).bodyJson().extractingPath("$.data.inheritedFrom").isNull();
+        assertThat(back).bodyJson().extractingPath("$.data.changes").asArray().hasSize(2);
+    }
+
+    @Test
+    void 대체_장비에_있던_보증을_정한_기간으로_바꾸고_취소하면_되돌린다() {
+        UUID product = fixtures.product(true);
+        String original = openSerial(product);
+        String replacement = openSerial(product);
+        UUID sales = document("SALES", "CONFIRMED");
+        issue(sales, line(sales, product, 1), 1, "\"equipmentIds\":[\"%s\"]".formatted(original));
+        jdbc.sql("""
+                        INSERT INTO equipment.warranties (equipment_id, status, start_date, end_date, basis, created_by)
+                        VALUES (:id, 'CONFIRMED', DATE '2026-01-01', DATE '2027-06-30', 'PURCHASE', uuidv7())
+                        """).param("id", UUID.fromString(replacement)).update();
+
+        MvcTestResult result = exchange(
+                original,
+                replacement,
+                "\"warranty\":{\"startDate\":\"%s\",\"endDate\":\"2031-06-30\"}".formatted(today()));
+
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        assertThat(warrantyEnd(replacement)).isEqualTo("2031-06-30");
+        assertThat(reverse((String) read(result, "$.data.id"))).hasStatus(HttpStatus.CREATED);
+        assertThat(warrantyEnd(replacement)).isEqualTo("2027-06-30");
+    }
+
+    @Test
     void 배정된_장비는_같은_프로젝트_배정이라도_대체_장비로_줄_수_없다() {
         UUID product = fixtures.product(true);
         String original = openSerial(product);
