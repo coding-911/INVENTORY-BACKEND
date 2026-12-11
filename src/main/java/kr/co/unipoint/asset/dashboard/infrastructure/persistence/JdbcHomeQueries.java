@@ -82,11 +82,7 @@ class JdbcHomeQueries implements HomeQueries {
                         ORDER BY c.sort_order, c.code
                         """)
                 .query((rs, n) -> new CategoryStock(
-                        new Category(
-                                rs.getObject("id", UUID.class),
-                                rs.getString("code"),
-                                rs.getString("name"),
-                                rs.getInt("sort_order")),
+                        new Category(rs.getObject("id", UUID.class), rs.getString("code"), rs.getString("name")),
                         rs.getLong("warehouse_qty"),
                         rs.getLong("available_qty")))
                 .list();

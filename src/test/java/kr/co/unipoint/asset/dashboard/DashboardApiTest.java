@@ -5,12 +5,14 @@ import static kr.co.unipoint.asset.support.StockFixtures.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.http.Cookie;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import kr.co.unipoint.asset.support.StockFixtures;
 import kr.co.unipoint.asset.support.TestLogins;
 import kr.co.unipoint.asset.support.TestcontainersConfiguration;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +46,11 @@ class DashboardApiTest {
     Cookie adjuster;
     Cookie viewer;
 
+    /** SQL로 바로 넣은 재고·배정 행. 원장·배정 이력과 맞지 않아 정합성 점검(마감 테스트)을 막으므로 테스트가 끝나면 지운다. */
+    final List<UUID> balances = new ArrayList<>();
+
+    final List<UUID> allocations = new ArrayList<>();
+
     @BeforeEach
     void setUp() {
         fixtures = new StockFixtures(jdbc, mvc);
@@ -51,6 +58,16 @@ class DashboardApiTest {
         adjuster = logins.loginWithPermissions("STOCK_ADJUST");
         viewer = logins.loginWithPermissions();
         fixtures.cutover();
+    }
+
+    @AfterEach
+    void cleanUp() {
+        allocations.forEach(id -> jdbc.sql("DELETE FROM allocation.allocations WHERE id = :id")
+                .param("id", id)
+                .update());
+        balances.forEach(id -> jdbc.sql("DELETE FROM inventory.stock_balances WHERE id = :id")
+                .param("id", id)
+                .update());
     }
 
     @Test
@@ -170,26 +187,28 @@ class DashboardApiTest {
     }
 
     private void balance(UUID product, UUID location, String condition, int quantity) {
-        jdbc.sql("""
+        balances.add(jdbc.sql("""
                         INSERT INTO inventory.stock_balances (product_id, location_id, stock_condition, owner_type, quantity)
-                        VALUES (:product, :location, :condition, 'OWN', :quantity)
+                        VALUES (:product, :location, :condition, 'OWN', :quantity) RETURNING id
                         """)
                 .param("product", product)
                 .param("location", location)
                 .param("condition", condition)
                 .param("quantity", quantity)
-                .update();
+                .query(UUID.class)
+                .single());
     }
 
     private void allocate(UUID product, int quantity) {
-        jdbc.sql("""
+        allocations.add(jdbc.sql("""
                         INSERT INTO allocation.allocations
                             (product_id, quantity, target_type, project_id, source_type, owner_type, created_by)
-                        VALUES (:product, :quantity, 'PROJECT', :project, 'STOCK', 'OWN', uuidv7())
+                        VALUES (:product, :quantity, 'PROJECT', :project, 'STOCK', 'OWN', uuidv7()) RETURNING id
                         """)
                 .param("product", product)
                 .param("quantity", quantity)
                 .param("project", project("ACTIVE"))
-                .update();
+                .query(UUID.class)
+                .single());
     }
 }

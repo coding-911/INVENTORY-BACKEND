@@ -20,5 +20,5 @@ public record HomeView(ProjectCounts projectCounts, List<CategoryStock> categori
      */
     public record CategoryStock(Category category, long warehouseQuantity, long availableQuantity) {}
 
-    public record Category(UUID id, String code, String name, int sortOrder) {}
+    public record Category(UUID id, String code, String name) {}
 }
