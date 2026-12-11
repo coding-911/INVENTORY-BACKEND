@@ -553,6 +553,7 @@ CREATE TABLE `warranties` (
     `updated_at` DATETIME(6) NULL COMMENT '수정 시각',
     `updated_by` CHAR(36) NULL COMMENT '수정자',
     `version` INT NOT NULL DEFAULT 0 COMMENT '버전(낙관적 잠금)',
+    `expiry_notified_end_date` DATE NULL COMMENT '만료 알림을 보낸 만료일(만료일이 바뀌면 다시 알린다)',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_warranties_equipment_id` (`equipment_id`),
     CONSTRAINT `fk_warranties_equipment_id` FOREIGN KEY (`equipment_id`) REFERENCES `equipment` (`id`),

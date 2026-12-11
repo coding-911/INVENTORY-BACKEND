@@ -1,6 +1,9 @@
 package kr.co.unipoint.asset.equipment.domain;
 
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /** 보증 기록 저장소. 구현은 {@code infrastructure/persistence}. */
@@ -26,4 +29,46 @@ public interface Warranties {
 
     /** 교체해 주기 취소: 새 장비가 원래 장비에서 승계한 보증과 그 변경 이력을 지운다. */
     void removeInherited(UUID fromEquipmentId, UUID toEquipmentId);
+
+    /** 장비의 보증 행을 잠근다(FOR UPDATE). 없으면 빈 값. 부르는 쪽이 장비 행을 먼저 잠가 같은 장비의 첫 넣기가 겹치지 않게 한다. */
+    Optional<WarrantyRecord> findForUpdate(UUID equipmentId);
+
+    /** 보증 행을 만든다. 만든 행의 id. */
+    UUID insert(
+            UUID equipmentId,
+            String status,
+            LocalDate startDate,
+            LocalDate endDate,
+            String basis,
+            String note,
+            UUID actorId);
+
+    /** 보증 행의 날짜·기준·비고를 바꾸고 version을 올린다. */
+    void update(
+            UUID warrantyId,
+            String status,
+            LocalDate startDate,
+            LocalDate endDate,
+            String basis,
+            String note,
+            UUID actorId);
+
+    /** 보증 날짜를 바꾼 기록(#75, INV-69). */
+    void recordChange(
+            UUID warrantyId,
+            LocalDate oldStartDate,
+            LocalDate oldEndDate,
+            LocalDate newStartDate,
+            LocalDate newEndDate,
+            String reason,
+            UUID actorId);
+
+    /**
+     * 납품 완료·임시 설치 장비의 보증 중 만료일이 {@code from}~{@code to}이고 그 만료일로 아직 알리지 않은 것을 잠근다. 다른 작업이 잠근 행은 건너뛴다(SKIP
+     * LOCKED). 만료일·제품·시리얼 순.
+     */
+    List<ExpiringWarranty> lockExpiring(LocalDate from, LocalDate to);
+
+    /** 지금 만료일로 알렸다고 남긴다. 만료일이 바뀌면 다시 알린다. */
+    void markNotified(Collection<UUID> warrantyIds);
 }

@@ -2,7 +2,7 @@
 -- 재고관리 시스템 PostgreSQL DDL — ② 추후 수정용 (v2, 제약 추가)
 -- 생성: 2026-12-09 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
--- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V38이 적용된 DB)
+-- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V39가 적용된 DB)
 -- 내용: v1에서 뺀 CHECK·UNIQUE·부분 유니크 + 보강 제안 P1~P5
 -- 주의: ADD CONSTRAINT는 기존 데이터를 검사한다. 위반 데이터가 있으면 실패하고
 --       전체가 롤백되므로, 실패 메시지의 제약 이름으로 데이터를 정리한 뒤 다시 실행한다.
@@ -56,12 +56,6 @@ ALTER TABLE equipment.equipment ADD CONSTRAINT ck_equipment_3 CHECK (owner_type 
 ALTER TABLE equipment.equipment ADD CONSTRAINT ck_equipment_4 CHECK ((owner_type = 'OWN' AND owner_partner_id IS NULL) OR (owner_type = 'THIRD_PARTY' AND owner_partner_id IS NOT NULL));
 ALTER TABLE equipment.equipment ADD CONSTRAINT ck_equipment_5 CHECK (serial_status = 'UNKNOWN' OR serial_no IS NOT NULL);
 ALTER TABLE equipment.equipment ADD CONSTRAINT ck_equipment_6 CHECK (origin_type IN ('LEDGER', 'PRE_CUTOVER_DELIVERY', 'DIRECT_DELIVERY'));
-
--- equipment.warranties — 보증
-ALTER TABLE equipment.warranties ADD CONSTRAINT uq_warranties_equipment_id UNIQUE (equipment_id);
-ALTER TABLE equipment.warranties ADD CONSTRAINT ck_warranties_1 CHECK (status IN ('CONFIRMED', 'UNKNOWN'));
-ALTER TABLE equipment.warranties ADD CONSTRAINT ck_warranties_2 CHECK (end_date IS NULL OR start_date IS NULL OR end_date >= start_date);
-ALTER TABLE equipment.warranties ADD CONSTRAINT ck_warranties_3 CHECK (basis IS NULL OR basis IN ('DELIVERY', 'MANUFACTURER', 'PURCHASE', 'MANUAL'));
 
 -- project.projects — 프로젝트
 ALTER TABLE project.projects ADD CONSTRAINT ck_projects_1 CHECK (status IN ('ACTIVE', 'COMPLETED', 'CANCELLED'));
@@ -120,9 +114,6 @@ ALTER TABLE admin.review_requests ADD CONSTRAINT ck_review_requests_4 CHECK (sta
 ALTER TABLE admin.review_requests ADD CONSTRAINT ck_review_requests_5 CHECK (status = 'PENDING' OR (decided_by IS NOT NULL AND decided_at IS NOT NULL));
 ALTER TABLE admin.review_requests ADD CONSTRAINT ck_review_requests_6 CHECK (status <> 'REJECTED' OR decision_reason IS NOT NULL);
 CREATE UNIQUE INDEX ux_review_requests_pending ON admin.review_requests (request_type, target_type, target_id) WHERE status = 'PENDING';
-
--- admin.notifications — 알림
-ALTER TABLE admin.notifications ADD CONSTRAINT ck_notifications_1 CHECK (notification_type IN ('REVIEW_REQUESTED', 'REVIEW_REJECTED', 'INTEGRITY_ALERT', 'ALLOCATION_RELEASED', 'WARRANTY_EXPIRING'));
 
 -- ---------------------------------------------------------------- 보강 제안 P1~P5 (불변 조건 목록 9절)
 -- P2 시리얼 장비 원장 줄은 수량 ±1(INV-19)
