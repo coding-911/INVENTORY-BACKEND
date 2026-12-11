@@ -24,6 +24,12 @@ public class Notification {
     /** 배정이 자동으로 풀렸다(검수 불량·불량 입고·잔량 마감, #88·INV-81). 그 배정을 만든 사람에게 간다. */
     public static final String ALLOCATION_RELEASED = "ALLOCATION_RELEASED";
 
+    /** 보증 만료가 30일 안에 들었다(#95). {@code STOCK_OPERATE} 권한자마다 간다. */
+    public static final String WARRANTY_EXPIRING = "WARRANTY_EXPIRING";
+
+    /** 대상 유형: 장비(보증). */
+    public static final String TARGET_EQUIPMENT = "EQUIPMENT";
+
     /** 대상 유형: 배정. */
     public static final String TARGET_ALLOCATION = "ALLOCATION";
 
@@ -89,6 +95,17 @@ public class Notification {
     public static Notification allocationReleased(UUID recipient, UUID allocationId, String message) {
         return new Notification(
                 recipient, ALLOCATION_RELEASED, "배정이 자동으로 풀렸습니다", message, TARGET_ALLOCATION, allocationId);
+    }
+
+    /** 보증 만료 알림. 한 대면 대상은 그 장비, 여러 대면 대상 없이 보증 목록을 연다. */
+    public static Notification warrantyExpiring(UUID recipient, UUID equipmentId, int count, String message) {
+        return new Notification(
+                recipient,
+                WARRANTY_EXPIRING,
+                count == 1 ? "보증 만료가 다가옵니다" : "보증 만료가 다가오는 장비가 " + count + "대 있습니다",
+                message,
+                equipmentId == null ? null : TARGET_EQUIPMENT,
+                equipmentId);
     }
 
     /** 반려 알림. 요청 요약과 반려 사유를 보이고, 대상은 그 요청이다. */

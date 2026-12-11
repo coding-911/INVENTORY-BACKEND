@@ -21,8 +21,8 @@
 
 | 파일 | 용도 | 내용 |
 |---|---|---|
-| `asset_v1_create.sql` | ① 처음 생성용 (개발·테스트 DB) | 스키마, 테이블, PK·FK·NOT NULL·기본값, 조회 인덱스, 주석, 초기 데이터 + 핵심 제약 26개 + 나중 마이그레이션(V3·V5·V9–V23·V25–V27·V29–V31·V33·V35·V38)이 건 제약·시퀀스·인덱스 69개(보강 제안 P1·P2·P3 4건 포함). Flyway V1~V38을 적용한 DB와 구조·초기 데이터가 같다 |
-| `asset_v2_constraints.sql` | ② 추후 수정용 (서비스 테스트 후) | v1에서 미룬 제약 62개(코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 부분 유니크) + v1에 없는 보강 제안 7건을 ALTER로 추가 |
+| `asset_v1_create.sql` | ① 처음 생성용 (개발·테스트 DB) | 스키마, 테이블, PK·FK·NOT NULL·기본값, 조회 인덱스, 주석, 초기 데이터 + 핵심 제약 26개 + 나중 마이그레이션(V3·V5·V9–V23·V25–V27·V29–V31·V33·V35·V38·V39)이 건 제약·시퀀스·인덱스 74개(보강 제안 P1·P2·P3 4건 포함). Flyway V1~V39를 적용한 DB와 구조·초기 데이터가 같다 |
+| `asset_v2_constraints.sql` | ② 추후 수정용 (서비스 테스트 후) | v1에서 미룬 제약 57개(코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 부분 유니크) + v1에 없는 보강 제안 7건을 ALTER로 추가 |
 | `asset_prod_full.sql` | ③ 운영 최종본 | v1 + v2를 한 파일로 합친 것. 2026-11-24 Flyway를 도입해 운영 DB도 마이그레이션으로 만들므로, 이 파일은 v2까지 다 적용한 최종 구조를 한 파일로 보는 참고용이다 |
 | `asset_schema_erdcloud_mysql.sql` | ERDCloud 가져오기용 | MySQL 문법. DB 생성에는 쓰지 않는다 ([ERD](https://app.notion.com/p/0f6b5085ff894ff79cdce72b84e74cc4) 2절) |
 
@@ -37,7 +37,7 @@
 
 **적용 순서**
 
-1. 개발·테스트 DB: v1 적용 → 서비스 개발·테스트 (2026-11-24부터 Flyway 마이그레이션으로 적용한다. v1 = Flyway V1~V38)
+1. 개발·테스트 DB: v1 적용 → 서비스 개발·테스트 (2026-11-24부터 Flyway 마이그레이션으로 적용한다. v1 = Flyway V1~V39)
 2. 서비스 테스트가 끝나면 v2 적용. ADD CONSTRAINT는 기존 데이터를 검사하므로, 막히면 에러의 제약 이름으로 서비스 버그나 잘못된 데이터를 찾는다. 파일 전체가 한 트랜잭션이라 중간 상태로 남지 않는다
 3. 운영 DB: Flyway 마이그레이션으로 만든다(예전 계획은 운영 최종본 하나만 적용)
 
@@ -342,7 +342,7 @@ UNIQUE NULLS NOT DISTINCT (product_id, location_id, stock_condition, owner_type,
 | 테이블 | 컬럼 | 설명 |
 |---|---|---|
 | equipment_events | id, equipment_id FK, event_type, business_date, from_status, to_status, from_location_id, to_location_id, old_value Y, new_value Y (2026-11-23 추가), ledger_entry_id Y, source_type, source_id, note, created_at, created_by | 장비 이동·상태 이력 (ASSET-02). 원장 없는 이력(현장 수리 ONSITE_REPAIR, 기준일 이전 납품 등록 PRE_CUTOVER_DELIVERY, 직납 DIRECT_DELIVERY·직납 취소 DIRECT_DELIVERY_CANCELLED(source_type DELIVERY, source_id 납품 회차) 등)도 기록. 시리얼 수정·확인(SERIAL_CORRECTED·SERIAL_CONFIRMED)은 old_value·new_value에 이전·이후 번호를, 비고에 사유를 남긴다. 메모 수정(NOTE_CHANGED)은 old_value·new_value에 이전·새 메모를 남긴다 (확정 사항 #59·#60, 2026-11-23 비고에서 옮김). 기준일 이전 납품 등록의 business_date는 납품일 |
-| warranties | id, equipment_id FK UNIQUE, status CHECK IN ('CONFIRMED','UNKNOWN'), start_date Y, end_date Y, basis Y CHECK IN ('DELIVERY','MANUFACTURER','PURCHASE','MANUAL') (2026-11-23, #95), inherited_from_equipment_id Y, note, [AUD]. CHECK (end_date >= start_date) | 보증 기간 (ASSET-03). 교체 시 원 장비 잔여 기간 승계. 원 장비가 UNKNOWN이면 승계 장비도 UNKNOWN으로 시작 (#75). 시작 기준(basis)은 ISS-3 |
+| warranties | id, equipment_id FK UNIQUE, status CHECK IN ('CONFIRMED','UNKNOWN'), start_date Y, end_date Y, basis Y CHECK IN ('DELIVERY','MANUFACTURER','PURCHASE','MANUAL') (2026-11-23, #95), inherited_from_equipment_id Y, note, [AUD], expiry_notified_end_date Y(만료 알림을 보낸 만료일). CHECK (end_date >= start_date). 인덱스 end_date. 유니크·CHECK·인덱스·알림 컬럼은 V39 | 보증 기간 (ASSET-03). 교체 시 원 장비 잔여 기간 승계. 원 장비가 UNKNOWN이면 승계 장비도 UNKNOWN으로 시작 (#75). 시작 기준(basis)은 ISS-3. 만료 알림은 expiry_notified_end_date가 지금 만료일과 다를 때만 보낸다(#95) |
 | warranty_changes | id, warranty_id FK, old_start_date, old_end_date, new_start_date, new_end_date, reason, changed_by, changed_at | 보증 변경 이력 (ASSET-04). 미확인을 처음 채우면 이전 값이 비고 사유 생략 가능, 이미 넣은 날짜를 바꾸면 reason 필수 (트랜잭션 검증, #75) |
 
 ### 5.3 project.projects — 프로젝트

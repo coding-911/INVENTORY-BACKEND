@@ -516,6 +516,7 @@ CREATE TABLE equipment.warranties (
     updated_at timestamptz,
     updated_by uuid,
     version integer NOT NULL DEFAULT 0,
+    expiry_notified_end_date date,
     CONSTRAINT pk_warranties PRIMARY KEY (id),
     CONSTRAINT uq_warranties_equipment_id UNIQUE (equipment_id),
     CONSTRAINT ck_warranties_1 CHECK (status IN ('CONFIRMED', 'UNKNOWN')),
@@ -1216,6 +1217,7 @@ CREATE INDEX ix_equipment_events_equipment_id ON equipment.equipment_events (equ
 CREATE INDEX ix_equipment_events_from_location_id ON equipment.equipment_events (from_location_id);
 CREATE INDEX ix_equipment_events_to_location_id ON equipment.equipment_events (to_location_id);
 CREATE INDEX ix_equipment_events_ledger_entry_id ON equipment.equipment_events (ledger_entry_id);
+CREATE INDEX ix_warranties_end_date ON equipment.warranties (end_date);
 CREATE INDEX ix_warranties_equipment_id ON equipment.warranties (equipment_id);
 CREATE INDEX ix_warranties_inherited_from_equipment_id ON equipment.warranties (inherited_from_equipment_id);
 CREATE INDEX ix_warranty_changes_warranty_id ON equipment.warranty_changes (warranty_id);
@@ -1740,6 +1742,7 @@ COMMENT ON COLUMN equipment.warranties.created_by IS '생성자';
 COMMENT ON COLUMN equipment.warranties.updated_at IS '수정 시각';
 COMMENT ON COLUMN equipment.warranties.updated_by IS '수정자';
 COMMENT ON COLUMN equipment.warranties.version IS '버전(낙관적 잠금)';
+COMMENT ON COLUMN equipment.warranties.expiry_notified_end_date IS '만료 알림을 보낸 만료일(만료일이 바뀌면 다시 알린다)';
 COMMENT ON TABLE equipment.warranty_changes IS '보증 변경 이력';
 COMMENT ON COLUMN equipment.warranty_changes.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN equipment.warranty_changes.warranty_id IS '보증';

@@ -522,12 +522,15 @@ T("equipment", "warranties", "보증", [
     C("basis", "varchar(20)", comment="시작 기준"),
     C("inherited_from_equipment_id", "uuid", comment="승계 원 장비"),
     C("note", "text", comment="비고"),
-    *AUD()],
+    *AUD(),
+    C("expiry_notified_end_date", "date", comment="만료 알림을 보낸 만료일(만료일이 바뀌면 다시 알린다)")],
   uniques=[["equipment_id"]],
   checks=[inlist("status", ["CONFIRMED", "UNKNOWN"]),
           "end_date IS NULL OR start_date IS NULL OR end_date >= start_date",
           "basis IS NULL OR " + inlist("basis", ["DELIVERY", "MANUFACTURER", "PURCHASE", "MANUAL"])],
-  fks=[("equipment_id", "equipment"), ("inherited_from_equipment_id", "equipment")])
+  fks=[("equipment_id", "equipment"), ("inherited_from_equipment_id", "equipment")],
+  # 보증 목록의 만료일 범위와 만료 알림 매일 작업 (Flyway V39)
+  indexes=[["end_date"]])
 
 T("equipment", "warranty_changes", "보증 변경 이력", [
     ID(),

@@ -20,4 +20,9 @@ class AdminNotifications implements Notifications {
     public void allocationReleased(UUID recipientUserId, UUID allocationId, String message) {
         notifications.save(Notification.allocationReleased(recipientUserId, allocationId, message));
     }
+
+    @Override
+    public void warrantyExpiring(UUID recipientUserId, UUID equipmentId, int count, String message) {
+        notifications.save(Notification.warrantyExpiring(recipientUserId, equipmentId, count, message));
+    }
 }

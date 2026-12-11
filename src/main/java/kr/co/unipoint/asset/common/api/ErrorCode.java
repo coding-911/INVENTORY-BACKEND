@@ -70,6 +70,7 @@ public enum ErrorCode {
     EQUIPMENT_ALREADY_ALLOCATED(HttpStatus.BAD_REQUEST, "이미 배정된 장비입니다"),
     EQUIPMENT_STATE_INVALID(HttpStatus.BAD_REQUEST, "장비 상태가 맞지 않아 처리할 수 없습니다"),
     EQUIPMENT_DATE_ORDER(HttpStatus.BAD_REQUEST, "장비의 마지막 처리일보다 앞선 날짜입니다"),
+    WARRANTY_DATE_ORDER(HttpStatus.BAD_REQUEST, "보증 만료일이 시작일보다 앞섭니다"),
     SERIAL_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 등록된 시리얼입니다"),
     SERIAL_COUNT_MISMATCH(HttpStatus.BAD_REQUEST, "수량과 장비 수가 다릅니다"),
     INSPECTION_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "검수 대기 → 정상·불량, 정상 → 불량으로만 판정할 수 있습니다"),

@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 지워지지 않은 사용 중인 계정 중 역할에 어떤 권한이 있는 사람. 확인({@link Approvers}, {@link StockOperators}), 고르기 목록, 알림 받을 사람({@link
- * Auditors})이 같은 조건을 쓴다.
+ * Auditors}, 보증 만료 알림의 {@link StockOperators})이 같은 조건을 쓴다.
  */
 @Component
 class JdbcPermissionHolders implements Approvers, StockOperators, Auditors, UserOptionQueries {
@@ -51,8 +51,17 @@ class JdbcPermissionHolders implements Approvers, StockOperators, Auditors, User
 
     @Override
     public List<UUID> auditorIds() {
+        return holderIds("AUDIT_VIEW");
+    }
+
+    @Override
+    public List<UUID> stockOperatorIds() {
+        return holderIds("STOCK_OPERATE");
+    }
+
+    private List<UUID> holderIds(String permission) {
         return jdbc.sql("SELECT u.id " + HOLDERS + "ORDER BY u.id")
-                .param("permission", "AUDIT_VIEW")
+                .param("permission", permission)
                 .query(UUID.class)
                 .list();
     }

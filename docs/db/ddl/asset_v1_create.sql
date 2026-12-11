@@ -4,7 +4,7 @@
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V38을 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V39를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5(Flyway가 건 것 빼고)
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -493,7 +493,12 @@ CREATE TABLE equipment.warranties (
     updated_at timestamptz,
     updated_by uuid,
     version integer NOT NULL DEFAULT 0,
-    CONSTRAINT pk_warranties PRIMARY KEY (id)
+    expiry_notified_end_date date,
+    CONSTRAINT pk_warranties PRIMARY KEY (id),
+    CONSTRAINT uq_warranties_equipment_id UNIQUE (equipment_id),
+    CONSTRAINT ck_warranties_1 CHECK (status IN ('CONFIRMED', 'UNKNOWN')),
+    CONSTRAINT ck_warranties_2 CHECK (end_date IS NULL OR start_date IS NULL OR end_date >= start_date),
+    CONSTRAINT ck_warranties_3 CHECK (basis IS NULL OR basis IN ('DELIVERY', 'MANUFACTURER', 'PURCHASE', 'MANUAL'))
 );
 
 CREATE TABLE equipment.warranty_changes (
@@ -964,7 +969,8 @@ CREATE TABLE admin.notifications (
     target_id uuid,
     created_at timestamptz NOT NULL DEFAULT now(),
     read_at timestamptz,
-    CONSTRAINT pk_notifications PRIMARY KEY (id)
+    CONSTRAINT pk_notifications PRIMARY KEY (id),
+    CONSTRAINT ck_notifications_1 CHECK (notification_type IN ('REVIEW_REQUESTED', 'REVIEW_REJECTED', 'INTEGRITY_ALERT', 'ALLOCATION_RELEASED', 'WARRANTY_EXPIRING'))
 );
 
 CREATE TABLE admin.integrity_check_results (
@@ -1157,6 +1163,7 @@ CREATE INDEX ix_equipment_events_equipment_id ON equipment.equipment_events (equ
 CREATE INDEX ix_equipment_events_from_location_id ON equipment.equipment_events (from_location_id);
 CREATE INDEX ix_equipment_events_to_location_id ON equipment.equipment_events (to_location_id);
 CREATE INDEX ix_equipment_events_ledger_entry_id ON equipment.equipment_events (ledger_entry_id);
+CREATE INDEX ix_warranties_end_date ON equipment.warranties (end_date);
 CREATE INDEX ix_warranties_equipment_id ON equipment.warranties (equipment_id);
 CREATE INDEX ix_warranties_inherited_from_equipment_id ON equipment.warranties (inherited_from_equipment_id);
 CREATE INDEX ix_warranty_changes_warranty_id ON equipment.warranty_changes (warranty_id);
@@ -1651,6 +1658,7 @@ COMMENT ON COLUMN equipment.warranties.created_by IS '생성자';
 COMMENT ON COLUMN equipment.warranties.updated_at IS '수정 시각';
 COMMENT ON COLUMN equipment.warranties.updated_by IS '수정자';
 COMMENT ON COLUMN equipment.warranties.version IS '버전(낙관적 잠금)';
+COMMENT ON COLUMN equipment.warranties.expiry_notified_end_date IS '만료 알림을 보낸 만료일(만료일이 바뀌면 다시 알린다)';
 COMMENT ON TABLE equipment.warranty_changes IS '보증 변경 이력';
 COMMENT ON COLUMN equipment.warranty_changes.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN equipment.warranty_changes.warranty_id IS '보증';
@@ -2153,6 +2161,11 @@ COMMIT;
 --   ck_loan_fees_2                             외화 대여료는 환율 기준일 필수(V38)
 --   ck_loan_fees_3                             대여료 귀속 기준 값(V38, #103)
 --   ck_loan_fees_4                             직접 귀속일 때만 귀속일(V38, #103)
+--   uq_warranties_equipment_id                 장비 1대에 보증 1건(V39, INV-25)
+--   ck_warranties_1                            보증 상태 값(V39)
+--   ck_warranties_2                            보증 만료일 >= 시작일(V39, INV-25)
+--   ck_warranties_3                            보증 시작 기준 값(V39, #95)
+--   ck_notifications_1                         알림 종류 값(V39)
 --   ux_allocations_active_equipment            장비 1대에 활성 배정 1건(V25, INV-24)
 --   ck_allocations_equipment_unit              시리얼 장비 배정은 수량 1(V25, INV-19)
 --   ck_extra_costs_krw_rate                    원화 부대비용은 환율 1(V38, INV-52)
