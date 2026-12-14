@@ -14,6 +14,8 @@ import kr.co.unipoint.asset.inventory.web.response.InventoryResponseMapper;
 import kr.co.unipoint.asset.inventory.web.response.PeriodClosingListResponse;
 import kr.co.unipoint.asset.inventory.web.response.PeriodClosingResponse;
 import kr.co.unipoint.asset.user.api.LoginUser;
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -44,10 +46,19 @@ class PeriodClosingController {
         this.mapper = mapper;
     }
 
-    /** 기준일이 속한 달부터 이번 달까지 달마다 하나, 최근 달부터. 해결 안 된 정합성 점검 결과 수와 달마다 끝나지 않은 실사를 함께 준다. */
+    /**
+     * 기준일이 속한 달부터 이번 달까지 달마다 하나, 최근 달부터 한 페이지. 해결 안 된 정합성 점검 결과 수와 달마다 끝나지 않은 실사 수를 함께 준다.
+     * 이력과 실사 번호는 달 상세에서 본다. 정렬은 받지 않는다.
+     */
     @GetMapping
-    ApiResponse<PeriodClosingListResponse> list() {
-        return ApiResponse.ok(mapper.toResponse(service.list()));
+    ApiResponse<PeriodClosingListResponse> list(@ParameterObject Pageable pageable) {
+        return ApiResponse.ok(mapper.toResponse(service.list(pageable)));
+    }
+
+    /** 한 달의 마감 상태·마감·해제 이력·끝나지 않은 실사. 기준일이 속한 달부터 이번 달까지가 아니면 404 {@code NOT_FOUND}. */
+    @GetMapping("/{period}")
+    ApiResponse<PeriodClosingResponse> get(@PathVariable String period) {
+        return ApiResponse.ok(mapper.toResponse(service.get(parse(period))));
     }
 
     /**
