@@ -1,6 +1,5 @@
 package kr.co.unipoint.asset.product.web.response;
 
-import java.util.List;
 import kr.co.unipoint.asset.common.api.CommonMapperConfig;
 import kr.co.unipoint.asset.product.application.CategoryView;
 import org.mapstruct.Mapper;
@@ -12,6 +11,4 @@ public interface CategoryResponseMapper {
 
     @Mapping(target = "isActive", source = "active")
     CategoryResponse toResponse(CategoryView category);
-
-    List<CategoryResponse> toResponses(List<CategoryView> categories);
 }
