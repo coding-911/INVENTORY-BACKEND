@@ -1,0 +1,46 @@
+# 운영 이미지 만들기 (docs/dev/tech-stack.md 3.1). main의 커밋에 vX.Y.Z 태그를 올리면 이미지 파일과 deploy/ 폴더를 결과물로 남긴다
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: main에 있는 커밋인지 확인
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - run: ./gradlew build
+
+      - name: 이미지 파일 만들기
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          cp "$(ls build/libs/*.jar | grep -v -- '-plain.jar$')" app.jar
+          docker build -t "asset-backend:$VERSION" .
+          docker save "asset-backend:$VERSION" | gzip > "asset-backend-$VERSION.tar.gz"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: asset-backend-${{ github.ref_name }}
+          path: |
+            asset-backend-*.tar.gz
+            deploy/
+          include-hidden-files: true # deploy/.env.example
+          retention-days: 90

@@ -148,11 +148,11 @@
 - 권한 매트릭스, 백엔드 기술 스택, 디렉토리 구조의 토큰 설명을 세션으로 바꿈
 - 프론트: 로그인 화면에서 JSON으로 보내고, 쓰기 요청마다 `X-XSRF-TOKEN` 헤더를 붙인다. 401을 받으면 로그인 화면으로 보낸다
 - 운영: 서버를 처음 설치할 때 `ADMIN_LOGIN_ID`·`ADMIN_PASSWORD`(1234가 아닌 값)를 넣어야 앱이 켜진다
+- 운영(`application-prod.yml`): 세션 쿠키는 늘 Secure, Nginx가 넘긴 HTTPS 정보를 믿는다(`server.forward-headers-strategy: native`)
+- 운영 Nginx: 로그인 경로를 IP마다 1분에 5번(연속 5번까지 더)으로 막고 429 `TOO_MANY_REQUESTS`. 사내망 전용인지 정해지지 않아 보수적으로 둔다
 
 ## 5. 남은 일
 
-- 운영 설정(`application-prod.yml`, 배포 작업 때): 세션 쿠키 Secure 고정, Nginx가 넘긴 HTTPS 정보를 앱이 믿도록 `server.forward-headers-strategy`
-- 배포 때 Nginx에서 로그인 경로 요청 횟수 제한(무차별 대입 방지). 사내망에서만 열리는지에 따라 정도를 정한다
 - CSRF 실패를 `FORBIDDEN`과 다른 오류 코드로 나눌지 (프론트가 "토큰 다시 받기"를 구분해야 하면)
 - 요청마다 DB 작업 3–4번(3.3·3.8): 동시 사용 규모(ISS-10)가 정해지면 측정
 - 최대 유지 시간(절대 만료)이 필요한지 (공용 PC가 있으면)

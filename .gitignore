@@ -27,6 +27,11 @@ Thumbs.db
 # 키·인증서 파일
 *.pem
 *.key
+*.crt
+# DB 백업·배포 이미지 파일 (deploy/backup.sh·release.yml)
+*.dump
+*.tar.gz
+/app.jar
 *.p12
 *.pfx
 *.jks

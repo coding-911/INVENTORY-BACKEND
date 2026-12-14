@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 import kr.co.unipoint.asset.support.TestcontainersConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -45,7 +46,9 @@ class OpenApiSpecTest {
     @Autowired
     MockMvcTester mvc;
 
+    // 업무 API의 매핑. Actuator도 같은 종류의 매핑(controllerEndpointHandlerMapping)을 만들어 이름으로 고른다
     @Autowired
+    @Qualifier("requestMappingHandlerMapping")
     RequestMappingHandlerMapping handlerMapping;
 
     @Test

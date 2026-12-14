@@ -3,6 +3,7 @@ package kr.co.unipoint.asset.user.web.security;
 import java.util.List;
 import kr.co.unipoint.asset.common.api.ApiResponse;
 import kr.co.unipoint.asset.user.application.LoginService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -61,6 +62,9 @@ class SecurityConfig {
                         .permitAll()
                         .requestMatchers("/error")
                         .permitAll()
+                        // 상태 확인(application.yml management). 운영에서는 Nginx가 넘기지 않아 서버 안에서만 부른다
+                        .requestMatchers(HttpMethod.GET, "/actuator/health")
+                        .permitAll()
                         // API 문서. 운영에서는 springdoc을 꺼서 이 경로가 없다(application.yml)
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
                         .permitAll()
@@ -88,13 +92,17 @@ class SecurityConfig {
 
     /**
      * 세션 쿠키 {@code SESSION}: HttpOnly(화면 스크립트가 못 읽음), SameSite=Lax(다른 사이트에서 보낸 쓰기 요청에 안 붙음), HTTPS 요청이면 Secure.
+     * 운영({@code asset.session.secure-cookie=true})은 늘 Secure다(ADR-17).
      * {@code server.servlet.session.cookie.http-only}를 줘도 스프링 부트 4.1이 자동으로 만든 쿠키 설정은 HttpOnly가 false였다(원인은
      * 확인하지 않음). 그래서 직접 만들고 AuthApiTest로 확인한다.
      */
     @Bean
-    CookieSerializer sessionCookieSerializer() {
+    CookieSerializer sessionCookieSerializer(@Value("${asset.session.secure-cookie:false}") boolean secureCookie) {
         DefaultCookieSerializer serializer = new DefaultCookieSerializer();
         serializer.setUseHttpOnlyCookie(true);
+        if (secureCookie) {
+            serializer.setUseSecureCookie(true);
+        }
         serializer.setSameSite("Lax");
         return serializer;
     }
