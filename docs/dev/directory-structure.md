@@ -15,17 +15,20 @@
     │   ├── CLAUDE.md        백엔드 규칙·명령·문서 안내 (로컬 전용, Git에 올리지 않음)
     │   ├── docs/            노션 설계 문서 사본, DDL, 점검 쿼리
     │   ├── tools/ddl/       DDL 생성·검증 도구 (설계 단계 참고용)
-    │   ├── docker/          compose.local.yml(개발 PC PostgreSQL), .env.example(비밀번호 틀, .env는 Git 제외). 서버용 compose는 배포 작업에서 (2026-11-24)
-    │   ├── deploy/          deploy.sh (백엔드 기술 스택 3.1)
+    │   ├── docker/          compose.local.yml(개발 PC PostgreSQL), .env.example(비밀번호 틀, .env는 Git 제외)
+    │   ├── deploy/          운영 서버 compose.yml·.env.example·deploy.sh·backup.sh·restore.sh·README.md (백엔드 기술 스택 3.1)
+    │   ├── Dockerfile       앱 이미지(Release 워크플로만 만든다)
     │   └── build.gradle.kts, src/ …   (2절)
     └── frontend/            프론트엔드 저장소 (GitHub) React + TypeScript + Vite
         ├── CLAUDE.md        (프론트 개발 시작 때 만든다. 로컬 전용, Git에 올리지 않음)
-        └── docs/            프론트에 필요한 노션 문서 사본 (API·권한)
+        ├── docs/            프론트에 필요한 노션 문서 사본 (API·권한)
+        ├── deploy/nginx.conf 운영 Nginx 설정(HTTPS·/api 전달·로그인 시도 제한)
+        └── Dockerfile       화면 이미지 = Nginx + 빌드 결과
 ```
 
 2026-11-24 변경: 백엔드와 프론트엔드는 **Git 저장소를 따로** 둔다. 로컬에서는 작업 폴더의 `workspace/` 아래에 두 저장소를 나란히 둔다. 각 저장소는 자기 `docs/`를 가진다(노션이 원본, docs는 사본). 이 문서의 나머지 경로(`backend/…`)는 백엔드 저장소 최상위 기준이다.
 
-> ⚠️ **확정 전**: `docker/`·`deploy/`는 일단 백엔드 저장소에 둔다. 프론트 빌드 결과(정적 파일)를 Nginx에 넣는 방법과 프론트 배포 절차는 프론트 개발을 시작할 때 정한다.
+배포: 두 저장소가 각자 이미지(`asset-backend`, `asset-frontend` = Nginx + 화면 빌드 결과)를 만들고, 서버 compose·배포 스크립트는 백엔드 `deploy/` 하나에 둔다. Nginx 설정은 화면과 함께 바뀌므로 프론트 이미지에 넣는다.
 
 ## 2. backend 전체 구조
 

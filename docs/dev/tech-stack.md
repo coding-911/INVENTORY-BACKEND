@@ -9,7 +9,7 @@
 
 ## 1. 전제
 
-- 사내 리눅스 서버 한 대에 앱·DB·첨부 파일을 둔다. 동시 사용 규모·백업 방식은 ISS-10에서 정한다.
+- 사내 리눅스 서버 한 대에 앱·DB·첨부 파일을 둔다. 동시 사용 규모는 ISS-10에서 정한다. 백업은 3.2절.
 - 모듈형 모놀리스 하나(실행 파일 하나)다. 서비스를 나누지 않는다 (ADR "Spring Boot + 모듈형 모놀리스 채택").
 - 가장 중요한 것은 재고 숫자가 틀어지지 않는 것이다. 그래서 트랜잭션·행 잠금·DB 제약에 기대고, 서버를 늘리는 기술(분산 캐시·메시지 큐)은 쓰지 않는다.
 - 소스는 GitHub에서 관리한다.
@@ -40,7 +40,7 @@
 | 일정 작업 | Spring Scheduling (`@Scheduled`) ★ | Boot 관리 | 매일 새벽 정합성 점검, 보증 만료 알림, 오래된 중복 요청 키 정리. 서버가 한 대라 중복 실행 방지(ShedLock)는 필요 없다 |
 | 로그 | SLF4J + Logback, 구조화 로그(JSON) ★ | Boot 관리 | 운영은 JSON 한 줄 로그, 개발은 읽기 쉬운 형식. 비밀번호·세션 쿠키·금액은 로그에 남기지 않는다 |
 | 추적 | Micrometer Tracing ★ | Boot 관리 | 요청마다 traceId를 만들어 로그와 오류 응답(`traceId`, API 명세서 1.4)에 넣는다. 외부 추적 서버는 두지 않는다 |
-| 상태 확인 | Spring Boot Actuator, Micrometer ★ | Boot 관리 | `health`·`info`·`metrics`만 열고, 내부망에서만 접근 |
+| 상태 확인 | Spring Boot Actuator, Micrometer ★ | Boot 관리 | `health`만 연다(상태만, 세부 정보 없음). Nginx가 `/api`만 넘기므로 서버 안(배포 스크립트)에서만 부른다 |
 | 테스트 | JUnit, AssertJ, Mockito, Spring Boot Test ★ | Boot 관리 | 단위·통합·API 테스트 |
 | 테스트 DB | Testcontainers (PostgreSQL 18 이미지) ★ | Boot 관리 | 실제 PostgreSQL로 동시성·불변 조건·점검 쿼리 테스트. H2 같은 메모리 DB는 쓰지 않는다(부분 유니크·트리거·NULLS NOT DISTINCT가 없음) |
 | 코드 형식 | Spotless + Palantir Java Format | 최신 (Gradle 플러그인) | 빌드 때 형식을 검사하고 `spotlessApply`로 자동 정리. 4칸 들여쓰기 |
@@ -72,9 +72,9 @@
 **지금은 이미지 파일을 옮겨 수동으로 배포한다.** 서버에 GitHub 실행기를 두는 자동 배포는 나중에 붙인다.
 
 ```txt
-[지금] main에 합침 → Actions: 테스트 → 이미지 빌드(태그 = 버전) → tar 파일을 Actions 결과물로 보관
+[지금] main의 커밋에 vX.Y.Z 태그 → 각 저장소 Release 워크플로: 테스트 → 이미지 빌드(태그 = X.Y.Z) → tar.gz를 결과물로 보관
        담당자가 내려받아 서버로 복사 → 서버에서 deploy.sh 실행
-         (DB 백업 → docker load → docker compose up -d → 상태 확인)
+         (docker load → DB 백업 → docker compose up -d → 상태 확인 /actuator/health)
 [나중] 서버의 GitHub 실행기가 같은 deploy.sh를 실행 (승인 후)
 ```
 
@@ -84,7 +84,15 @@
   - 서버의 compose 파일은 태그를 환경 변수(`APP_VERSION`)로 받는다. 비밀 값은 서버의 `.env`에만 둔다.
   - 배포 절차는 백엔드 저장소의 `deploy/deploy.sh` 하나로 만든다(백엔드·프론트 저장소 분리, 디렉토리 구조 1절). 사람과 나중의 실행기가 같은 스크립트를 실행한다.
 - Actions 결과물 보관 기간은 저장소 설정을 따른다. 운영에 올린 버전의 tar는 서버에도 최근 몇 개를 남겨 되돌릴 때 쓴다.
-- Flyway 마이그레이션은 되돌리지 않는다. 그래서 `deploy.sh`는 앱을 바꾸기 전에 DB를 백업한다.
+- Flyway 마이그레이션은 되돌리지 않는다. 그래서 `deploy.sh`는 앱을 바꾸기 전에 DB를 백업한다. 마이그레이션이 있던 버전을 되돌릴 때는 그 백업으로 복원한 뒤 이전 버전을 띄운다.
+- 이미지는 백엔드 `asset-backend`(Temurin 25 JRE, 사용자 10001)와 프론트 `asset-frontend`(Nginx + 화면 빌드 결과) 두 개다. 서버 compose·스크립트·설치 안내는 백엔드 `deploy/`(README.md)에 둔다.
+- 비밀 값(DB·첫 관리자 비밀번호, 인증서 키)은 서버의 `deploy/.env`·`/srv/asset/certs`에만 둔다. 저장소에는 빈 `deploy/.env.example`만 올린다.
+- HTTPS 인증서는 회사 인증서를 `/srv/asset/certs/server.crt`·`server.key`로 둔다. 아직 정해지지 않아, 없으면 `make-self-signed-cert.sh`로 임시 인증서를 만든다.
+
+### 3.2 백업 (ISS-10, 2026-12-14)
+
+- 매일 02:30 cron으로 `deploy/backup.sh`: DB를 `pg_dump`(custom 형식)해 서버에 14일, DB 덤프와 첨부 폴더를 서버 밖 사본(`BACKUP_COPY_DIR`, 사내 NAS 등)에 복사하고 사본의 덤프는 90일 남긴다. 첨부는 떼어도 지우지 않으므로 사본에서도 지우지 않는다.
+- 서버 밖 사본을 못 만들면 실패로 끝난다(`backup.log`). 복원은 `restore.sh`(복원 전 상태도 백업).
 
 ## 4. 쓰지 않는 것
 
@@ -109,8 +117,8 @@
 > 🟡 **확정 전**
 >
 > - 자동 배포 전환 시점: 서버에서 `github.com`·`ghcr.io`로 나가는 HTTPS가 허용되는지 확인한 뒤, 서버에 GitHub 실행기를 두고 승인 후 `deploy.sh`를 실행하게 한다. 그때 이미지 전달을 tar 파일에서 GHCR로 바꿀지도 정한다
-> - 백업: PostgreSQL 백업 방식과 주기, 첨부 폴더 백업 (ISS-10)
-> - 모니터링: Prometheus·Grafana 도입 여부는 운영 규모를 보고 정한다. 지금은 Actuator와 로그만
+> - 모니터링: Prometheus·Grafana 도입 여부는 운영 규모를 보고 정한다. 지금은 Actuator 상태 확인과 로그만
+> - HTTPS 인증서: 회사 인증서를 받을 수 있는지, 서버를 사내망에서만 열 수 있는지(정해지면 로그인 시도 제한을 다시 본다)
 > - 엑셀 내보내기(Apache POI): 필요 여부 미정
 
 ## 6. 참고

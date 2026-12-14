@@ -28,6 +28,15 @@ spring:
         default-page-size: 50
         max-page-size: 200
 
+management: # 상태 확인만 연다(배포 스크립트·Docker가 쓴다). Nginx는 /api만 넘기므로 밖에서는 닿지 않는다
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
 server:
   tomcat:
     max-part-header-size: 2KB # multipart 칸 머리(파일 이름 포함). 기본 512바이트라 한글 파일 이름이 160자쯤에서 막혔다. 300자(UTF-8 900바이트)가 들어가게

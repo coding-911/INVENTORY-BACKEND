@@ -75,6 +75,16 @@ class AuthApiTest {
     }
 
     @Test
+    void 상태_확인은_로그인_없이_부르고_상태만_보인다() {
+        // 배포 스크립트가 부른다(deploy/common.sh). 세부 정보(DB 등)는 보이지 않는다
+        MvcTestResult health = mvc.get().uri("/actuator/health").exchange();
+
+        assertThat(health).hasStatus(HttpStatus.OK);
+        assertThat(health).bodyJson().extractingPath("$.status").isEqualTo("UP");
+        assertThat(health).bodyJson().doesNotHavePath("$.components");
+    }
+
+    @Test
     void 역할의_권한을_바꾸면_세션을_끊지_않고_다음_요청부터_적용된다() {
         String roleCode = "T_R5_"
                 + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
