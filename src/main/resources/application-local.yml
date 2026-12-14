@@ -5,6 +5,8 @@ spring:
       file: docker/compose.local.yml
 
 asset:
+  attachment:
+    root: ${ATTACHMENT_ROOT:${user.home}/.asset/files} # 개발 PC 첨부 폴더
   first-admin: # 개발 편의 기본값 admin/1234 (2026-11-25). 개발 PC(local 프로필)에서만 쓸 수 있다
     login-id: ${ADMIN_LOGIN_ID:admin}
     password: ${ADMIN_PASSWORD:1234}

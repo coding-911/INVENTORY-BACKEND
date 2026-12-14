@@ -1,0 +1,129 @@
+package kr.co.unipoint.asset.importing.web;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import kr.co.unipoint.asset.common.api.ApiResponse;
+import kr.co.unipoint.asset.common.api.IdempotencyExecutor;
+import kr.co.unipoint.asset.importing.application.AttachmentService;
+import kr.co.unipoint.asset.importing.application.UploadCommand;
+import kr.co.unipoint.asset.importing.domain.AttachmentTargetType;
+import kr.co.unipoint.asset.importing.web.response.AttachmentResponse;
+import kr.co.unipoint.asset.importing.web.response.ImportingResponseMapper;
+import kr.co.unipoint.asset.user.api.LoginUser;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+/**
+ * 증빙 첨부 (API 목록 "첨부 파일 목록·올리기", #104). 목록은 모두, 올리기는 {@code DOCUMENT_MANAGE}. 열기는 {@code COST_VIEW}만(INV-86)이라
+ * 응답의 {@code canOpen}으로 알린다.
+ */
+@RestController
+@RequestMapping("/api/v1/importing/attachment")
+class AttachmentController {
+
+    private static final String COST_VIEW = "COST_VIEW";
+
+    private final AttachmentService service;
+    private final ImportingResponseMapper mapper;
+    private final IdempotencyExecutor idempotency;
+
+    AttachmentController(AttachmentService service, ImportingResponseMapper mapper, IdempotencyExecutor idempotency) {
+        this.service = service;
+        this.mapper = mapper;
+        this.idempotency = idempotency;
+    }
+
+    /** 한 대상에 붙은, 떼지 않은 첨부. 올린 순서, 페이지 없이 전부. 대상이 없거나 삭제됐으면 404. */
+    @GetMapping
+    ApiResponse<List<AttachmentResponse>> list(
+            @AuthenticationPrincipal LoginUser user,
+            @RequestParam AttachmentTargetType targetType,
+            @RequestParam UUID targetId) {
+        boolean canOpen = user.permissions().contains(COST_VIEW);
+        return ApiResponse.ok(service.list(targetType, targetId).stream()
+                .map(a -> mapper.toResponse(a, canOpen))
+                .toList());
+    }
+
+    /**
+     * 파일 하나를 붙인다({@link AttachmentService#upload}). 문서 상태·월 마감과 상관없다. 같은 내용의 첨부가 이미 있으면 400
+     * {@code CONFIRMATION_REQUIRED}({@code details.warnings[0].attachments}에 그 첨부와 문서)이고, {@code confirmedWarnings=FILE_DUPLICATE}로
+     * 다시 보내면 별도 파일로 저장한다. 201.
+     *
+     * @param file PDF·JPG·JPEG·PNG, 20MB까지. 확장자와 내용이 같은 형식이어야 한다
+     */
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('DOCUMENT_MANAGE')")
+    @SuppressWarnings("unchecked")
+    ResponseEntity<ApiResponse<AttachmentResponse>> upload(
+            @AuthenticationPrincipal LoginUser user,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @RequestPart("file") MultipartFile file,
+            @RequestParam AttachmentTargetType targetType,
+            @RequestParam UUID targetId,
+            @RequestParam(required = false) String note,
+            @RequestParam(required = false) Set<String> confirmedWarnings) {
+        byte[] content = bytes(file);
+        String trimmedNote = note == null || note.isBlank() ? null : note.strip();
+        UploadCommand command = new UploadCommand(
+                targetType, targetId, file.getOriginalFilename(), content, trimmedNote, confirmedWarnings);
+        // 같은 키로 다른 파일을 보내면 막도록 파일 내용 해시를 요청 내용에 넣는다.
+        UploadKey request = new UploadKey(
+                targetType,
+                targetId,
+                file.getOriginalFilename(),
+                sha256(content),
+                trimmedNote,
+                command.confirmedWarnings());
+        boolean canOpen = user.permissions().contains(COST_VIEW);
+        return (ResponseEntity<ApiResponse<AttachmentResponse>>) idempotency.execute(
+                key,
+                user.id(),
+                "importing.attachment.upload",
+                request,
+                () -> ResponseEntity.status(HttpStatus.CREATED)
+                        .body(ApiResponse.created(mapper.toResponse(service.upload(command, user.id()), canOpen))));
+    }
+
+    private static byte[] bytes(MultipartFile file) {
+        try {
+            return file.getBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static String sha256(byte[] content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 중복 요청 키 비교용 요청 내용. */
+    record UploadKey(
+            AttachmentTargetType targetType,
+            UUID targetId,
+            String originalName,
+            String contentHash,
+            String note,
+            Set<String> confirmedWarnings) {}
+}
