@@ -176,6 +176,32 @@ class AttachmentApiTest {
     }
 
     @Test
+    void 파일_이름은_경로를_떼고_300자까지_메모는_1000자까지() {
+        MvcTestResult withPath =
+                upload(editor, UUID.randomUUID(), file("C:\\fakepath\\..\\견적서.pdf", pdf()), document, null, null);
+        assertThat(withPath).hasStatus(HttpStatus.CREATED);
+        assertThat(withPath).bodyJson().extractingPath("$.data.originalName").isEqualTo("견적서.pdf");
+        assertThat(upload(editor, UUID.randomUUID(), file("../../a.pdf", pdf()), document, null, null))
+                .bodyJson()
+                .extractingPath("$.data.originalName")
+                .isEqualTo("a.pdf");
+
+        String name300 = "가".repeat(296) + ".pdf";
+        assertThat(upload(editor, UUID.randomUUID(), file(name300, pdf()), document, null, null))
+                .hasStatus(HttpStatus.CREATED);
+        MvcTestResult name301 = upload(editor, UUID.randomUUID(), file("가" + name300, pdf()), document, null, null);
+        assertThat(code(name301)).isEqualTo("VALIDATION_FAILED");
+        assertThat(name301).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("file");
+
+        MvcTestResult longNote =
+                upload(editor, UUID.randomUUID(), file("n.pdf", pdf()), document, "메".repeat(1001), null);
+        assertThat(code(longNote)).isEqualTo("VALIDATION_FAILED");
+        assertThat(longNote).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("note");
+        assertThat(upload(editor, UUID.randomUUID(), file("n.pdf", pdf()), document, "메".repeat(1000), null))
+                .hasStatus(HttpStatus.CREATED);
+    }
+
+    @Test
     void 같은_내용이_붙어_있으면_확인을_받고_확인하면_별도_파일로_저장한다() {
         byte[] content = pdf();
         UUID first =

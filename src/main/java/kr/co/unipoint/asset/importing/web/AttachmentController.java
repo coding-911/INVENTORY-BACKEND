@@ -1,5 +1,6 @@
 package kr.co.unipoint.asset.importing.web;
 
+import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.security.MessageDigest;
@@ -83,7 +84,7 @@ class AttachmentController {
             @RequestPart("file") MultipartFile file,
             @RequestParam AttachmentTargetType targetType,
             @RequestParam UUID targetId,
-            @RequestParam(required = false) String note,
+            @RequestParam(required = false) @Size(max = 1000) String note,
             @RequestParam(required = false) Set<String> confirmedWarnings) {
         byte[] content = bytes(file);
         String trimmedNote = note == null || note.isBlank() ? null : note.strip();
@@ -93,7 +94,7 @@ class AttachmentController {
         UploadKey request = new UploadKey(
                 targetType,
                 targetId,
-                file.getOriginalFilename(),
+                command.originalName(),
                 sha256(content),
                 trimmedNote,
                 command.confirmedWarnings());

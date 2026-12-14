@@ -18,7 +18,7 @@ spring:
     # 스프링 시큐리티의 기본 사용자(임시 비밀번호를 로그에 찍는 것)를 만들지 않는다. 사용자는 auth.users에서 읽는다
     exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   servlet:
-    multipart: # 첨부 파일은 20MB까지(API 명세서 1.15). 넘으면 400 FILE_TOO_LARGE
+    multipart: # 첨부 파일은 20MB까지(API 명세서 1.15). 넘으면 400 FILE_TOO_LARGE. 대상·메모 등도 이 본문의 칸으로 받는다
       max-file-size: 20MB
       max-request-size: 21MB
   data:
@@ -27,6 +27,10 @@ spring:
         one-indexed-parameters: true
         default-page-size: 50
         max-page-size: 200
+
+server:
+  tomcat:
+    max-part-header-size: 2KB # multipart 칸 머리(파일 이름 포함). 기본 512바이트라 한글 파일 이름이 160자쯤에서 막혔다. 300자(UTF-8 900바이트)가 들어가게
 
 asset:
   attachment:
@@ -47,6 +51,7 @@ springdoc: # API 문서 (docs/dev/tech-stack.md 2절 API 문서). 운영에서�
     enabled: false
   swagger-ui:
     enabled: false
+  default-support-form-data: true # multipart API의 @RequestParam을 쿼리가 아니라 본문 칸으로 문서화한다(첨부 올리기)
   writer-with-order-by-keys: true # docs/api/openapi.json의 차이가 실제 변경만 보이게 키 순서를 고정한다
   writer-with-default-pretty-printer: true
   default-produces-media-type: application/json # 응답은 모두 JSON이다(API 명세서 1절). 없으면 */*로 나온다
