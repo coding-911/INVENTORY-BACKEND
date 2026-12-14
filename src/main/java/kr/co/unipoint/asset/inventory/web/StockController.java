@@ -88,6 +88,7 @@ class StockController {
      * @param stockCondition 여러 개 가능
      * @param keyword Item Code·제품명에 들어 있는 글자
      * @param includeZero 수량 0인 줄도 보일지
+     * @param internalOnly true면 자사 창고 위치만(창고 재고, 대여처·수리처·고객사 현장 제외). 홈 품목군 카드와 같은 범위
      * @param groupBy {@code PRODUCT}면 제품별, {@code LOCATION}이면 위치별 합계와 상태별 수량
      * @param pageable 정렬할 수 있는 항목: 묶지 않으면 itemCode, productName, locationCode, stockCondition, quantity, 제품별이면 itemCode, productName,
      *     quantity, 위치별이면 locationCode, locationName, quantity. 기본 itemCode(위치별은 locationCode)
@@ -103,6 +104,7 @@ class StockController {
             @RequestParam(required = false) UUID ownerPartnerId,
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "false") boolean includeZero,
+            @RequestParam(defaultValue = "false") boolean internalOnly,
             @RequestParam(defaultValue = "NONE") StockGrouping groupBy,
             @ParameterObject Pageable pageable) {
         StockFilter filter = new StockFilter(
@@ -114,7 +116,8 @@ class StockController {
                 ownerType,
                 ownerPartnerId,
                 keyword,
-                includeZero);
+                includeZero,
+                internalOnly);
         return ApiResponse.ok(
                 PageResponse.from(queryService.stock(filter, groupBy, pageable).map(mapper::toResponse)));
     }

@@ -285,6 +285,9 @@ class JdbcInventoryQueries implements InventoryQueries {
             conditions.add("p.category_id = :categoryId");
             params.put("categoryId", filter.categoryId());
         }
+        if (filter.internalOnly()) {
+            conditions.add("l.location_type = 'INTERNAL'");
+        }
         if (filter.warehouseId() != null) {
             conditions.add("l.warehouse_id = :warehouseId");
             params.put("warehouseId", filter.warehouseId());
