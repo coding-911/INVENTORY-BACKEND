@@ -76,7 +76,7 @@ class JdbcProjectQueries implements ProjectQueries {
         }
         if (filter.tradeType() != null) {
             conditions.add("EXISTS (SELECT 1 FROM project.trade_documents d WHERE d.project_id = p.id"
-                    + " AND d.deleted_at IS NULL AND d.trade_type = :tradeType)");
+                    + " AND d.deleted_at IS NULL AND d.status <> 'CANCELLED' AND d.trade_type = :tradeType)");
             params.put("tradeType", filter.tradeType().name());
         }
         if (!filter.statuses().isEmpty()) {

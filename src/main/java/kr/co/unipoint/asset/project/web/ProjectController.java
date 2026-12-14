@@ -53,7 +53,7 @@ class ProjectController {
      * @param keyword 프로젝트명·코드에 들어 있는 글자
      * @param customerId 고객사
      * @param partnerId 고객사가 이 거래처이거나 이 거래처의 문서가 있는 프로젝트
-     * @param tradeType 이 구분의 문서가 있는 프로젝트
+     * @param tradeType 이 구분의 문서(취소·삭제 제외)가 있는 프로젝트. 홈 화면 집계의 프로젝트 수와 같은 기준(#96)
      * @param status 상태, 여러 개 가능
      * @param includeStock 스탁 프로젝트를 넣을지. 기본 true
      * @param pageable 정렬할 수 있는 항목: projectCode, projectName, createdAt. 기본 createdAt 내림차순

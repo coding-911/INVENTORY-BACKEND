@@ -133,13 +133,14 @@ class ProjectApiTest {
     }
 
     @Test
-    void 목록은_검색어_구분_상태_스탁_조건으로_찾는다() {
+    void 목록은_검색어_구분_상태_스탁_조건으로_찾고_구분은_취소된_문서를_세지_않는다() {
         String tag = ProjectFixtures.newTag("목록_");
         UUID purchase = fixtures.project("ACTIVE");
         UUID done = fixtures.project("COMPLETED");
         fixtures.set("projects", purchase, "project_name = '" + tag + "A'");
         fixtures.set("projects", done, "project_name = '" + tag + "B'");
         fixtures.document(purchase, fixtures.partner(true), "DRAFT", null);
+        fixtures.document(done, fixtures.partner(true), "CANCELLED", null);
 
         MvcTestResult byKeyword = fixtures.get(manager, BASE + "?keyword=" + tag + "&sort=projectName");
         MvcTestResult byType = fixtures.get(manager, BASE + "?keyword=" + tag + "&tradeType=PURCHASE");
