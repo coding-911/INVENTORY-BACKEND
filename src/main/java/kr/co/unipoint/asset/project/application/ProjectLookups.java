@@ -39,6 +39,13 @@ class ProjectLookups implements ProjectLookup {
     }
 
     @Override
+    public Optional<DocumentRef> lockDocument(UUID documentId) {
+        return documents
+                .findForShare(documentId)
+                .map(d -> new DocumentRef(d.id(), d.projectId(), d.tradeType().name()));
+    }
+
+    @Override
     public Optional<PricingDocument> lockForPricing(UUID documentId) {
         return documents
                 .findForShare(documentId)
