@@ -175,11 +175,44 @@ class AllocationApiTest {
                 .bodyJson()
                 .extractingPath("$.data.availableQuantity")
                 .isEqualTo(1);
-        assertThat(available)
+        MvcTestResult candidates = fixtures.get(operator, BASE + "/available/equipment?productId={id}", product);
+        assertThat(candidates).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat((String) read(candidates, "$.data.items[0].equipment.id")).isNotEqualTo(first);
+    }
+
+    @Test
+    void 배정할_수_있는_장비는_페이지로_주고_시리얼_일부로_찾는다() {
+        UUID product = fixtures.product(true);
+        String tag = newCode("AV");
+        fixtures.open(adjuster, product, location, 3, """
+                [{"serialNo":"%s-A"},{"serialNo":"%s-B"},{"serialNo":"%s-C"}]""".formatted(tag, tag, tag));
+
+        MvcTestResult page =
+                fixtures.get(operator, BASE + "/available/equipment?productId={id}&page=2&size=2", product);
+        assertThat(page).hasStatus(HttpStatus.OK);
+        assertThat(page).bodyJson().extractingPath("$.data.totalCount").isEqualTo(3);
+        assertThat(page).bodyJson().extractingPath("$.data.page").isEqualTo(2);
+        assertThat(page).bodyJson().extractingPath("$.data.items.length()").isEqualTo(1);
+        assertThat(page)
                 .bodyJson()
-                .extractingPath("$.data.equipment.length()")
-                .isEqualTo(1);
-        assertThat((String) read(available, "$.data.equipment[0].equipment.id")).isNotEqualTo(first);
+                .extractingPath("$.data.items[0].equipment.serialNo")
+                .isEqualTo(tag + "-C");
+
+        MvcTestResult found = fixtures.get(
+                operator, BASE + "/available/equipment?productId={id}&serialNo={s}", product, tag.toLowerCase() + "-b");
+        assertThat(found).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(found)
+                .bodyJson()
+                .extractingPath("$.data.items[0].location.id")
+                .isEqualTo(location.toString());
+
+        assertThat(fixtures.get(operator, BASE + "/available/equipment?productId={id}&serialNo=AB", product))
+                .bodyJson()
+                .extractingPath("$.data.errors[0].field")
+                .isEqualTo("serialNo");
+        assertThat(fixtures.get(operator, BASE + "/available?productId={id}", product))
+                .bodyJson()
+                .doesNotHavePath("$.data.equipment");
     }
 
     @Test

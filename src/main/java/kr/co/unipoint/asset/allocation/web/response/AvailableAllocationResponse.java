@@ -10,18 +10,16 @@ import kr.co.unipoint.asset.allocation.application.Refs.TradeLineRef;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 
 /**
- * 배정 가능 수량·장비. 자사 창고 정상 재고만 센다(INV-35).
+ * 배정 가능 수량. 자사 창고 정상 재고만 센다(INV-35). 배정할 수 있는 장비는 따로 페이지로 준다({@code GET /allocation/available/equipment}).
  *
  * @param availableQuantity 고른 소유(없으면 모든 소유)의 배정 가능 수량 합
  * @param owners 소유마다 정상 재고·배정·배정 가능 수량. 자사가 먼저
- * @param equipment 시리얼 제품이면 정상·배정되지 않은 장비(고른 소유만). 아니면 빈 목록
  * @param plannedCandidates 예정 배정할 수 있는 확정 매입·선발주 품목(창고 경유, 잔량 마감 전, 남은 잔량 있음). 오래된 문서부터
  */
 public record AvailableAllocationResponse(
         UUID productId,
         long availableQuantity,
         List<AvailableOwnerResponse> owners,
-        List<AvailableEquipmentResponse> equipment,
         List<PlannedCandidateResponse> plannedCandidates) {
 
     /**

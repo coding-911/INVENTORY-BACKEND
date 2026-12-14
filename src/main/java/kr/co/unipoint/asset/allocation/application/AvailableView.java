@@ -14,15 +14,10 @@ import kr.co.unipoint.asset.inventory.api.OwnerType;
  *
  * @param availableQuantity 고른 소유(없으면 모든 소유)의 배정 가능 수량 합
  * @param owners 소유마다 정상 재고·배정·배정 가능 수량
- * @param equipment 시리얼 제품이면 정상·배정되지 않은 장비(고른 소유만). 아니면 빈 목록
  * @param plannedCandidates 예정 배정할 수 있는 확정 발주·선발주 품목(창고 경유, 잔량 마감 전, 남은 잔량 있음). 오래된 문서부터
  */
 public record AvailableView(
-        UUID productId,
-        long availableQuantity,
-        List<Owner> owners,
-        List<Equipment> equipment,
-        List<PlannedCandidate> plannedCandidates) {
+        UUID productId, long availableQuantity, List<Owner> owners, List<PlannedCandidate> plannedCandidates) {
 
     /** @param availableQuantity 정상 재고 − 배정, 0 아래로 내려가지 않는다 */
     public record Owner(
@@ -40,6 +35,7 @@ public record AvailableView(
     public record PlannedCandidate(
             TradeLineRef tradeLine, ProjectRef project, int remainingQuantity, int plannedAllocated) {}
 
+    /** 배정할 수 있는 장비 하나(장비 후보 목록, 페이지). */
     public record Equipment(
             EquipmentRef equipment, OwnerType ownerType, PartnerRef ownerPartner, LocationRef location) {}
 }
