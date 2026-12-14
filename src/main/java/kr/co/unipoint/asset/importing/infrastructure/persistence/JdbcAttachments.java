@@ -40,4 +40,12 @@ class JdbcAttachments implements Attachments {
                 .param("actor", a.uploadedBy())
                 .update();
     }
+
+    @Override
+    public boolean detach(UUID id, UUID actorId) {
+        return jdbc.sql("""
+                        UPDATE importing.files SET deleted_at = now(), deleted_by = :actor
+                        WHERE id = :id AND deleted_at IS NULL
+                        """).param("id", id).param("actor", actorId).update() == 1;
+    }
 }

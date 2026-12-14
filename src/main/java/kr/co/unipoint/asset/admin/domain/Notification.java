@@ -27,6 +27,12 @@ public class Notification {
     /** 보증 만료가 30일 안에 들었다(#95). {@code STOCK_OPERATE} 권한자마다 간다. */
     public static final String WARRANTY_EXPIRING = "WARRANTY_EXPIRING";
 
+    /** 첨부 파일이 디스크에 없다(API 명세서 1.15). {@code AUDIT_VIEW} 권한자마다 간다. 대상은 그 첨부가 붙은 거래 문서. */
+    public static final String ATTACHMENT_MISSING = "ATTACHMENT_MISSING";
+
+    /** 대상 유형: 거래 문서(첨부). */
+    public static final String TARGET_TRADE_DOCUMENT = "TRADE_DOCUMENT";
+
     /** 대상 유형: 장비(보증). */
     public static final String TARGET_EQUIPMENT = "EQUIPMENT";
 
@@ -95,6 +101,12 @@ public class Notification {
     public static Notification allocationReleased(UUID recipient, UUID allocationId, String message) {
         return new Notification(
                 recipient, ALLOCATION_RELEASED, "배정이 자동으로 풀렸습니다", message, TARGET_ALLOCATION, allocationId);
+    }
+
+    /** 첨부 파일 없음 알림. 대상은 그 첨부가 붙은 거래 문서다. */
+    public static Notification attachmentMissing(UUID recipient, UUID documentId, String message) {
+        return new Notification(
+                recipient, ATTACHMENT_MISSING, "첨부 파일이 서버에 없습니다", message, TARGET_TRADE_DOCUMENT, documentId);
     }
 
     /** 보증 만료 알림. 한 대면 대상은 그 장비, 여러 대면 대상 없이 보증 목록을 연다. */

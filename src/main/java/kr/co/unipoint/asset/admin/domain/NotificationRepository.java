@@ -13,4 +13,8 @@ public interface NotificationRepository {
 
     /** 받는 사람의 읽지 않은 알림을 모두 읽음으로 바꾼다. @return 바꾼 수 */
     int markAllRead(UUID recipientUserId);
+
+    /** 같은 받는 사람·종류·대상·내용의 읽지 않은 알림이 있는지. 같은 문제를 열 때마다 다시 알리지 않으려고 쓴다. */
+    boolean existsByRecipientUserIdAndNotificationTypeAndTargetIdAndMessageAndReadAtIsNull(
+            UUID recipientUserId, String notificationType, UUID targetId, String message);
 }
