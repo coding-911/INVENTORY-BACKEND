@@ -3,6 +3,7 @@ package kr.co.unipoint.asset.common.web;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import kr.co.unipoint.asset.common.api.ApiResponse;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
@@ -32,6 +33,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
@@ -44,6 +47,9 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    /** 첨부 파일 한도 20MB({@code spring.servlet.multipart.max-file-size}와 같음). */
+    private static final long MAX_UPLOAD_BYTES = 20L * 1024 * 1024;
 
     private final IdempotencyKeyStore idempotencyKeys;
 
@@ -98,6 +104,20 @@ class GlobalExceptionHandler {
     @ExceptionHandler(MissingServletRequestParameterException.class)
     ResponseEntity<ApiResponse<ErrorDetail>> handleMissingParameter(MissingServletRequestParameterException e) {
         return validationFailed(List.of(new FieldViolation(e.getParameterName(), "REQUIRED", "값이 필요합니다")));
+    }
+
+    /** multipart 요청에 필수 부분이 없음. 예: 첨부 올리기의 {@code file}. */
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    ResponseEntity<ApiResponse<ErrorDetail>> handleMissingPart(MissingServletRequestPartException e) {
+        return validationFailed(List.of(new FieldViolation(e.getRequestPartName(), "REQUIRED", "값이 필요합니다")));
+    }
+
+    /**
+     * multipart 한도({@code spring.servlet.multipart}) 초과. 첨부 파일 한도 20MB({@code ck_files_3})와 같은 오류로 답한다(API 명세서 1.15).
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<ApiResponse<ErrorDetail>> handleMaxUploadSize(MaxUploadSizeExceededException e) {
+        return respond(ErrorCode.FILE_TOO_LARGE, null, null, List.of(), Map.of("maxBytes", MAX_UPLOAD_BYTES));
     }
 
     /** 필수 헤더가 없음. 예: 업무 동작의 {@code Idempotency-Key} (docs/api/api-spec.md 1.5). */

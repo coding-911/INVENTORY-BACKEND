@@ -41,6 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AllocationService {
 
     private static final String EQUIPMENT_UNIQUE = "ux_allocations_active_equipment";
+    private static final int MIN_SERIAL_LENGTH = 3;
 
     private final AllocationRepository allocations;
     private final AllocationEventRepository events;
@@ -92,6 +93,20 @@ public class AllocationService {
     @Transactional(readOnly = true)
     public AvailableView available(UUID productId, OwnerType ownerType, UUID ownerPartnerId) {
         return queries.findAvailable(productId, ownerType, ownerPartnerId);
+    }
+
+    /**
+     * 배정할 수 있는 장비(장비 후보). 시리얼 검색어는 3자 이상이어야 시리얼 인덱스(pg_trgm)를 타므로 1~2자면 400 {@code VALIDATION_FAILED}(장비 목록과
+     * 같음).
+     */
+    @Transactional(readOnly = true)
+    public Page<AvailableView.Equipment> availableEquipment(
+            UUID productId, OwnerType ownerType, UUID ownerPartnerId, String serialNo, Pageable pageable) {
+        String serial = serialNo == null || serialNo.isBlank() ? null : serialNo.strip();
+        if (serial != null && serial.codePointCount(0, serial.length()) < MIN_SERIAL_LENGTH) {
+            throw BusinessException.invalidField("serialNo", "SIZE", "시리얼은 3자 이상 넣어 주세요");
+        }
+        return queries.findAvailableEquipment(productId, ownerType, ownerPartnerId, serial, pageable);
     }
 
     /**

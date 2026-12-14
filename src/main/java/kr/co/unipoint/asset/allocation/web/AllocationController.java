@@ -19,6 +19,7 @@ import kr.co.unipoint.asset.allocation.web.response.AllocationPageResponse;
 import kr.co.unipoint.asset.allocation.web.response.AllocationResponse;
 import kr.co.unipoint.asset.allocation.web.response.AllocationResponseMapper;
 import kr.co.unipoint.asset.allocation.web.response.AvailableAllocationResponse;
+import kr.co.unipoint.asset.allocation.web.response.AvailableAllocationResponse.AvailableEquipmentResponse;
 import kr.co.unipoint.asset.common.api.ApiResponse;
 import kr.co.unipoint.asset.common.api.IdempotencyExecutor;
 import kr.co.unipoint.asset.common.api.PageResponse;
@@ -80,7 +81,7 @@ class AllocationController {
     }
 
     /**
-     * 그 제품의 자사 창고 정상 재고에서 배정할 수 있는 수량을 소유마다 주고, 시리얼 제품이면 정상·배정되지 않은 장비를 준다.
+     * 그 제품의 자사 창고 정상 재고에서 배정할 수 있는 수량을 소유마다 준다. 시리얼 제품의 장비 후보는 {@code /available/equipment}.
      *
      * @param ownerType 이 소유만. 없으면 모든 소유
      * @param ownerPartnerId 타사 소유면 이 업체만
@@ -91,6 +92,26 @@ class AllocationController {
             @RequestParam(required = false) OwnerType ownerType,
             @RequestParam(required = false) UUID ownerPartnerId) {
         return ApiResponse.ok(mapper.toResponse(service.available(productId, ownerType, ownerPartnerId)));
+    }
+
+    /**
+     * 배정할 수 있는 장비: 그 제품의 정상·자사 창고·활성 배정 없는 장비. 위치 코드·시리얼 순.
+     *
+     * @param ownerType 이 소유만. 없으면 모든 소유
+     * @param ownerPartnerId 타사 소유면 이 업체만
+     * @param serialNo 시리얼에 들어 있는 글자. 3자 이상(1~2자면 400)
+     * @param pageable 정렬은 받지 않는다
+     */
+    @GetMapping("/available/equipment")
+    ApiResponse<PageResponse<AvailableEquipmentResponse>> availableEquipment(
+            @RequestParam UUID productId,
+            @RequestParam(required = false) OwnerType ownerType,
+            @RequestParam(required = false) UUID ownerPartnerId,
+            @RequestParam(required = false) String serialNo,
+            @ParameterObject Pageable pageable) {
+        return ApiResponse.ok(
+                PageResponse.from(service.availableEquipment(productId, ownerType, ownerPartnerId, serialNo, pageable)
+                        .map(mapper::toResponse)));
     }
 
     /** 이력(오래된 것부터)을 넣는다. 없으면 404. */

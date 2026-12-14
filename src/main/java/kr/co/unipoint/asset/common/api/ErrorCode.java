@@ -101,6 +101,9 @@ public enum ErrorCode {
     LOAN_NO_PERMANENT_DELIVERY(HttpStatus.BAD_REQUEST, "원물 반환(③) 방식으로 빌린 장비는 납품할 수 없습니다. 임시 설치만 할 수 있습니다"),
     REVIEW_ALREADY_DECIDED(HttpStatus.BAD_REQUEST, "이미 처리된 승인·확인 요청입니다"),
     REVIEW_KIND_MISMATCH(HttpStatus.BAD_REQUEST, "승인 요청은 승인·반려로, 확인 요청은 확인으로 처리합니다"),
+    FILE_EMPTY(HttpStatus.BAD_REQUEST, "빈 파일은 올릴 수 없습니다"),
+    FILE_TOO_LARGE(HttpStatus.BAD_REQUEST, "파일은 20MB까지 올릴 수 있습니다"),
+    FILE_TYPE_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "PDF·JPG·PNG 파일만 올릴 수 있습니다"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다");
 
     private final HttpStatus status;

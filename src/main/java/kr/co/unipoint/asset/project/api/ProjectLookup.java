@@ -23,6 +23,9 @@ public interface ProjectLookup {
     /** 삭제되지 않은 거래 문서. */
     Optional<DocumentRef> findDocument(UUID documentId);
 
+    /** 삭제되지 않은 거래 문서 행을 공유 잠금(FOR SHARE)한다. 잠근 동안 문서 삭제가 기다린다. 호출하는 쪽 트랜잭션 안에서 부른다. */
+    Optional<DocumentRef> lockDocument(UUID documentId);
+
     /** @param tradeType {@code PURCHASE}·{@code SALES}·{@code PRE_ORDER} */
     record DocumentRef(UUID id, UUID projectId, String tradeType) {}
 
