@@ -138,8 +138,9 @@ class AttachmentController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, header.toString())
                 .header("X-Content-Type-Options", "nosniff")
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
-                // 올린 PDF가 브라우저에서 스크립트를 돌리거나 다른 곳을 부르지 못하게 한다.
-                .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                // 올린 PDF가 브라우저에서 스크립트를 돌리거나 다른 곳을 부르지 못하게 한다. 인라인 스타일만 허용해
+                // 브라우저가 이미지를 가운데 놓는 기본 보기가 깨지지 않게 한다(스크립트는 sandbox로 막혀 있다).
+                .header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
                 .body(opened.content());
     }
 

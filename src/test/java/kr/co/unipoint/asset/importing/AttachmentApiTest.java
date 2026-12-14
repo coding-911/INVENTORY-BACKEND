@@ -218,7 +218,8 @@ class AttachmentApiTest {
                 .contains("filename*=UTF-8''%EA%B2%AC%EC%A0%81%20%EC%84%9C.pdf");
         assertThat(inline).hasHeader("X-Content-Type-Options", "nosniff");
         assertThat(inline).hasHeader("Cache-Control", "private, no-store");
-        assertThat(inline).hasHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+        assertThat(inline)
+                .hasHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
 
         assertThat(content(editor, id, "attachment").getResponse().getHeader("Content-Disposition"))
                 .startsWith("attachment;");

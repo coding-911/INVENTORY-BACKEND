@@ -18,6 +18,8 @@ import kr.co.unipoint.asset.importing.domain.Attachments.NewAttachment;
 import kr.co.unipoint.asset.importing.domain.FileFormat;
 import kr.co.unipoint.asset.project.api.ProjectLookup;
 import kr.co.unipoint.asset.user.api.Auditors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -29,6 +31,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** 증빙 첨부 (#104, INV-86). 문서 상태·월 마감과 상관없이 붙인다(수량·금액이 아니므로). */
 @Service
 public class AttachmentService {
+
+    private static final Logger log = LoggerFactory.getLogger(AttachmentService.class);
 
     /** 파일당 최대 크기 20MB({@code ck_files_3}). */
     public static final long MAX_BYTES = 20L * 1024 * 1024;
@@ -152,6 +156,7 @@ public class AttachmentService {
         return storage.open(stored.storageKey())
                 .map(resource -> new OpenedAttachment(view, resource))
                 .orElseThrow(() -> {
+                    log.error("첨부 파일이 디스크에 없습니다: attachment={}, storageKey={}", id, stored.storageKey());
                     notifications.attachmentMissing(
                             auditors.auditorIds(),
                             view.target().id(),
