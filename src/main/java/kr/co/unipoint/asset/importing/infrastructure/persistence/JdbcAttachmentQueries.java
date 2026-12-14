@@ -10,6 +10,9 @@ import kr.co.unipoint.asset.importing.application.AttachmentView;
 import kr.co.unipoint.asset.importing.application.AttachmentView.AttachmentTarget;
 import kr.co.unipoint.asset.importing.application.AttachmentView.UserRef;
 import kr.co.unipoint.asset.importing.domain.AttachmentTargetType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -35,14 +38,22 @@ class JdbcAttachmentQueries implements AttachmentQueries {
     }
 
     @Override
-    public List<AttachmentView> findByTarget(AttachmentTargetType targetType, UUID targetId) {
-        return jdbc.sql(SELECT
-                        + " WHERE f.target_type = :type AND f.target_id = :target AND f.deleted_at IS NULL"
-                        + " ORDER BY f.uploaded_at, f.id")
+    public Page<AttachmentView> findByTarget(AttachmentTargetType targetType, UUID targetId, Pageable pageable) {
+        String where = " WHERE f.target_type = :type AND f.target_id = :target AND f.deleted_at IS NULL";
+        long total = jdbc.sql("SELECT count(*) FROM importing.files f" + where)
                 .param("type", targetType.name())
                 .param("target", targetId)
+                .query(Long.class)
+                .single();
+        List<AttachmentView> items = jdbc.sql(
+                        SELECT + where + " ORDER BY f.uploaded_at, f.id LIMIT :limit OFFSET :offset")
+                .param("type", targetType.name())
+                .param("target", targetId)
+                .param("limit", pageable.getPageSize())
+                .param("offset", pageable.getOffset())
                 .query(JdbcAttachmentQueries::view)
                 .list();
+        return new PageImpl<>(items, pageable, total);
     }
 
     @Override
