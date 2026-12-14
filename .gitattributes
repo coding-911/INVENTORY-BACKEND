@@ -10,5 +10,3 @@ gradlew text eol=lf
 docs/api/openapi.json text eol=lf
 
 *.jar binary
-# 서버(리눅스)에서 실행하는 스크립트는 늘 LF
-*.sh text eol=lf
