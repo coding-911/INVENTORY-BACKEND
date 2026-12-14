@@ -295,34 +295,61 @@ class JdbcAllocationQueries implements AllocationQueries {
                             Math.max(0, stock - allocated));
                 })
                 .list();
-        List<AvailableView.Equipment> equipment = jdbc.sql(
-                        """
-                        SELECT e.id, e.serial_no, e.owner_type, e.owner_partner_id, op.partner_name AS op_name,
-                               l.id AS l_id, l.location_code, l.location_name, l.location_type
-                        FROM equipment.equipment e
-                        JOIN warehouse.locations l ON l.id = e.current_location_id AND l.location_type = 'INTERNAL'
-                        LEFT JOIN partner.partners op ON op.id = e.owner_partner_id
-                        WHERE e.product_id = :productId AND e.status = 'IN_STOCK'
-                          AND NOT EXISTS (SELECT 1 FROM allocation.allocations a
-                                          WHERE a.equipment_id = e.id AND a.status = 'ACTIVE')
-                        """ + ownerConditions("e", ownerType, ownerPartnerId, params) + """
-                        ORDER BY l.location_code, e.serial_no NULLS LAST, e.id
-                        """)
-                .params(params)
-                .query((rs, n) -> new AvailableView.Equipment(
-                        new EquipmentRef(rs.getObject("id", UUID.class), rs.getString("serial_no")),
-                        OwnerType.valueOf(rs.getString("owner_type")),
-                        partner(rs, "owner_partner_id", "op_name"),
-                        new LocationRef(
-                                rs.getObject("l_id", UUID.class),
-                                rs.getString("location_code"),
-                                rs.getString("location_name"),
-                                rs.getString("location_type"))))
-                .list();
         long available = owners.stream()
                 .mapToLong(AvailableView.Owner::availableQuantity)
                 .sum();
-        return new AvailableView(productId, available, owners, equipment, plannedCandidates(productId));
+        return new AvailableView(productId, available, owners, plannedCandidates(productId));
+    }
+
+    @Override
+    public Page<AvailableView.Equipment> findAvailableEquipment(
+            UUID productId, OwnerType ownerType, UUID ownerPartnerId, String serialNo, Pageable pageable) {
+        Map<String, Object> params = new HashMap<>();
+        params.put("productId", productId);
+        String where = """
+                FROM equipment.equipment e
+                JOIN warehouse.locations l ON l.id = e.current_location_id AND l.location_type = 'INTERNAL'
+                LEFT JOIN partner.partners op ON op.id = e.owner_partner_id
+                WHERE e.product_id = :productId AND e.status = 'IN_STOCK'
+                  AND NOT EXISTS (SELECT 1 FROM allocation.allocations a
+                                  WHERE a.equipment_id = e.id AND a.status = 'ACTIVE')
+                """ + ownerConditions("e", ownerType, ownerPartnerId, params);
+        if (serialNo != null) {
+            where += " AND e.serial_no ILIKE :serialNo\n";
+            params.put("serialNo", "%" + likeEscape(serialNo) + "%");
+        }
+        long total = jdbc.sql("SELECT count(*) " + where)
+                .params(params)
+                .query(Long.class)
+                .single();
+        List<AvailableView.Equipment> items = total == 0
+                ? List.of()
+                : jdbc.sql("""
+                                SELECT e.id, e.serial_no, e.owner_type, e.owner_partner_id, op.partner_name AS op_name,
+                                       l.id AS l_id, l.location_code, l.location_name, l.location_type
+                                """ + where + """
+                                ORDER BY l.location_code, e.serial_no NULLS LAST, e.id
+                                LIMIT :limit OFFSET :offset
+                                """)
+                        .params(params)
+                        .param("limit", pageable.getPageSize())
+                        .param("offset", pageable.getOffset())
+                        .query((rs, n) -> new AvailableView.Equipment(
+                                new EquipmentRef(rs.getObject("id", UUID.class), rs.getString("serial_no")),
+                                OwnerType.valueOf(rs.getString("owner_type")),
+                                partner(rs, "owner_partner_id", "op_name"),
+                                new LocationRef(
+                                        rs.getObject("l_id", UUID.class),
+                                        rs.getString("location_code"),
+                                        rs.getString("location_name"),
+                                        rs.getString("location_type"))))
+                        .list();
+        return new PageImpl<>(items, pageable, total);
+    }
+
+    /** {@code ILIKE}에서 {@code %}·{@code _}·{@code \}를 글자 그대로 찾게 한다. */
+    private static String likeEscape(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     /** 확정 매입·선발주 문서의 창고 경유·마감 전·잔량 있는 품목과 그 품목의 활성 예정 배정. 품목은 {@code ix_trade_lines_product_id}로 찾는다. */

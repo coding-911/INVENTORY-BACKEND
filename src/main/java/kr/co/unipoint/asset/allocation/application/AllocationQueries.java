@@ -44,4 +44,12 @@ public interface AllocationQueries {
      * @param ownerPartnerId 타사 소유를 고를 때 소유 업체. null이면 그 구분의 모든 업체
      */
     AvailableView findAvailable(UUID productId, OwnerType ownerType, UUID ownerPartnerId);
+
+    /**
+     * 배정할 수 있는 장비: 그 제품의 정상(IN_STOCK)·자사 창고·활성 배정 없는 장비. 위치 코드·시리얼 순.
+     *
+     * @param serialNo 시리얼에 들어 있는 글자(대소문자 무시). null이면 모두
+     */
+    Page<AvailableView.Equipment> findAvailableEquipment(
+            UUID productId, OwnerType ownerType, UUID ownerPartnerId, String serialNo, Pageable pageable);
 }
