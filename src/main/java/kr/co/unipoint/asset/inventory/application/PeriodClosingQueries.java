@@ -16,16 +16,18 @@ public interface PeriodClosingQueries {
     /** 마감한 적이 있는 달. 달 순서. */
     List<Row> rows();
 
-    /** 마감·해제 이력. 달·시각 순서. */
-    List<PeriodEvent> events();
+    /**
+     * 한 달의 마감·해제 이력. 시각 순서.
+     *
+     * @param period {@code YYYY-MM}
+     */
+    List<ClosingEvent> events(String period);
 
     /** 끝나지 않은(준비·진행 중·승인 대기) 실사. 실사 번호 순서. */
     List<UnfinishedCount> unfinishedCounts();
 
     /** @param period {@code YYYY-MM} */
     record Row(String period, String status, OffsetDateTime closedAt, UserRef closedBy, int snapshotVersion) {}
-
-    record PeriodEvent(String period, ClosingEvent event) {}
 
     record UnfinishedCount(String countNo, LocalDate baseDate) {}
 }

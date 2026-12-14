@@ -2,7 +2,9 @@ package kr.co.unipoint.asset.inventory.application;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -15,12 +17,16 @@ import kr.co.unipoint.asset.admin.api.IntegrityChecks.RunResult;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.application.PeriodClosingQueries.Row;
+import kr.co.unipoint.asset.inventory.application.Refs.UserRef;
 import kr.co.unipoint.asset.inventory.domain.ClosingRecords;
 import kr.co.unipoint.asset.inventory.domain.InventoryRecords;
 import kr.co.unipoint.asset.inventory.domain.PeriodClosing;
 import kr.co.unipoint.asset.inventory.domain.PeriodClosingEvent;
 import kr.co.unipoint.asset.inventory.domain.PeriodClosingEventRepository;
 import kr.co.unipoint.asset.inventory.domain.PeriodClosingRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -58,55 +64,98 @@ public class PeriodClosingService {
         this.integrity = integrity;
     }
 
-    /** 기준일이 속한 달부터 이번 달까지, 최근 달부터. 기준일을 정하지 않았으면 달 목록이 비어 있다. */
+    /**
+     * 기준일이 속한 달부터 이번 달까지, 최근 달부터 한 페이지. 기준일을 정하지 않았으면 달 목록이 비어 있다. 달은 저장된 행이 아니라
+     * 기준일과 오늘로 정해지므로 그 범위에서 페이지를 자른다(정렬은 받지 않는다).
+     */
     @Transactional(readOnly = true)
-    public PeriodClosingOverview list() {
+    public PeriodClosingOverview list(Pageable pageable) {
         Optional<LocalDate> cutover = queries.cutoverDate();
         long openIntegrity = integrity.openCount();
         if (cutover.isEmpty()) {
-            return new PeriodClosingOverview(null, openIntegrity, List.of());
+            return new PeriodClosingOverview(null, openIntegrity, Page.empty(pageable));
         }
         YearMonth first = YearMonth.from(cutover.get());
         YearMonth current = YearMonth.now(clock);
-        Map<String, Row> rows = queries.rows().stream().collect(Collectors.toMap(Row::period, Function.identity()));
-        Map<String, List<PeriodClosingView.ClosingEvent>> eventsByPeriod = queries.events().stream()
-                .collect(Collectors.groupingBy(
-                        PeriodClosingQueries.PeriodEvent::period,
-                        Collectors.mapping(PeriodClosingQueries.PeriodEvent::event, Collectors.toList())));
-        Map<String, List<String>> countsByPeriod = queries.unfinishedCounts().stream()
+        long total = Math.max(0, ChronoUnit.MONTHS.between(first, current) + 1);
+        Map<String, Row> rows = rowsByPeriod();
+        Map<String, List<String>> counts = unfinishedCountsByPeriod();
+        List<PeriodClosingSummary> items = new ArrayList<>();
+        long end = Math.min(total, pageable.getOffset() + pageable.getPageSize());
+        for (long i = pageable.getOffset(); i < end; i++) {
+            YearMonth m = current.minusMonths(i);
+            PeriodState state = state(m, first, current, rows);
+            items.add(new PeriodClosingSummary(
+                    m.toString(),
+                    state.status(),
+                    state.closedAt(),
+                    state.closedBy(),
+                    state.snapshotVersion(),
+                    state.closable(),
+                    state.reopenable(),
+                    counts.getOrDefault(m.toString(), List.of()).size()));
+        }
+        return new PeriodClosingOverview(cutover.get(), openIntegrity, new PageImpl<>(items, pageable, total));
+    }
+
+    /** 한 달의 마감 상태와 이력·끝나지 않은 실사. 기준일이 속한 달부터 이번 달까지가 아니면 404. */
+    @Transactional(readOnly = true)
+    public PeriodClosingView get(YearMonth period) {
+        YearMonth first = queries.cutoverDate()
+                .map(YearMonth::from)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        YearMonth current = YearMonth.now(clock);
+        if (period.isBefore(first) || period.isAfter(current)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        String key = period.toString();
+        PeriodState state = state(period, first, current, rowsByPeriod());
+        return new PeriodClosingView(
+                key,
+                state.status(),
+                state.closedAt(),
+                state.closedBy(),
+                state.snapshotVersion(),
+                state.closable(),
+                state.reopenable(),
+                unfinishedCountsByPeriod().getOrDefault(key, List.of()),
+                queries.events(key));
+    }
+
+    private Map<String, Row> rowsByPeriod() {
+        return queries.rows().stream().collect(Collectors.toMap(Row::period, Function.identity()));
+    }
+
+    private Map<String, List<String>> unfinishedCountsByPeriod() {
+        return queries.unfinishedCounts().stream()
                 .collect(Collectors.groupingBy(
                         c -> YearMonth.from(c.baseDate()).toString(),
                         Collectors.mapping(PeriodClosingQueries.UnfinishedCount::countNo, Collectors.toList())));
-        List<PeriodClosingView> periods = new ArrayList<>();
-        for (YearMonth m = current; !m.isBefore(first); m = m.minusMonths(1)) {
-            String key = m.toString();
-            Row row = rows.get(key);
-            boolean closed = row != null && CLOSED.equals(row.status());
-            boolean previousClosed =
-                    m.equals(first) || isClosed(rows.get(m.minusMonths(1).toString()));
-            boolean nextClosed = isClosed(rows.get(m.plusMonths(1).toString()));
-            periods.add(new PeriodClosingView(
-                    key,
-                    closed ? CLOSED : "OPEN",
-                    closed ? row.closedAt() : null,
-                    closed ? row.closedBy() : null,
-                    row == null ? 0 : row.snapshotVersion(),
-                    !closed && m.isBefore(current) && previousClosed,
-                    closed && !nextClosed,
-                    countsByPeriod.getOrDefault(key, List.of()),
-                    eventsByPeriod.getOrDefault(key, List.of())));
-        }
-        return new PeriodClosingOverview(cutover.get(), openIntegrity, periods);
     }
 
-    /** 한 달의 마감 상태. 기준일이 속한 달부터 이번 달까지가 아니면 404. */
-    @Transactional(readOnly = true)
-    public PeriodClosingView get(YearMonth period) {
-        return list().periods().stream()
-                .filter(p -> p.period().equals(period.toString()))
-                .findFirst()
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    /** 마감은 끝난 달을 앞 달부터, 해제는 뒤 달부터 하나씩. */
+    private static PeriodState state(YearMonth m, YearMonth first, YearMonth current, Map<String, Row> rows) {
+        Row row = rows.get(m.toString());
+        boolean closed = row != null && CLOSED.equals(row.status());
+        boolean previousClosed =
+                m.equals(first) || isClosed(rows.get(m.minusMonths(1).toString()));
+        boolean nextClosed = isClosed(rows.get(m.plusMonths(1).toString()));
+        return new PeriodState(
+                closed ? CLOSED : "OPEN",
+                closed ? row.closedAt() : null,
+                closed ? row.closedBy() : null,
+                row == null ? 0 : row.snapshotVersion(),
+                !closed && m.isBefore(current) && previousClosed,
+                closed && !nextClosed);
     }
+
+    private record PeriodState(
+            String status,
+            OffsetDateTime closedAt,
+            UserRef closedBy,
+            int snapshotVersion,
+            boolean closable,
+            boolean reopenable) {}
 
     /**
      * 그달 말일까지의 원장 합계를 스냅샷으로 남기고 그달 날짜의 처리·취소를 막는다(INV-46·47). 수량과 금액을 함께 잠근다(#103).

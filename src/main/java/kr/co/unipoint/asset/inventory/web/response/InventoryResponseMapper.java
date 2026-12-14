@@ -4,6 +4,7 @@ import kr.co.unipoint.asset.common.api.CommonMapperConfig;
 import kr.co.unipoint.asset.inventory.application.CutoverView;
 import kr.co.unipoint.asset.inventory.application.LedgerLineView;
 import kr.co.unipoint.asset.inventory.application.PeriodClosingOverview;
+import kr.co.unipoint.asset.inventory.application.PeriodClosingSummary;
 import kr.co.unipoint.asset.inventory.application.PeriodClosingView;
 import kr.co.unipoint.asset.inventory.application.StockBalanceView;
 import kr.co.unipoint.asset.inventory.application.StockCountView;
@@ -29,5 +30,15 @@ public interface InventoryResponseMapper {
 
     PeriodClosingResponse toResponse(PeriodClosingView closing);
 
-    PeriodClosingListResponse toResponse(PeriodClosingOverview overview);
+    PeriodClosingSummaryResponse toResponse(PeriodClosingSummary summary);
+
+    default PeriodClosingListResponse toResponse(PeriodClosingOverview overview) {
+        return new PeriodClosingListResponse(
+                overview.cutoverDate(),
+                overview.openIntegrityCount(),
+                overview.periods().map(this::toResponse).getContent(),
+                overview.periods().getNumber() + 1,
+                overview.periods().getSize(),
+                overview.periods().getTotalElements());
+    }
 }
