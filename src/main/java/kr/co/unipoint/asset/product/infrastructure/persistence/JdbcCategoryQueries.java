@@ -2,20 +2,30 @@ package kr.co.unipoint.asset.product.infrastructure.persistence;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.SortColumns;
 import kr.co.unipoint.asset.product.application.CategoryQueries;
 import kr.co.unipoint.asset.product.application.CategoryView;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-/** {@code product.product_categories} 읽기. 품목군은 몇 개뿐이라 페이지가 없다. 순서가 같으면 코드 순. */
+/** {@code product.product_categories} 읽기. */
 @Component
 class JdbcCategoryQueries implements CategoryQueries {
 
     private static final String COLUMNS =
             "SELECT id, code, name, sort_order, is_active FROM product.product_categories WHERE deleted_at IS NULL\n";
+
+    /** 품목군 목록에서 정렬할 수 있는 항목 (API 목록 "품목군 목록"). */
+    static final SortColumns SORT =
+            new SortColumns(Map.of("sortOrder", "sort_order", "code", "code", "name", "name"), "id");
 
     private final JdbcClient jdbc;
 
@@ -24,16 +34,30 @@ class JdbcCategoryQueries implements CategoryQueries {
     }
 
     @Override
-    public List<CategoryView> findAll(Boolean active) {
-        if (active == null) {
-            return jdbc.sql(COLUMNS + "ORDER BY sort_order, code")
-                    .query(JdbcCategoryQueries::category)
-                    .list();
+    public Page<CategoryView> findPage(String keyword, Boolean active, Pageable pageable) {
+        String where = "";
+        Map<String, Object> params = new HashMap<>();
+        if (keyword != null) {
+            where += "AND (code ILIKE :pattern ESCAPE '\\' OR name ILIKE :pattern ESCAPE '\\')\n";
+            params.put("pattern", "%" + escapeLike(keyword) + "%");
         }
-        return jdbc.sql(COLUMNS + "AND is_active = :active ORDER BY sort_order, code")
-                .param("active", active)
-                .query(JdbcCategoryQueries::category)
-                .list();
+        if (active != null) {
+            where += "AND is_active = :active\n";
+            params.put("active", active);
+        }
+        long total = jdbc.sql("SELECT count(*) FROM product.product_categories WHERE deleted_at IS NULL\n" + where)
+                .params(params)
+                .query(Long.class)
+                .single();
+        List<CategoryView> items = total == 0
+                ? List.of()
+                : jdbc.sql(COLUMNS + where + SORT.orderBy(pageable.getSort()) + " LIMIT :limit OFFSET :offset")
+                        .params(params)
+                        .param("limit", pageable.getPageSize())
+                        .param("offset", pageable.getOffset())
+                        .query(JdbcCategoryQueries::category)
+                        .list();
+        return new PageImpl<>(items, pageable, total);
     }
 
     @Override
@@ -50,6 +74,10 @@ class JdbcCategoryQueries implements CategoryQueries {
                         "SELECT COALESCE(MAX(sort_order), 0) + 1 FROM product.product_categories WHERE deleted_at IS NULL")
                 .query(Integer.class)
                 .single();
+    }
+
+    private static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     private static CategoryView category(ResultSet rs, int rowNum) throws SQLException {
