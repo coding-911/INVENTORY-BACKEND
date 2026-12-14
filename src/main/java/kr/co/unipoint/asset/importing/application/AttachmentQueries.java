@@ -17,4 +17,9 @@ public interface AttachmentQueries {
     List<AttachmentView> findByContentHash(String contentHash);
 
     Optional<AttachmentView> findById(UUID id);
+
+    /** 떼지 않은 첨부와 그 위치 키. 열기·떼기에 쓴다. */
+    Optional<StoredAttachment> findStored(UUID id);
+
+    record StoredAttachment(AttachmentView view, String storageKey) {}
 }

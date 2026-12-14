@@ -72,6 +72,15 @@ class JdbcAttachmentQueries implements AttachmentQueries {
                 .optional();
     }
 
+    @Override
+    public Optional<StoredAttachment> findStored(UUID id) {
+        return jdbc.sql(SELECT.replace("SELECT f.id,", "SELECT f.storage_key, f.id,")
+                        + " WHERE f.id = :id AND f.deleted_at IS NULL")
+                .param("id", id)
+                .query((rs, n) -> new StoredAttachment(view(rs, n), rs.getString("storage_key")))
+                .optional();
+    }
+
     private static AttachmentView view(ResultSet rs, int rowNum) throws SQLException {
         return new AttachmentView(
                 rs.getObject("id", UUID.class),

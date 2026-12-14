@@ -11,6 +11,9 @@ public interface Attachments {
     /** 첨부 행을 넣는다. 첨부는 올린 뒤 바뀌지 않는다(INV-86). */
     void insert(NewAttachment attachment);
 
+    /** 뗀다(소프트 삭제). 이미 뗐으면 바꾸지 않는다. @return 뗐으면 true */
+    boolean detach(UUID id, UUID actorId);
+
     /**
      * @param id 앱에서 만든 UUID v7(저장 경로에도 쓴다)
      * @param storageKey 최상위 폴더 기준 상대 경로

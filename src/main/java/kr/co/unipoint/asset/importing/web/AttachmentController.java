@@ -3,6 +3,7 @@ package kr.co.unipoint.asset.importing.web;
 import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
@@ -12,19 +13,25 @@ import kr.co.unipoint.asset.common.api.ApiResponse;
 import kr.co.unipoint.asset.common.api.IdempotencyExecutor;
 import kr.co.unipoint.asset.common.api.PageResponse;
 import kr.co.unipoint.asset.importing.application.AttachmentService;
+import kr.co.unipoint.asset.importing.application.AttachmentService.OpenedAttachment;
 import kr.co.unipoint.asset.importing.application.UploadCommand;
 import kr.co.unipoint.asset.importing.domain.AttachmentTargetType;
 import kr.co.unipoint.asset.importing.web.response.AttachmentResponse;
 import kr.co.unipoint.asset.importing.web.response.ImportingResponseMapper;
 import kr.co.unipoint.asset.user.api.LoginUser;
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -106,6 +113,51 @@ class AttachmentController {
                 request,
                 () -> ResponseEntity.status(HttpStatus.CREATED)
                         .body(ApiResponse.created(mapper.toResponse(service.upload(command, user.id()), canOpen))));
+    }
+
+    /**
+     * 첨부 파일 내용(열기·내려받기, INV-86). 공통 응답 틀 대신 파일 자체를 보낸다(오류는 공통 틀). 올린 본인이라도 {@code COST_VIEW}가 없으면 403. 떼어
+     * 냈거나 대상 문서가 없거나 삭제됐으면 404. 디스크에 파일이 없으면 500 {@code INTERNAL_ERROR}이고 감사 권한자에게 알림({@code
+     * ATTACHMENT_MISSING})이 간다.
+     *
+     * @param disposition {@code inline}(기본, 브라우저에서 미리 보기) 또는 {@code attachment}(내려받기)
+     */
+    @GetMapping("/{id}/content")
+    @PreAuthorize("hasAuthority('COST_VIEW')")
+    ResponseEntity<Resource> content(
+            @PathVariable UUID id, @RequestParam(defaultValue = "inline") Disposition disposition) {
+        OpenedAttachment opened = service.open(id);
+        ContentDisposition header = (disposition == Disposition.attachment
+                        ? ContentDisposition.attachment()
+                        : ContentDisposition.inline())
+                .filename(opened.view().originalName(), StandardCharsets.UTF_8)
+                .build();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(opened.view().contentType()))
+                .contentLength(opened.view().sizeBytes())
+                .header(HttpHeaders.CONTENT_DISPOSITION, header.toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                // 올린 PDF가 브라우저에서 스크립트를 돌리거나 다른 곳을 부르지 못하게 한다.
+                .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                .body(opened.content());
+    }
+
+    /**
+     * 첨부를 뗀다(#104). 소프트 삭제이고 되돌리지 않는다(잘못 떼면 다시 올린다). 디스크 파일은 지우지 않는다. 문서 상태·월 마감과 상관없다. 첨부는 올린 뒤 바뀌지
+     * 않아 {@code version}이 없고(1.6의 예외), 다시 보내면 404라 중복 요청 키도 받지 않는다. 없거나 이미 뗐거나 대상 문서가 없거나 삭제됐으면 404.
+     */
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('DOCUMENT_MANAGE')")
+    ApiResponse<Void> detach(@AuthenticationPrincipal LoginUser user, @PathVariable UUID id) {
+        service.detach(id, user.id());
+        return ApiResponse.ok(null);
+    }
+
+    /** 열기 방식. 소문자는 HTTP 헤더 값과 같게 쓰려는 것이다. */
+    enum Disposition {
+        inline,
+        attachment
     }
 
     private static byte[] bytes(MultipartFile file) {

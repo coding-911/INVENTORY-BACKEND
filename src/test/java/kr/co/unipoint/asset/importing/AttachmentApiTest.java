@@ -11,6 +11,8 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import kr.co.unipoint.asset.support.StockFixtures;
 import kr.co.unipoint.asset.support.TestLogins;
@@ -202,6 +204,78 @@ class AttachmentApiTest {
     }
 
     @Test
+    void 열기는_COST_VIEW만이고_파일을_보안_헤더와_함께_보낸다() throws Exception {
+        byte[] content = pdf();
+        UUID id =
+                UUID.fromString(id(upload(editor, UUID.randomUUID(), file("견적 서.pdf", content), document, null, null)));
+
+        MvcTestResult inline = content(editor, id, null);
+        assertThat(inline).hasStatus(HttpStatus.OK);
+        assertThat(inline.getResponse().getContentAsByteArray()).isEqualTo(content);
+        assertThat(inline).hasHeader("Content-Type", "application/pdf");
+        assertThat(inline.getResponse().getHeader("Content-Disposition"))
+                .startsWith("inline;")
+                .contains("filename*=UTF-8''%EA%B2%AC%EC%A0%81%20%EC%84%9C.pdf");
+        assertThat(inline).hasHeader("X-Content-Type-Options", "nosniff");
+        assertThat(inline).hasHeader("Cache-Control", "private, no-store");
+        assertThat(inline).hasHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+
+        assertThat(content(editor, id, "attachment").getResponse().getHeader("Content-Disposition"))
+                .startsWith("attachment;");
+        assertThat(code(content(editor, id, "other"))).isEqualTo("VALIDATION_FAILED");
+
+        // 올린 사람이어도 COST_VIEW가 없으면 못 연다(INV-86).
+        Cookie uploaderWithoutCost = logins.loginWithPermissions("DOCUMENT_MANAGE");
+        assertThat(content(uploaderWithoutCost, id, null)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(content(editor, UUID.randomUUID(), null)).hasStatus(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void 떼면_목록에서_빠지고_열_수_없으며_파일은_디스크에_남는다() throws Exception {
+        UUID id = UUID.fromString(id(upload(editor, UUID.randomUUID(), file("뗄.pdf", pdf()), document, null, null)));
+        String key = storageKey(id);
+
+        Cookie viewer = logins.loginWithPermissions("COST_VIEW");
+        assertThat(detach(viewer, id)).hasStatus(HttpStatus.FORBIDDEN);
+
+        assertThat(detach(editor, id)).hasStatus(HttpStatus.OK);
+        assertThat(fixtures.get(editor, ATTACHMENTS + "?targetType=TRADE_DOCUMENT&targetId={id}", document))
+                .bodyJson()
+                .extractingPath("$.data.totalCount")
+                .isEqualTo(0);
+        assertThat(content(editor, id, null)).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(detach(editor, id)).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(jdbc.sql("SELECT deleted_by FROM importing.files WHERE id = :id")
+                        .param("id", id)
+                        .query(UUID.class)
+                        .single())
+                .isEqualTo(logins.idOf(editor));
+        assertThat(Files.exists(ROOT.resolve(key))).isTrue();
+
+        assertThat(detach(editor, UUID.randomUUID())).hasStatus(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void 디스크에_파일이_없으면_500이고_감사_권한자에게_한_번만_알린다() throws Exception {
+        UUID id = UUID.fromString(id(upload(editor, UUID.randomUUID(), file("사라진.pdf", pdf()), document, null, null)));
+        Files.delete(ROOT.resolve(storageKey(id)));
+        UUID auditor = logins.idOf(logins.loginWithPermissions("AUDIT_VIEW"));
+
+        assertThat(code(content(editor, id, null))).isEqualTo("INTERNAL_ERROR");
+        assertThat(content(editor, id, null)).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+
+        List<Map<String, Object>> alerts =
+                jdbc.sql("""
+                        SELECT target_type, target_id, message FROM admin.notifications
+                        WHERE recipient_user_id = :user AND notification_type = 'ATTACHMENT_MISSING'
+                        """).param("user", auditor).query().listOfRows();
+        assertThat(alerts).hasSize(1);
+        assertThat(alerts.getFirst().get("target_type")).isEqualTo("TRADE_DOCUMENT");
+        assertThat(alerts.getFirst().get("target_id")).isEqualTo(document);
+        assertThat((String) alerts.getFirst().get("message")).contains("사라진.pdf");
+    }
+
+    @Test
     void 같은_내용이_붙어_있으면_확인을_받고_확인하면_별도_파일로_저장한다() {
         byte[] content = pdf();
         UUID first =
@@ -266,6 +340,26 @@ class AttachmentApiTest {
         }
         request.cookie(session).with(xsrf()).header("Idempotency-Key", key.toString());
         return mvc.perform(request);
+    }
+
+    private MvcTestResult content(Cookie session, UUID id, String disposition) {
+        String uri = ATTACHMENTS + "/" + id + "/content" + (disposition == null ? "" : "?disposition=" + disposition);
+        return mvc.get().uri(uri).cookie(session).exchange();
+    }
+
+    private MvcTestResult detach(Cookie session, UUID id) {
+        return mvc.delete()
+                .uri(ATTACHMENTS + "/{id}", id)
+                .cookie(session)
+                .with(TestLogins.xsrf())
+                .exchange();
+    }
+
+    private String storageKey(UUID id) {
+        return jdbc.sql("SELECT storage_key FROM importing.files WHERE id = :id")
+                .param("id", id)
+                .query(String.class)
+                .single();
     }
 
     private static MockMultipartFile file(String name, byte[] content) {

@@ -7,8 +7,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Optional;
 import kr.co.unipoint.asset.importing.application.AttachmentStorage;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
 /**
@@ -47,6 +50,12 @@ class DiskAttachmentStorage implements AttachmentStorage {
         } catch (IOException e) {
             throw new UncheckedIOException("첨부 파일을 쓰지 못했습니다: " + storageKey, e);
         }
+    }
+
+    @Override
+    public Optional<Resource> open(String storageKey) {
+        Path path = resolve(storageKey);
+        return Files.isRegularFile(path) ? Optional.of(new FileSystemResource(path)) : Optional.empty();
     }
 
     @Override

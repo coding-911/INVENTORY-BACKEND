@@ -8,13 +8,17 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import kr.co.unipoint.asset.admin.api.Notifications;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
+import kr.co.unipoint.asset.importing.application.AttachmentQueries.StoredAttachment;
 import kr.co.unipoint.asset.importing.domain.AttachmentTargetType;
 import kr.co.unipoint.asset.importing.domain.Attachments;
 import kr.co.unipoint.asset.importing.domain.Attachments.NewAttachment;
 import kr.co.unipoint.asset.importing.domain.FileFormat;
 import kr.co.unipoint.asset.project.api.ProjectLookup;
+import kr.co.unipoint.asset.user.api.Auditors;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -38,6 +42,8 @@ public class AttachmentService {
     private final AttachmentQueries queries;
     private final AttachmentStorage storage;
     private final ProjectLookup projects;
+    private final Notifications notifications;
+    private final Auditors auditors;
     private final Clock clock;
 
     AttachmentService(
@@ -45,11 +51,15 @@ public class AttachmentService {
             AttachmentQueries queries,
             AttachmentStorage storage,
             ProjectLookup projects,
+            Notifications notifications,
+            Auditors auditors,
             Clock clock) {
         this.attachments = attachments;
         this.queries = queries;
         this.storage = storage;
         this.projects = projects;
+        this.notifications = notifications;
+        this.auditors = auditors;
         this.clock = clock;
     }
 
@@ -130,6 +140,44 @@ public class AttachmentService {
                 actorId));
         return queries.findById(id).orElseThrow();
     }
+
+    /**
+     * 첨부 파일 내용(열기·내려받기). 떼어 냈거나 대상 문서가 없거나 삭제됐으면 404. 디스크에 파일이 없으면 감사 권한자에게 알리고({@code ATTACHMENT_MISSING})
+     * 500 {@code INTERNAL_ERROR}. 알림을 남기려고 트랜잭션 없이 읽는다(실패해도 알림은 저장된다).
+     */
+    public OpenedAttachment open(UUID id) {
+        StoredAttachment stored = queries.findStored(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        AttachmentView view = stored.view();
+        requireTarget(view.target().type(), view.target().id(), false);
+        return storage.open(stored.storageKey())
+                .map(resource -> new OpenedAttachment(view, resource))
+                .orElseThrow(() -> {
+                    notifications.attachmentMissing(
+                            auditors.auditorIds(),
+                            view.target().id(),
+                            "%s에 붙은 \"%s\" 파일을 찾을 수 없습니다. 백업에서 복구해 주세요"
+                                    .formatted(view.target().label(), view.originalName()));
+                    return new BusinessException(ErrorCode.INTERNAL_ERROR);
+                });
+    }
+
+    /**
+     * 첨부를 뗀다(#104). 소프트 삭제이고 되돌리지 않는다. 디스크 파일은 지우지 않는다(영구 보관). 문서 상태·월 마감과 상관없다. 없거나 이미 뗐거나 대상 문서가
+     * 없거나 삭제됐으면 404(문서 행을 공유 잠금해 떼는 동안 삭제와 겹치지 않게 한다).
+     */
+    @Transactional
+    public void detach(UUID id, UUID actorId) {
+        AttachmentView view = queries.findStored(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND))
+                .view();
+        requireTarget(view.target().type(), view.target().id(), true);
+        if (!attachments.detach(id, actorId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+    }
+
+    /** 열기 결과. {@code content}는 디스크 파일을 스트림으로 내준다. */
+    public record OpenedAttachment(AttachmentView view, Resource content) {}
 
     private void requireTarget(AttachmentTargetType targetType, UUID targetId, boolean lock) {
         boolean exists = switch (targetType) {
