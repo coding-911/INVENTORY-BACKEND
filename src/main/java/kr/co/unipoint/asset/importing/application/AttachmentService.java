@@ -31,6 +31,9 @@ public class AttachmentService {
 
     static final String FILE_DUPLICATE = "FILE_DUPLICATE";
 
+    /** {@code importing.files.original_name} 길이. */
+    static final int MAX_NAME_LENGTH = 300;
+
     private final Attachments attachments;
     private final AttachmentQueries queries;
     private final AttachmentStorage storage;
@@ -58,7 +61,7 @@ public class AttachmentService {
     }
 
     /**
-     * 검사 순서: 크기(400 {@code FILE_EMPTY}·{@code FILE_TOO_LARGE}) → 형식(400 {@code FILE_TYPE_NOT_ALLOWED}) → 대상(404, 문서 행을
+     * 검사 순서: 크기(400 {@code FILE_EMPTY}·{@code FILE_TOO_LARGE}) → 이름 길이(400 {@code VALIDATION_FAILED}, 300자) → 형식(400 {@code FILE_TYPE_NOT_ALLOWED}) → 대상(404, 문서 행을
      * 공유 잠금해 붙이는 동안 삭제를 막는다) → 같은 내용(400 {@code CONFIRMATION_REQUIRED}, 확인하면 계속). 파일을 먼저 쓰고 행을 넣으며, 트랜잭션이
      * 롤백되면 쓴 파일을 지운다.
      */
@@ -70,6 +73,9 @@ public class AttachmentService {
         }
         if (content.length > MAX_BYTES) {
             throw new BusinessException(ErrorCode.FILE_TOO_LARGE, Map.of("maxBytes", MAX_BYTES));
+        }
+        if (command.originalName().length() > MAX_NAME_LENGTH) {
+            throw BusinessException.invalidField("file", "Size", "파일 이름은 %d자까지 쓸 수 있습니다".formatted(MAX_NAME_LENGTH));
         }
         FileFormat format = FileFormat.detect(command.originalName(), content)
                 .orElseThrow(() -> new BusinessException(
