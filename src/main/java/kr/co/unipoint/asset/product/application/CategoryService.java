@@ -1,12 +1,13 @@
 package kr.co.unipoint.asset.product.application;
 
-import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.product.domain.Category;
 import kr.co.unipoint.asset.product.domain.CategoryRepository;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,9 +25,17 @@ public class CategoryService {
         this.queries = queries;
     }
 
+    /** @param keyword 앞뒤 공백을 빼고, 비어 있으면 조건이 없다 */
     @Transactional(readOnly = true)
-    public List<CategoryView> list(Boolean active) {
-        return queries.findAll(active);
+    public Page<CategoryView> list(String keyword, Boolean active, Pageable pageable) {
+        String trimmed = keyword == null || keyword.isBlank() ? null : keyword.strip();
+        return queries.findPage(trimmed, active, pageable);
+    }
+
+    /** 삭제된 품목군은 404. */
+    @Transactional(readOnly = true)
+    public CategoryView get(UUID id) {
+        return queries.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 
     /**

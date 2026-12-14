@@ -135,11 +135,8 @@ class CategoryUpdateDeleteApiTest {
                         .query(Boolean.class)
                         .single())
                 .isTrue();
-        assertThat(mvc.get().uri("/api/v1/product/category").cookie(manager).exchange())
-                .bodyJson()
-                .extractingPath("$.data[*].id")
-                .asArray()
-                .doesNotContain(id.toString());
+        assertThat(mvc.get().uri("/api/v1/product/category/{id}", id).cookie(manager))
+                .hasStatus(HttpStatus.NOT_FOUND);
         MvcTestResult again = mvc.post()
                 .uri("/api/v1/product/category")
                 .cookie(manager)

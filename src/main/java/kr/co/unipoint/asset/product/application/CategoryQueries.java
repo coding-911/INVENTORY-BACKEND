@@ -1,14 +1,20 @@
 package kr.co.unipoint.asset.product.application;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 /** 품목군 화면 조회. 구현은 {@code infrastructure/persistence}. */
 public interface CategoryQueries {
 
-    /** 표시 순서(sortOrder) 순, 삭제된 것은 뺀다. {@code active}가 null이면 사용 중인 것과 중지된 것 모두. */
-    List<CategoryView> findAll(Boolean active);
+    /**
+     * 삭제된 것은 뺀다.
+     *
+     * @param keyword 코드·이름에 들어 있는 글자(대소문자 무시). null이면 모두
+     * @param active null이면 사용 중인 것과 중지된 것 모두
+     */
+    Page<CategoryView> findPage(String keyword, Boolean active, Pageable pageable);
 
     /** 삭제된 것은 없다고 본다. */
     Optional<CategoryView> findById(UUID id);

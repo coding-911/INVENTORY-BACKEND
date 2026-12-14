@@ -24,6 +24,7 @@ API 171개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | product | 제품 목록 | GET | `/api/v1/product` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e5815281c6ea56861a7f22) |
 | product | 제품 등록 | POST | `/api/v1/product` | `PRODUCT_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581bfb5b5ca6688e79ff0) |
 | product | 품목군 목록 | GET | `/api/v1/product/category` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e58171a1d3f727dbee00d7) |
+| product | 품목군 조회 | GET | `/api/v1/product/category/{id}` | 모두 |  |  |  | [열기](https://app.notion.com/p/436b82ca31e58169ab6af54c63a27a3b) |
 | product | 품목군 추가 | POST | `/api/v1/product/category` | `MASTER_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581f4a07ef2a60c9103cf) |
 | product | 품목군 수정 (이름·순서·사용 여부) | PATCH | `/api/v1/product/category/{id}` | `MASTER_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581338cefd75249c8cf47) |
 | product | 품목군 삭제 | DELETE | `/api/v1/product/category/{id}` | `MASTER_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e5812297c1cc28b322b7c6) |
@@ -89,6 +90,7 @@ API 171개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | inventory | 초기 재고 넣기 | POST | `/api/v1/inventory/opening` | `STOCK_ADJUST` |  | ✓ | INV-58, INV-60 | [열기](https://app.notion.com/p/421b82ca31e58137aedee31705e33b4b) |
 | inventory | 초기 재고 정정 | POST | `/api/v1/inventory/opening/{transactionId}/correction` | `STOCK_ADJUST` |  | ✓ | INV-10, INV-11, INV-58 | [열기](https://app.notion.com/p/42cb82ca31e58139b709c41c9cf2b6ea) |
 | inventory | 월 마감 목록 | GET | `/api/v1/inventory/period-closing` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581aaa06bfc1f65a8d51b) |
+| inventory | 월 마감 조회 | GET | `/api/v1/inventory/period-closing/{period}` | 모두 |  |  |  | [열기](https://app.notion.com/p/436b82ca31e5811c82adccf28289e999) |
 | inventory | 월 마감 하기 | POST | `/api/v1/inventory/period-closing/{period}/close` | `CLOSING` |  | ✓ | INV-46, INV-47, INV-49, INV-78 | [열기](https://app.notion.com/p/421b82ca31e581c5b5a4e40838092c76) |
 | inventory | 월 마감 해제 | POST | `/api/v1/inventory/period-closing/{period}/reopen` | `CLOSING` |  | ✓ |  | [열기](https://app.notion.com/p/421b82ca31e58188bea5cb6acbc03fb3) |
 | inventory | 재고 목록 | GET | `/api/v1/inventory/stock` | 모두 |  |  | INV-01, INV-02 | [열기](https://app.notion.com/p/421b82ca31e581139e11d95d3ff22c03) |

@@ -55,20 +55,20 @@ class JdbcPeriodClosingQueries implements PeriodClosingQueries {
     }
 
     @Override
-    public List<PeriodEvent> events() {
+    public List<ClosingEvent> events(String period) {
         return jdbc.sql("""
-                        SELECT e.period, e.action, e.reason, e.acted_by, u.name AS acted_by_name, e.acted_at
+                        SELECT e.action, e.reason, e.acted_by, u.name AS acted_by_name, e.acted_at
                         FROM inventory.period_closing_events e
                         LEFT JOIN auth.users u ON u.id = e.acted_by
-                        ORDER BY e.period, e.acted_at, e.id
+                        WHERE e.period = :period
+                        ORDER BY e.acted_at, e.id
                         """)
-                .query((rs, n) -> new PeriodEvent(
-                        rs.getString("period"),
-                        new ClosingEvent(
-                                rs.getString("action"),
-                                rs.getString("reason"),
-                                user(rs, "acted_by", "acted_by_name"),
-                                seoul(rs.getObject("acted_at", OffsetDateTime.class)))))
+                .param("period", period)
+                .query((rs, n) -> new ClosingEvent(
+                        rs.getString("action"),
+                        rs.getString("reason"),
+                        user(rs, "acted_by", "acted_by_name"),
+                        seoul(rs.getObject("acted_at", OffsetDateTime.class))))
                 .list();
     }
 

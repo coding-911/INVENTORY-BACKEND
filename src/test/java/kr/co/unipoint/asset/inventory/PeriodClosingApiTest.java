@@ -144,6 +144,32 @@ class PeriodClosingApiTest {
     }
 
     @Test
+    @Order(1)
+    void 달_목록은_최근_달부터_페이지로_주고_달_상세는_범위_밖이면_404() {
+        YearMonth current = YearMonth.now(java.time.ZoneId.of("Asia/Seoul"));
+        long months = java.time.temporal.ChronoUnit.MONTHS.between(first, current) + 1;
+
+        MvcTestResult page = fixtures.get(closer, BASE + "?page=1&size=1");
+        assertThat(page).hasStatus(HttpStatus.OK);
+        assertThat(page).bodyJson().extractingPath("$.data.totalCount").isEqualTo((int) months);
+        assertThat(page).bodyJson().extractingPath("$.data.items.length()").isEqualTo(1);
+        assertThat(page).bodyJson().extractingPath("$.data.items[0].period").isEqualTo(current.toString());
+        assertThat(page).bodyJson().extractingPath("$.data.cutoverDate").isEqualTo(cutover.toString());
+        assertThat(page).bodyJson().doesNotHavePath("$.data.items[0].events");
+
+        MvcTestResult last = fixtures.get(closer, BASE + "?page=" + months + "&size=1");
+        assertThat(last).bodyJson().extractingPath("$.data.items[0].period").isEqualTo(first.toString());
+
+        assertThat(fixtures.get(closer, BASE + "/" + first))
+                .bodyJson()
+                .extractingPath("$.data.period")
+                .isEqualTo(first.toString());
+        assertThat(fixtures.get(closer, BASE + "/" + first.minusMonths(1))).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(fixtures.get(closer, BASE + "/" + current.plusMonths(1))).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(fixtures.get(closer, BASE + "/2026-13")).hasStatus(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
     @Order(2)
     void INV49_그달_기준일의_실사가_끝나지_않았으면_마감할_수_없다() {
         String countNo = newCode("SC-");
@@ -156,10 +182,15 @@ class PeriodClosingApiTest {
                 .query(UUID.class)
                 .single();
         try {
-            MvcTestResult list = fixtures.get(closer, BASE);
-            assertThat(read(list, "$.data.periods[?(@.period=='%s')].unfinishedCountNos[*]".formatted(first))
+            MvcTestResult list = fixtures.get(closer, BASE + "?size=200");
+            assertThat(read(list, "$.data.items[?(@.period=='%s')].unfinishedStockCounts".formatted(first))
                             .toString())
-                    .contains(countNo);
+                    .isEqualTo("[1]");
+            MvcTestResult detail = fixtures.get(closer, BASE + "/" + first);
+            assertThat(detail)
+                    .bodyJson()
+                    .extractingPath("$.data.unfinishedCountNos[0]")
+                    .isEqualTo(countNo);
 
             MvcTestResult result = close(first);
             assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
@@ -208,7 +239,13 @@ class PeriodClosingApiTest {
                 fixtures.opening(adjuster, cutover, fixtures.product(false), location, "AVAILABLE", 1, null);
         assertThat(posting).bodyJson().extractingPath("$.code").isEqualTo("PERIOD_CLOSED");
         assertThat((String) read(close(first), "$.data.details.reason")).isEqualTo("ALREADY_CLOSED");
-        assertThat(read(fixtures.get(closer, BASE), "$.data.periods[?(@.period=='%s')].status".formatted(first))
+        assertThat(fixtures.get(closer, BASE + "/" + first))
+                .bodyJson()
+                .extractingPath("$.data.status")
+                .isEqualTo("CLOSED");
+        assertThat(read(
+                                fixtures.get(closer, BASE + "?size=200"),
+                                "$.data.items[?(@.period=='%s')].status".formatted(first))
                         .toString())
                 .contains("CLOSED");
     }
