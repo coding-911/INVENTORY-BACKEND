@@ -10,6 +10,7 @@ import kr.co.unipoint.asset.inventory.api.StockCondition;
  *
  * @param keyword Item Code·제품명에 들어 있는 글자(대소문자 무시)
  * @param includeZero 수량 0인 줄도 보일지
+ * @param internalOnly 자사 창고 위치만(창고 재고, 13.4). 홈 품목군 카드와 같은 범위
  */
 public record StockFilter(
         UUID productId,
@@ -20,7 +21,8 @@ public record StockFilter(
         OwnerType ownerType,
         UUID ownerPartnerId,
         String keyword,
-        boolean includeZero) {
+        boolean includeZero,
+        boolean internalOnly) {
 
     public StockFilter {
         keyword = keyword == null || keyword.isBlank() ? null : keyword.strip();

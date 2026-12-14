@@ -123,6 +123,42 @@ class StockReadApiTest {
     }
 
     @Test
+    void 자사_창고만_보면_외부_위치_재고를_뺀다() {
+        UUID product = fixtures.product(false);
+        fixtures.open(adjuster, product, fixtures.internalLocation(), 3, null);
+        // 외부 위치 재고는 원장 없이 넣고 끝나면 지운다(남으면 정합성 점검이 다른 테스트의 마감을 막는다).
+        UUID external = jdbc.sql("""
+                        INSERT INTO inventory.stock_balances (product_id, location_id, stock_condition, owner_type, quantity)
+                        VALUES (:product, :location, 'IN_REPAIR', 'OWN', 2) RETURNING id
+                        """)
+                .param("product", product)
+                .param("location", fixtures.externalLocation("REPAIR"))
+                .query(UUID.class)
+                .single();
+        try {
+            MvcTestResult all = fixtures.get(viewer, "/api/v1/inventory/stock?productId={id}&groupBy=PRODUCT", product);
+            MvcTestResult internal = fixtures.get(
+                    viewer, "/api/v1/inventory/stock?productId={id}&groupBy=PRODUCT&internalOnly=true", product);
+            MvcTestResult rows =
+                    fixtures.get(viewer, "/api/v1/inventory/stock?productId={id}&internalOnly=true", product);
+
+            assertThat(all)
+                    .bodyJson()
+                    .extractingPath("$.data.items[0].quantity")
+                    .isEqualTo(5);
+            assertThat(internal)
+                    .bodyJson()
+                    .extractingPath("$.data.items[0].quantity")
+                    .isEqualTo(3);
+            assertThat(rows).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        } finally {
+            jdbc.sql("DELETE FROM inventory.stock_balances WHERE id = :id")
+                    .param("id", external)
+                    .update();
+        }
+    }
+
+    @Test
     void 처리_묶음은_조건으로_찾고_상세에서_줄을_본다() {
         UUID product = fixtures.product(true);
         UUID a = fixtures.internalLocation();
