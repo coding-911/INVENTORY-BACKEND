@@ -93,10 +93,33 @@ class AttachmentApiTest {
         Cookie viewer = logins.loginWithPermissions();
         MvcTestResult list = fixtures.get(viewer, ATTACHMENTS + "?targetType=TRADE_DOCUMENT&targetId={id}", document);
         assertThat(list).hasStatus(HttpStatus.OK);
-        assertThat(list).bodyJson().extractingPath("$.data.length()").isEqualTo(1);
-        assertThat(list).bodyJson().extractingPath("$.data[0].id").isEqualTo(id.toString());
-        assertThat(list).bodyJson().extractingPath("$.data[0].canOpen").isEqualTo(false);
-        assertThat(list).bodyJson().extractingPath("$.data[0].uploadedBy.name").isNotNull();
+        assertThat(list).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(list).bodyJson().extractingPath("$.data.items[0].id").isEqualTo(id.toString());
+        assertThat(list).bodyJson().extractingPath("$.data.items[0].canOpen").isEqualTo(false);
+        assertThat(list)
+                .bodyJson()
+                .extractingPath("$.data.items[0].uploadedBy.name")
+                .isNotNull();
+    }
+
+    @Test
+    void 첨부_목록은_올린_순서로_페이지를_나눈다() {
+        String first = id(upload(editor, UUID.randomUUID(), file("1.pdf", pdf()), document, null, null));
+        String second = id(upload(editor, UUID.randomUUID(), file("2.png", png()), document, null, null));
+        String third = id(upload(editor, UUID.randomUUID(), file("3.jpg", jpeg()), document, null, null));
+
+        MvcTestResult page2 =
+                fixtures.get(editor, ATTACHMENTS + "?targetType=TRADE_DOCUMENT&targetId={id}&page=2&size=2", document);
+        assertThat(page2).hasStatus(HttpStatus.OK);
+        assertThat(page2).bodyJson().extractingPath("$.data.totalCount").isEqualTo(3);
+        assertThat(page2).bodyJson().extractingPath("$.data.page").isEqualTo(2);
+        assertThat(page2).bodyJson().extractingPath("$.data.items.length()").isEqualTo(1);
+        assertThat(page2).bodyJson().extractingPath("$.data.items[0].id").isEqualTo(third);
+
+        MvcTestResult page1 =
+                fixtures.get(editor, ATTACHMENTS + "?targetType=TRADE_DOCUMENT&targetId={id}&size=2", document);
+        assertThat(page1).bodyJson().extractingPath("$.data.items[0].id").isEqualTo(first);
+        assertThat(page1).bodyJson().extractingPath("$.data.items[1].id").isEqualTo(second);
     }
 
     @Test

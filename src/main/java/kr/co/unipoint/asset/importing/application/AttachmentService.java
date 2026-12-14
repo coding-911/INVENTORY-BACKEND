@@ -15,6 +15,8 @@ import kr.co.unipoint.asset.importing.domain.Attachments;
 import kr.co.unipoint.asset.importing.domain.Attachments.NewAttachment;
 import kr.co.unipoint.asset.importing.domain.FileFormat;
 import kr.co.unipoint.asset.project.api.ProjectLookup;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -50,9 +52,9 @@ public class AttachmentService {
 
     /** 한 대상에 붙은 첨부. 대상이 없거나 삭제됐으면 404. */
     @Transactional(readOnly = true)
-    public List<AttachmentView> list(AttachmentTargetType targetType, UUID targetId) {
+    public Page<AttachmentView> list(AttachmentTargetType targetType, UUID targetId, Pageable pageable) {
         requireTarget(targetType, targetId, false);
-        return queries.findByTarget(targetType, targetId);
+        return queries.findByTarget(targetType, targetId, pageable);
     }
 
     /**

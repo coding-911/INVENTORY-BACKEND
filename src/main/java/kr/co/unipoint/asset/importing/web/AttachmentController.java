@@ -5,17 +5,19 @@ import java.io.UncheckedIOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.ApiResponse;
 import kr.co.unipoint.asset.common.api.IdempotencyExecutor;
+import kr.co.unipoint.asset.common.api.PageResponse;
 import kr.co.unipoint.asset.importing.application.AttachmentService;
 import kr.co.unipoint.asset.importing.application.UploadCommand;
 import kr.co.unipoint.asset.importing.domain.AttachmentTargetType;
 import kr.co.unipoint.asset.importing.web.response.AttachmentResponse;
 import kr.co.unipoint.asset.importing.web.response.ImportingResponseMapper;
 import kr.co.unipoint.asset.user.api.LoginUser;
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -50,16 +52,19 @@ class AttachmentController {
         this.idempotency = idempotency;
     }
 
-    /** 한 대상에 붙은, 떼지 않은 첨부. 올린 순서, 페이지 없이 전부. 대상이 없거나 삭제됐으면 404. */
+    /**
+     * 한 대상에 붙은, 떼지 않은 첨부. 올린 순서로 페이지(정렬은 받지 않는다). 문서 하나에 수백 개(장비별 사진 등)가 붙을 수 있어 페이지로 준다.
+     * 대상이 없거나 삭제됐으면 404.
+     */
     @GetMapping
-    ApiResponse<List<AttachmentResponse>> list(
+    ApiResponse<PageResponse<AttachmentResponse>> list(
             @AuthenticationPrincipal LoginUser user,
             @RequestParam AttachmentTargetType targetType,
-            @RequestParam UUID targetId) {
+            @RequestParam UUID targetId,
+            @ParameterObject Pageable pageable) {
         boolean canOpen = user.permissions().contains(COST_VIEW);
-        return ApiResponse.ok(service.list(targetType, targetId).stream()
-                .map(a -> mapper.toResponse(a, canOpen))
-                .toList());
+        return ApiResponse.ok(PageResponse.from(
+                service.list(targetType, targetId, pageable).map(a -> mapper.toResponse(a, canOpen))));
     }
 
     /**
