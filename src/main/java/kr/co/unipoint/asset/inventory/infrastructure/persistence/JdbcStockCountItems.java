@@ -8,7 +8,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import kr.co.unipoint.asset.inventory.domain.StockCountItems;
-import kr.co.unipoint.asset.inventory.domain.StockCountStatus;
 import kr.co.unipoint.asset.inventory.domain.StockKey;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -272,7 +271,7 @@ class JdbcStockCountItems implements StockCountItems {
         }
         return StockKeyParams.bind(
                         jdbc.sql("""
-                                SELECT DISTINCT sc.id, sc.status, k.p AS product_id, k.l AS location_id, k.c AS stock_condition,
+                                SELECT DISTINCT sc.id, k.p AS product_id, k.l AS location_id, k.c AS stock_condition,
                                        k.o AS owner_type, k.op AS owner_partner_id
                                 FROM %s AS k(p, l, c, o, op)
                                 JOIN warehouse.locations loc ON loc.id = k.l AND loc.location_type = 'INTERNAL'
@@ -280,10 +279,7 @@ class JdbcStockCountItems implements StockCountItems {
                                 JOIN inventory.stock_counts sc ON sc.id = s.count_id AND sc.status IN ('IN_PROGRESS', 'REVIEW')
                                 """.formatted(StockKeyParams.UNNEST, StockCountScopeSql.covers("s", "k.p", "k.l"))),
                         keys)
-                .query((rs, n) -> new Covered(
-                        rs.getObject("id", UUID.class),
-                        StockCountStatus.valueOf(rs.getString("status")),
-                        StockKeyParams.read(rs)))
+                .query((rs, n) -> new Covered(rs.getObject("id", UUID.class), StockKeyParams.read(rs)))
                 .list();
     }
 
@@ -337,10 +333,10 @@ class JdbcStockCountItems implements StockCountItems {
     }
 
     @Override
-    public void reopen(UUID countId) {
-        jdbc.sql("""
+    public boolean reopen(UUID countId) {
+        return jdbc.sql("""
                         UPDATE inventory.stock_counts SET status = 'IN_PROGRESS', version = version + 1, updated_at = now()
-                        WHERE id = :id AND status = 'REVIEW'
-                        """).param("id", countId).update();
+                        WHERE id = :id AND status IN ('IN_PROGRESS', 'REVIEW')
+                        """).param("id", countId).update() > 0;
     }
 }

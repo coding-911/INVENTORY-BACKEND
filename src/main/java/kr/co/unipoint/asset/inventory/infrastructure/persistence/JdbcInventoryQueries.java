@@ -371,7 +371,7 @@ class JdbcInventoryQueries implements InventoryQueries {
             return new PageImpl<>(List.of(), pageable, 0);
         }
         List<StockTransactionView> items = jdbc.sql(TRANSACTION_COLUMNS + TRANSACTION_FROM + where
-                        + TRANSACTION_SORT.orderBy(sortOr(pageable, "businessDate"))
+                        + TRANSACTION_SORT.orderBy(sameDayByCreatedAt(sortOr(pageable, "businessDate")))
                         + " LIMIT :limit OFFSET :offset")
                 .params(params)
                 .param("limit", pageable.getPageSize())
@@ -453,7 +453,7 @@ class JdbcInventoryQueries implements InventoryQueries {
                         + LINE_FROM
                         + "JOIN inventory.stock_transactions t ON t.id = e.transaction_id\nWHERE TRUE\n"
                         + where
-                        + LINE_SORT.orderBy(sortOr(pageable, "businessDate"))
+                        + LINE_SORT.orderBy(sameDayByCreatedAt(sortOr(pageable, "businessDate")))
                         + " LIMIT :limit OFFSET :offset")
                 .params(params)
                 .param("limit", pageable.getPageSize())
@@ -595,6 +595,15 @@ class JdbcInventoryQueries implements InventoryQueries {
     /** 정렬을 주지 않았으면 기본 정렬. */
     private static Sort sortOr(Pageable pageable, String... defaults) {
         return pageable.getSort().isSorted() ? pageable.getSort() : Sort.by(defaults);
+    }
+
+    /** 업무 날짜로 정렬하면 같은 날 안은 처리한 때를 같은 방향으로 본다. 최신순이면 방금 한 처리가 맨 위에 온다. */
+    private static Sort sameDayByCreatedAt(Sort sort) {
+        Sort.Order date = sort.getOrderFor("businessDate");
+        if (date == null || sort.getOrderFor("createdAt") != null) {
+            return sort;
+        }
+        return sort.and(Sort.by(date.getDirection(), "createdAt"));
     }
 
     private static Map<StockCondition, Long> conditionQuantities(ResultSet rs) throws SQLException {

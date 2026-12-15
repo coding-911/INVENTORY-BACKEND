@@ -5,6 +5,7 @@ import static kr.co.unipoint.asset.support.StockFixtures.today;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.http.Cookie;
+import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.support.StockFixtures;
 import kr.co.unipoint.asset.support.TestLogins;
@@ -199,6 +200,33 @@ class StockReadApiTest {
 
         assertThat(fixtures.get(viewer, "/api/v1/inventory/stock-transaction/{id}", UUID.randomUUID()))
                 .hasStatus(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void 같은_날_처리는_날짜_정렬과_같은_방향으로_처리한_때_순서다() {
+        UUID product = fixtures.product(false);
+        UUID a = fixtures.internalLocation();
+        UUID b = fixtures.internalLocation();
+        fixtures.open(adjuster, product, a, 5, "[]");
+        String first = read(fixtures.transfer(adjuster, today(), product, a, b, 1, "[]"), "$.data.transactionNo");
+        String second = read(fixtures.transfer(adjuster, today(), product, a, b, 1, "[]"), "$.data.transactionNo");
+        String list = "/api/v1/inventory/stock-transaction?productId={p}&transactionType=TRANSFER";
+        String lines = "/api/v1/inventory/stock-transaction/line?productId={p}&transactionType=TRANSFER";
+
+        for (String newestFirst : new String[] {"", "&sort=businessDate,desc"}) {
+            assertThat(fixtures.get(viewer, list + newestFirst, product))
+                    .bodyJson()
+                    .extractingPath("$.data.items[*].transactionNo")
+                    .isEqualTo(List.of(second, first));
+            assertThat(fixtures.get(viewer, lines + newestFirst, product))
+                    .bodyJson()
+                    .extractingPath("$.data.items[*].transaction.transactionNo")
+                    .isEqualTo(List.of(second, second, first, first));
+        }
+        assertThat(fixtures.get(viewer, list + "&sort=businessDate,asc", product))
+                .bodyJson()
+                .extractingPath("$.data.items[*].transactionNo")
+                .isEqualTo(List.of(first, second));
     }
 
     @Test
