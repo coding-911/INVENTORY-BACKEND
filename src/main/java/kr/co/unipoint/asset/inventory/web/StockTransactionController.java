@@ -63,7 +63,7 @@ class StockTransactionController {
      * @param transactionType 여러 개 가능
      * @param transactionNo 처리 번호에 들어 있는 글자
      * @param sourceId 이 업무 기록(거래 문서·대차 문서 등)이 만든 묶음만
-     * @param pageable 정렬할 수 있는 항목: businessDate, transactionNo, createdAt. 기본 businessDate 내림차순
+     * @param pageable 정렬할 수 있는 항목: businessDate, transactionNo, createdAt. 기본 businessDate 내림차순. 같은 날은 처리한 때(createdAt)도 같은 방향
      */
     @GetMapping
     ApiResponse<PageResponse<StockTransactionResponse>> list(
@@ -94,7 +94,7 @@ class StockTransactionController {
     /**
      * 처리 줄 목록(품목별 보기). 줄마다 한 행이고 묶음 번호·유형·날짜를 함께 준다. 조건은 묶음 목록과 같고, 제품·위치·장비 조건은 그 줄 자체에 건다.
      *
-     * @param pageable 정렬할 수 있는 항목: businessDate, transactionNo, itemCode, createdAt. 기본 businessDate 내림차순. 같으면 묶음·줄 번호 순서
+     * @param pageable 정렬할 수 있는 항목: businessDate, transactionNo, itemCode, createdAt. 기본 businessDate 내림차순. 같은 날은 처리한 때(createdAt)도 같은 방향, 같은 묶음은 줄 번호 순서
      */
     @GetMapping("/line")
     ApiResponse<PageResponse<StockTransactionLineResponse>> lines(
