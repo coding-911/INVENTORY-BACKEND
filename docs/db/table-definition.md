@@ -489,7 +489,8 @@ PDF 읽기(import_jobs: 추출 결과 확인 후 작성 중 문서로 저장)는
 | idempotency_keys | idempotency_key varchar(64) PK, user_id, action varchar(100), request_hash varchar(64), status CHECK IN ('IN_PROGRESS','DONE') 기본 IN_PROGRESS, response_status Y, response_body json Y(2026-11-25 jsonb → json, 받은 그대로 보관해 다시 보낸 응답의 필드 순서를 유지), created_at, completed_at Y. CHECK (DONE이면 response_status·completed_at 필수). INDEX (created_at) | 업무 동작의 중복 요청 방지 (INV-08, API 명세서 1.5절). 재고·장비·문서 상태가 바뀌는 모든 업무 동작에 쓴다 |
 
 - 키는 처리 전에 따로 저장(IN_PROGRESS)하고, 업무 처리와 같은 트랜잭션에서 응답을 저장하며 DONE으로 바꾼다. 업무 오류(4xx)로 끝나도 그 응답을 저장하고, 서버 오류(5xx)면 키를 지워 다시 보낼 수 있게 한다.
-- 같은 키가 다시 오면: DONE이면 저장한 응답을 그대로, IN_PROGRESS면 409 `REQUEST_IN_PROGRESS`, user_id·action·request_hash 중 하나라도 다르면 400.
+- 같은 키가 다시 오면: user_id가 다르면 400. IN_PROGRESS면 내용이 달라도 409 `REQUEST_IN_PROGRESS`. DONE이면 action·request_hash가 다르면 400, 같으면 저장한 응답을 그대로.
+- 업무 트랜잭션은 처리 전에 키를 권고 잠금으로 잠근다. 2분 넘게 IN_PROGRESS이고 잠금이 없는 행은 처리 중에 서버가 멈춘 것으로 보고, 같은 요청이면 created_at을 지금으로 바꿔 넘겨받아 다시 처리한다(다르면 400). DONE으로 바꾸기와 오류 정리(4xx 저장·5xx 삭제)는 IN_PROGRESS이고 created_at이 그 요청이 저장한 값 그대로일 때만 한다. 넘겨받힌 요청은 처리를 되돌리고 409, 이미 DONE인 행은 뒤늦은 오류로 지우지 않는다.
 - 7일 지난 행은 매일 지운다. `stock_transactions.request_id`는 그대로 둔다(재고 처리의 DB 차원 중복 방지).
 - common 모듈이 갖는 유일한 테이블이다.
 

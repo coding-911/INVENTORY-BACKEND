@@ -36,8 +36,8 @@ public interface AllocationQueries {
     /** 오래된 것부터. */
     List<AllocationView.Event> findEvents(UUID allocationId);
 
-    /** 제품마다 활성 보유 배정의 남은 수량 합. 배정이 없는 제품은 결과에 없다. */
-    Map<UUID, Long> allocatedByProduct(Collection<UUID> productIds);
+    /** {@link StockAllocations#allocationByProduct}. */
+    Map<UUID, StockAllocations.ProductAllocation> allocationByProduct(Collection<UUID> productIds);
 
     /**
      * @param ownerType null이면 모든 소유

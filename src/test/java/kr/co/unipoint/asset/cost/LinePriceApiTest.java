@@ -315,6 +315,36 @@ class LinePriceApiTest {
                 .isEqualTo(YearMonth.from(today()).toString());
     }
 
+    @Test
+    void 단가가_없는_품목도_마지막_처리일을_주고_처리가_없으면_null() {
+        UUID document = document("CONFIRMED", LocalDate.of(2026, 11, 1));
+        UUID received = line(document, 1, 2);
+        line(document, 2, 1);
+        fixtures.cutover();
+        Cookie operator = logins.loginWithPermissions("STOCK_OPERATE");
+        assertThat(fixtures.post(operator, "/api/v1/delivery/receipt", """
+                        {"businessDate":"%s","tradeDocumentId":"%s","lines":[
+                         {"tradeLineId":"%s","locationId":"%s","quantity":1}]}
+                        """.formatted(
+                                today(), document, received, fixtures.internalLocation())))
+                .hasStatus(HttpStatus.CREATED);
+
+        MvcTestResult result = fixtures.get(editor, PRICE, document);
+
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.data.lines[0].unitPrice")
+                .isNull();
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.data.lines[0].lastFulfilledDate")
+                .isEqualTo(today().toString());
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.data.lines[1].lastFulfilledDate")
+                .isNull();
+    }
+
     private MvcTestResult patch(Cookie session, UUID document, String body) {
         return mvc.patch()
                 .uri(PRICE, document)

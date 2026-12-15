@@ -60,8 +60,8 @@ class LedgerStockAllocations implements StockAllocations {
     }
 
     @Override
-    public Map<UUID, Long> allocatedByProduct(Collection<UUID> productIds) {
-        return productIds.isEmpty() ? Map.of() : queries.allocatedByProduct(productIds);
+    public Map<UUID, ProductAllocation> allocationByProduct(Collection<UUID> productIds) {
+        return productIds.isEmpty() ? Map.of() : queries.allocationByProduct(productIds);
     }
 
     /** 장비 배정 → 수량 배정 순서로 소진하고 이력(CONSUME)을 남긴다. 배정 행은 id 순서로 잠근다. */

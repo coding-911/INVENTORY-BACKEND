@@ -32,6 +32,7 @@ import kr.co.unipoint.asset.allocation.domain.AllocationStatus;
 import kr.co.unipoint.asset.allocation.domain.AllocationTarget;
 import kr.co.unipoint.asset.common.api.SortColumns;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
+import kr.co.unipoint.asset.inventory.api.StockAllocations.ProductAllocation;
 import kr.co.unipoint.asset.inventory.api.StockAllocations.ReleasedAllocation;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -244,17 +245,29 @@ class JdbcAllocationQueries implements AllocationQueries {
                 .list();
     }
 
+    /** {@link #findAvailable}와 같이 자사 창고 정상 재고와 활성 보유 배정을 소유마다 맞춘 뒤 제품마다 더한다. */
     @Override
-    public Map<UUID, Long> allocatedByProduct(Collection<UUID> productIds) {
-        Map<UUID, Long> result = new HashMap<>();
+    public Map<UUID, ProductAllocation> allocationByProduct(Collection<UUID> productIds) {
+        Map<UUID, ProductAllocation> result = new HashMap<>();
         jdbc.sql("""
-                        SELECT product_id, sum(quantity - consumed_quantity) AS allocated
-                        FROM allocation.allocations
-                        WHERE product_id IN (:ids) AND status = 'ACTIVE' AND source_type = 'STOCK'
-                        GROUP BY product_id
+                        SELECT o.product_id, sum(o.allocated) AS allocated,
+                               sum(greatest(o.stock - o.allocated, 0)) AS allocatable
+                        FROM (SELECT t.product_id, sum(t.stock) AS stock, sum(t.allocated) AS allocated
+                              FROM (SELECT b.product_id, b.owner_type, b.owner_partner_id, b.quantity AS stock, 0 AS allocated
+                                    FROM inventory.stock_balances b
+                                    JOIN warehouse.locations l ON l.id = b.location_id AND l.location_type = 'INTERNAL'
+                                    WHERE b.product_id IN (:ids) AND b.stock_condition = 'AVAILABLE'
+                                    UNION ALL
+                                    SELECT a.product_id, a.owner_type, a.owner_partner_id, 0, a.quantity - a.consumed_quantity
+                                    FROM allocation.allocations a
+                                    WHERE a.product_id IN (:ids) AND a.status = 'ACTIVE' AND a.source_type = 'STOCK') t
+                              GROUP BY t.product_id, t.owner_type, t.owner_partner_id) o
+                        GROUP BY o.product_id
                         """)
                 .param("ids", productIds)
-                .query((rs, n) -> result.put(rs.getObject("product_id", UUID.class), rs.getLong("allocated")))
+                .query((rs, n) -> result.put(
+                        rs.getObject("product_id", UUID.class),
+                        new ProductAllocation(rs.getLong("allocated"), rs.getLong("allocatable"))))
                 .list();
         return result;
     }
