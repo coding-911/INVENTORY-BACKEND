@@ -11,8 +11,11 @@ import java.util.UUID;
  */
 public interface StockAllocations {
 
-    /** 제품마다 활성 보유 배정의 남은 수량 합(소유 무관). 재고 목록의 배정 수량. 배정이 없는 제품은 결과에 없다. */
-    Map<UUID, Long> allocatedByProduct(Collection<UUID> productIds);
+    /**
+     * 재고 목록(제품별)의 배정 수량과 배정 가능 수량. 배정 = 활성 보유 배정의 남은 수량 합(소유 무관). 배정 가능 = 배정 가능 수량 조회와 같은 값(자사 창고 정상 재고 −
+     * 활성 보유 배정, 소유마다 0 아래로 내려가지 않음). 둘 다 재고 목록 필터와 상관없다. 자사 창고 정상 재고도 배정도 없는 제품은 결과에 없다.
+     */
+    Map<UUID, ProductAllocation> allocationByProduct(Collection<UUID> productIds);
 
     /**
      * 창고 출고에서 재고 행을 잠그기 전에 부른다. 그 프로젝트의 활성 보유 배정을 먼저 소진한다: 고른 장비의 장비 배정 → 같은 제품·소유의 수량 배정(먼저 만든 것부터).
@@ -71,6 +74,12 @@ public interface StockAllocations {
 
     /** 자사 창고 정상 재고를 떠나는 장비에 활성 배정이 있으면 400 {@code ALLOCATION_SHORTAGE}. 원장 줄을 쓸 때 부른다. */
     void checkEquipmentLeaving(Collection<UUID> equipmentIds);
+
+    /**
+     * @param allocated 활성 보유 배정의 남은 수량 합
+     * @param allocatable 배정 가능 수량(자사 창고 정상 재고 − 활성 보유 배정, 소유마다 0 아래로 내려가지 않음)
+     */
+    record ProductAllocation(long allocated, long allocatable) {}
 
     /** @param condition 정상·검수 대기·불량 */
     record ReceivedStock(UUID tradeLineId, UUID productId, StockCondition condition, int quantity) {}

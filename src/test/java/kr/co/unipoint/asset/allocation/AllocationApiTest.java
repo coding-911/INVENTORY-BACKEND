@@ -114,6 +114,34 @@ class AllocationApiTest {
     }
 
     @Test
+    void 재고_목록의_배정_가능은_배정하기와_같고_필터와_상관없다() {
+        UUID product = fixtures.product(false);
+        fixtures.open(adjuster, product, location, 11, null);
+        fixtures.open(adjuster, product, fixtures.internalLocation(), 4, null);
+        // 대여처에 나가 있는 정상 재고(5)는 배정할 수 없다(자사 창고 정상 재고만 센다).
+        lendOut(product, location, 5);
+        allocate(project("ACTIVE"), product, 4);
+
+        MvcTestResult available = fixtures.get(operator, BASE + "/available?productId={id}", product);
+        assertThat(available)
+                .bodyJson()
+                .extractingPath("$.data.availableQuantity")
+                .isEqualTo(6);
+        for (String filter : List.of("", "&locationId=" + location, "&internalOnly=true")) {
+            MvcTestResult stock =
+                    fixtures.get(operator, "/api/v1/inventory/stock?productId={id}&groupBy=PRODUCT" + filter, product);
+            assertThat(stock)
+                    .bodyJson()
+                    .extractingPath("$.data.items[0].allocatedQuantity")
+                    .isEqualTo(4);
+            assertThat(stock)
+                    .bodyJson()
+                    .extractingPath("$.data.items[0].allocatableQuantity")
+                    .isEqualTo(6);
+        }
+    }
+
+    @Test
     void INV35_배정_가능_수량을_넘으면_400_details에_남은_수량() {
         UUID product = fixtures.product(false);
         fixtures.open(adjuster, product, location, 10, null);
@@ -518,6 +546,34 @@ class AllocationApiTest {
                 .hasStatus(HttpStatus.FORBIDDEN);
         assertThat(fixtures.post(viewer, BASE + "/" + id + "/release", "{\"version\":0}"))
                 .hasStatus(HttpStatus.FORBIDDEN);
+    }
+
+    /** 승인된 대여 문서로 {@code from}에서 빌려 가는 업체의 대여처로 내보낸다(원장으로 옮긴다). */
+    private void lendOut(UUID product, UUID from, int quantity) {
+        UUID partner = fixtures.partner();
+        UUID approver = logins.idOf(logins.loginWithPermissions("APPROVE"));
+        MvcTestResult loan =
+                fixtures.post(operator, "/api/v1/loan", """
+                {"direction":"OUT","partnerId":"%s","settlementMethod":"RETURN_ORIGINAL","reviewerId":"%s",
+                 "lines":[{"productId":"%s","quantity":%d}]}
+                """.formatted(partner, approver, product, quantity));
+        assertThat(loan).hasStatus(HttpStatus.CREATED);
+        UUID loanId = UUID.fromString(read(loan, "$.data.id"));
+        fixtures.set("loan.loan_documents", loanId, "approval_status = 'APPROVED'");
+        UUID lender = jdbc.sql("""
+                        INSERT INTO warehouse.locations (location_code, location_name, location_type, partner_id, created_by)
+                        VALUES (:code, :code, 'LOAN_OUT', :partner, uuidv7()) RETURNING id
+                        """)
+                .param("code", newCode("X"))
+                .param("partner", partner)
+                .query(UUID.class)
+                .single();
+        MvcTestResult issued = fixtures.post(operator, "/api/v1/loan/" + loanId + "/issue", """
+                {"businessDate":"%s","toLocationId":"%s",
+                 "lines":[{"loanLineId":"%s","fromLocationId":"%s","quantity":%d,"equipmentIds":null}]}
+                """.formatted(
+                        today(), lender, read(loan, "$.data.lines[0].id"), from, quantity));
+        assertThat(issued).hasStatus(HttpStatus.CREATED);
     }
 
     private MvcTestResult allocate(UUID project, UUID product, int quantity) {

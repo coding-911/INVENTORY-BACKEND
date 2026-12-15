@@ -67,10 +67,9 @@ class JdbcLinePriceQueries implements LinePriceQueries {
                             rs.getObject("version", Integer.class));
                 })
                 .list();
-        Map<UUID, LocalDate> fulfilled = prices.lastFulfilled(rows.stream()
-                .filter(row -> row.basis() == LinePriceBasis.FULFILLED_DATE)
-                .map(Row::id)
-                .toList());
+        // 단가가 없는 품목도 마지막 처리일을 준다. 화면이 마지막 처리일 기준 귀속월의 마감을 미리 알린다
+        Map<UUID, LocalDate> fulfilled =
+                prices.lastFulfilled(rows.stream().map(Row::id).toList());
         ClosedPeriods closed = ClosedPeriods.read(jdbc);
         List<LinePriceView> lines = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO.setScale(2);
@@ -81,6 +80,7 @@ class JdbcLinePriceQueries implements LinePriceQueries {
                 lines.add(new LinePriceView(
                         row.id(),
                         row.lineNo(),
+                        fulfilled.get(row.id()),
                         null,
                         null,
                         null,
@@ -109,6 +109,7 @@ class JdbcLinePriceQueries implements LinePriceQueries {
             lines.add(new LinePriceView(
                     row.id(),
                     row.lineNo(),
+                    fulfilled.get(row.id()),
                     row.unitPrice(),
                     row.currency(),
                     row.exchangeRate(),

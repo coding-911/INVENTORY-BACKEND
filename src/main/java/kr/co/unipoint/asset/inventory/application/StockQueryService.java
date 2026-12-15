@@ -32,7 +32,7 @@ public class StockQueryService {
         this.allocations = allocations;
     }
 
-    /** 제품별로 묶으면 페이지의 제품 배정 수량을 allocation에 한 번에 묻는다. */
+    /** 제품별로 묶으면 페이지 제품들의 배정·배정 가능 수량을 allocation에 한 번에 묻는다(필터와 상관없이 제품 전체 기준). */
     @Transactional(readOnly = true)
     public Page<StockBalanceView> stock(StockFilter filter, StockGrouping grouping, Pageable pageable) {
         Page<StockBalanceView> page = queries.findStock(filter, grouping, pageable);
@@ -40,9 +40,9 @@ public class StockQueryService {
         if (grouping != StockGrouping.PRODUCT || found == null || page.isEmpty()) {
             return page;
         }
-        Map<UUID, Long> allocated = found.allocatedByProduct(
+        Map<UUID, StockAllocations.ProductAllocation> allocation = found.allocationByProduct(
                 page.stream().map(v -> v.product().id()).toList());
-        return page.map(v -> v.withAllocated(allocated));
+        return page.map(v -> v.withAllocation(allocation));
     }
 
     @Transactional(readOnly = true)

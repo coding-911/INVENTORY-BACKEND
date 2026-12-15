@@ -14,8 +14,9 @@ import kr.co.unipoint.asset.inventory.application.Refs.WarehouseRef;
  *
  * @param warehouse 자사 창고 위치만. 외부 위치·제품별 묶음은 null
  * @param conditionQuantities 묶었을 때 상태별 수량. 묶지 않으면 null
- * @param allocatedQuantity 제품별로 묶었을 때 배정 수량. 아니면 null
- * @param allocatableQuantity 제품별로 묶었을 때 정상(AVAILABLE) 수량 − 배정 수량. 아니면 null
+ * @param allocatedQuantity 제품별로 묶었을 때 활성 보유 배정의 남은 수량 합. 필터와 상관없이 제품 전체. 아니면 null
+ * @param allocatableQuantity 제품별로 묶었을 때 배정 가능 수량 조회와 같은 값(자사 창고 정상 재고 − 활성 보유 배정, 소유마다 0 아래로 내려가지 않음). 필터와
+ *     상관없이 제품 전체. 아니면 null
  */
 public record StockBalanceResponse(
         ProductRef product,
