@@ -304,6 +304,31 @@ class StockCountApiTest {
     }
 
     @Test
+    void 세는_중에_예외_처리가_있으면_그_전에_센_수량은_버전_충돌로_막는다() {
+        UUID product = fixtures.product(false);
+        UUID location = fixtures.internalLocation();
+        UUID other = fixtures.internalLocation();
+        fixtures.open(adjuster, product, location, 5, null);
+        UUID id = prepareAt(location, null, operatorId);
+        String lineId = read(start(id, 0), "$.data.lines[0].id");
+        String countedBefore = "[{\"lineId\":\"%s\",\"countedQuantity\":5}]".formatted(lineId);
+        Cookie corrector = logins.loginWithPermissions("STOCK_OPERATE", "RECORD_CORRECT");
+        assertThat(fixtures.transfer(corrector, today(), product, location, other, 2, null))
+                .hasStatus(HttpStatus.CREATED);
+
+        MvcTestResult stale = enter(id, 1, countedBefore);
+        MvcTestResult detail = fixtures.get(operator, BASE + "/{id}", id);
+
+        assertThat(stale).bodyJson().extractingPath("$.code").isEqualTo("VERSION_CONFLICT");
+        assertThat(detail).bodyJson().extractingPath("$.data.status").isEqualTo("IN_PROGRESS");
+        assertThat(detail).bodyJson().extractingPath("$.data.version").isEqualTo(2);
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.lines[0].bookQuantity")
+                .isEqualTo(3);
+    }
+
+    @Test
     void 장부에_없던_품목을_더하고_시리얼_수와_겹침을_검사한다() {
         UUID product = fixtures.product(true);
         UUID location = fixtures.internalLocation();

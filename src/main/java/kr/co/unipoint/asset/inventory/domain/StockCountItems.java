@@ -56,8 +56,12 @@ public interface StockCountItems {
     /** 이 제품들의 입력 수량·다시 셈 표시·시리얼 대조를 비운다(#85: 예외 처리한 제품은 다시 센다). */
     void clearCounts(UUID countId, Collection<UUID> productIds);
 
-    /** 승인 대기 실사를 진행 중으로 돌린다(version을 올린다). */
-    void reopen(UUID countId);
+    /**
+     * 진행 중·승인 대기 실사를 잠그고 세는 중으로 둔다. version을 올려 그 전에 읽은 내용으로 저장하지 못하게 한다.
+     *
+     * @return 그 사이 끝났거나 취소됐으면 false
+     */
+    boolean reopen(UUID countId);
 
     /**
      * 범위 한 줄: (창고·위치·전체) × (품목군·제품·전체). 창고·품목군은 고른 그대로 두고 잠금·시작 때 위치의 창고·제품의 품목군으로 맞춘다(재고 원장 처리 규칙
@@ -87,5 +91,5 @@ public interface StockCountItems {
         UNEXPECTED
     }
 
-    record Covered(UUID countId, StockCountStatus status, StockKey key) {}
+    record Covered(UUID countId, StockKey key) {}
 }
