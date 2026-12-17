@@ -97,6 +97,10 @@ class JdbcBundleQueries implements BundleQueries {
     }
 
     private Map<UUID, List<Component>> componentsOf(Collection<UUID> bundleIds) {
+        // 마지막 쪽보다 뒤의 쪽은 비어 있다. 빈 목록으로는 IN ()을 만들 수 없다.
+        if (bundleIds.isEmpty()) {
+            return Map.of();
+        }
         return jdbc
                 .sql("""
                         SELECT c.bundle_id, c.product_id, p.item_code, p.product_name, c.quantity_per_set
