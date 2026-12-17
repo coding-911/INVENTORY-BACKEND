@@ -10,6 +10,7 @@ import java.util.UUID;
 import kr.co.unipoint.asset.common.api.SortColumns;
 import kr.co.unipoint.asset.product.application.CategoryQueries;
 import kr.co.unipoint.asset.product.application.CategoryView;
+import kr.co.unipoint.asset.product.domain.Category;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -70,8 +71,12 @@ class JdbcCategoryQueries implements CategoryQueries {
 
     @Override
     public int nextSortOrder() {
-        return jdbc.sql(
-                        "SELECT COALESCE(MAX(sort_order), 0) + 1 FROM product.product_categories WHERE deleted_at IS NULL")
+        // 상한에 닿았으면 더하지 않고 상한을 준다. 같은 순서끼리는 코드 순으로 보인다
+        return jdbc.sql("""
+                        SELECT LEAST(COALESCE(MAX(sort_order), 0), :max - 1) + 1
+                        FROM product.product_categories WHERE deleted_at IS NULL
+                        """)
+                .param("max", Category.MAX_SORT_ORDER)
                 .query(Integer.class)
                 .single();
     }

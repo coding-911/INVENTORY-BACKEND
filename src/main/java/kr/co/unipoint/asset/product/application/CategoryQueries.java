@@ -19,6 +19,6 @@ public interface CategoryQueries {
     /** 삭제된 것은 없다고 본다. */
     Optional<CategoryView> findById(UUID id);
 
-    /** 맨 뒤 순서. 삭제되지 않은 품목군의 가장 큰 순서 + 1, 하나도 없으면 1. */
+    /** 맨 뒤 순서. 삭제되지 않은 품목군의 가장 큰 순서 + 1, 하나도 없으면 1. 상한({@code Category.MAX_SORT_ORDER})을 넘지 않는다. */
     int nextSortOrder();
 }
