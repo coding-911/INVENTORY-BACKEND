@@ -111,6 +111,34 @@ class CategoryUpdateDeleteApiTest {
     }
 
     @Test
+    void sortOrder는_0부터_9999까지만_받고_거절하면_그대로다() {
+        UUID id = insertCategory(newCode(), "경계", 5);
+
+        for (int rejected : List.of(-1, 10000, Integer.MAX_VALUE)) {
+            MvcTestResult result = patch(manager, id, "{\"sortOrder\":" + rejected + "}");
+
+            assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+            assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("VALIDATION_FAILED");
+            assertThat(result)
+                    .bodyJson()
+                    .extractingPath("$.data.errors[0].field")
+                    .isEqualTo("sortOrder");
+        }
+        assertThat(jdbc.sql("SELECT sort_order FROM product.product_categories WHERE id = :id")
+                        .param("id", id)
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(5);
+
+        for (int allowed : List.of(9999, 0)) {
+            MvcTestResult result = patch(manager, id, "{\"sortOrder\":" + allowed + "}");
+
+            assertThat(result).hasStatus(HttpStatus.OK);
+            assertThat(result).bodyJson().extractingPath("$.data.sortOrder").isEqualTo(allowed);
+        }
+    }
+
+    @Test
     void 없거나_삭제된_품목군은_404() {
         UUID deletedId = insertCategory(newCode(), "지운 것", 1);
         assertThat(delete(manager, deletedId)).hasStatus(HttpStatus.OK);

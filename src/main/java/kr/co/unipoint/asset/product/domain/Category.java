@@ -18,6 +18,9 @@ import org.hibernate.annotations.UuidGenerator;
 @SQLRestriction("deleted_at IS NULL")
 public class Category {
 
+    /** 표시 순서의 상한. 하한은 0. */
+    public static final int MAX_SORT_ORDER = 9999;
+
     @Id
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;

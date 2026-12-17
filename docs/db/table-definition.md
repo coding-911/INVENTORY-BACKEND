@@ -137,7 +137,7 @@
 | id | uuid | N | PK |  |
 | code | varchar(30) | N | UNIQUE (삭제된 것 포함) | UPS, RPDU, RACK, KVM, MONITORING_SENSOR, TH_SENSOR, COOLING (PROD-03) |
 | name | varchar(100) | N |  | 표시명 |
-| sort_order | integer | N |  | 홈·필터 표시 순서 |
+| sort_order | integer | N |  | 홈·필터 표시 순서. 0~9999만 받는다(요청 검사) |
 | [DEL] |  |  |  | 소프트 삭제 (2026-11-23 추가, API 명세서 1.9절). 코드도 바꿀 수 있다(겹침 검사) |
 | is_active | boolean | N |  |  |
 

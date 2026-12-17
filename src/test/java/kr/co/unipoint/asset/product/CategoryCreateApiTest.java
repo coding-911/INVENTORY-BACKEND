@@ -7,6 +7,7 @@ import jakarta.servlet.http.Cookie;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -77,6 +78,59 @@ class CategoryCreateApiTest {
 
         assertThat(result).hasStatus(HttpStatus.CREATED);
         assertThat(result).bodyJson().extractingPath("$.data.sortOrder").isEqualTo(max + 1);
+    }
+
+    @Test
+    void sortOrder는_0부터_9999까지만_받는다() {
+        for (int allowed : List.of(0, 9999)) {
+            String code = newCode();
+
+            MvcTestResult result = add(manager, body(code, "경계", allowed));
+            remove(code);
+
+            assertThat(result).hasStatus(HttpStatus.CREATED);
+            assertThat(result).bodyJson().extractingPath("$.data.sortOrder").isEqualTo(allowed);
+        }
+
+        Map<Integer, String> rejected =
+                Map.of(-1, "0 이상이어야 합니다", 10000, "9999까지 넣을 수 있습니다", Integer.MAX_VALUE, "9999까지 넣을 수 있습니다");
+        rejected.forEach((sortOrder, message) -> {
+            String code = newCode();
+
+            MvcTestResult result = add(manager, body(code, "범위 밖", sortOrder));
+
+            assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+            assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("VALIDATION_FAILED");
+            assertThat(result)
+                    .bodyJson()
+                    .extractingPath("$.data.errors[0].field")
+                    .isEqualTo("sortOrder");
+            assertThat(result)
+                    .bodyJson()
+                    .extractingPath("$.data.errors[0].message")
+                    .isEqualTo(message);
+            assertThat(count(code)).isZero();
+        });
+    }
+
+    /** 상한을 두기 전에 들어간 큰 값이 남아 있어도 막히지 않는다. */
+    @Test
+    void 가장_큰_순서가_상한_이상이어도_sortOrder_없이_상한으로_들어간다() {
+        for (int max : List.of(9998, 9999, Integer.MAX_VALUE)) {
+            String last = newCode();
+            jdbc.sql("INSERT INTO product.product_categories (code, name, sort_order) VALUES (:code, '맨 뒤', :max)")
+                    .param("code", last)
+                    .param("max", max)
+                    .update();
+            String code = newCode();
+
+            MvcTestResult result = add(manager, "{\"code\":\"" + code + "\",\"name\":\"뒤\"}");
+            remove(last);
+            remove(code);
+
+            assertThat(result).hasStatus(HttpStatus.CREATED);
+            assertThat(result).bodyJson().extractingPath("$.data.sortOrder").isEqualTo(9999);
+        }
     }
 
     @Test
@@ -162,6 +216,13 @@ class CategoryCreateApiTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body)
                 .exchange();
+    }
+
+    /** 테스트끼리 DB를 같이 쓰므로 맨 뒤 순서에 영향을 주는 품목군은 지운다. */
+    private void remove(String code) {
+        jdbc.sql("UPDATE product.product_categories SET deleted_at = now(), deleted_by = uuidv7() WHERE code = :code")
+                .param("code", code)
+                .update();
     }
 
     private int count(String code) {
