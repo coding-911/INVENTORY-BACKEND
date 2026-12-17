@@ -121,6 +121,16 @@ class BundleIssueApiTest {
     }
 
     @Test
+    void 마지막_쪽보다_뒤의_납품_현황은_빈_목록이다() {
+        String transactionId = read(issue(2, 2, 8), "$.data.delivery.transactionId");
+        MvcTestResult pastLast =
+                fixtures.get(operator, "/api/v1/delivery?transactionId={t}&page=9", UUID.fromString(transactionId));
+        assertThat(pastLast).hasStatus(HttpStatus.OK);
+        assertThat(pastLast).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(pastLast).bodyJson().extractingPath("$.data.items.length()").isEqualTo(0);
+    }
+
+    @Test
     void 정정은_원래_회차의_구성으로_검사해_묶음이_바뀌거나_사용_중지돼도_된다() {
         MvcTestResult issued = issue(2, 2, 5);
         String transactionId = read(issued, "$.data.delivery.transactionId");

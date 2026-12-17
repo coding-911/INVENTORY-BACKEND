@@ -87,6 +87,10 @@ class BundleApiTest {
                 .isEqualTo(2);
         MvcTestResult none = fixtures.get(viewer, BUNDLE + "?productId={p}&keyword={k}", cable, code);
         assertThat(none).bodyJson().extractingPath("$.data.totalCount").isEqualTo(0);
+        MvcTestResult pastLast = fixtures.get(viewer, BUNDLE + "?keyword={k}&page=9", code);
+        assertThat(pastLast).hasStatus(HttpStatus.OK);
+        assertThat(pastLast).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(pastLast).bodyJson().extractingPath("$.data.items.length()").isEqualTo(0);
 
         MvcTestResult updated = patch(manager, id, """
                 {"version":0,"bundleName":"GXE3 새 세트","isActive":false,

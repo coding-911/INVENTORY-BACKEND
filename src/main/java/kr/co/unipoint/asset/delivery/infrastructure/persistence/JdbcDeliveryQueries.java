@@ -191,6 +191,10 @@ class JdbcDeliveryQueries implements DeliveryQueries {
     }
 
     private Map<UUID, List<DeliveryView.Line>> linesOf(Collection<UUID> deliveryIds) {
+        // 마지막 쪽보다 뒤의 쪽은 비어 있다. 빈 목록으로는 IN ()을 만들 수 없다.
+        if (deliveryIds.isEmpty()) {
+            return Map.of();
+        }
         return jdbc
                 .sql("""
                         SELECT dl.delivery_id, dl.id, dl.line_no, dl.product_id, p.item_code, p.product_name, dl.quantity,
@@ -245,6 +249,9 @@ class JdbcDeliveryQueries implements DeliveryQueries {
 
     /** 구성 묶음 납품 때의 구성. 제품 Item Code 차례. */
     private Map<UUID, List<DeliveryView.Component>> bundleComponentsOf(Collection<UUID> deliveryIds) {
+        if (deliveryIds.isEmpty()) {
+            return Map.of();
+        }
         return jdbc
                 .sql("""
                         SELECT c.delivery_id, c.product_id, p.item_code, p.product_name, c.quantity_per_set
