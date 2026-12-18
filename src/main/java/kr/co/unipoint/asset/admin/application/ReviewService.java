@@ -59,7 +59,7 @@ public class ReviewService {
     }
 
     /**
-     * 승인 종류만. 요청한 사람(과 함께 받을 사람이 있으면 그 사람)에게 승인 알림을 만들고 대상 모듈이 반영한다. 검사 순서: 없음 404 → 종류 → 이미 처리됨 →
+     * 승인 종류만. 요청한 사람(과 함께 받을 사람이 있으면 그 사람)에게 승인 알림을 만들고(직접 승인한 사람은 빼고) 대상 모듈이 반영한다. 검사 순서: 없음 404 → 종류 → 이미 처리됨 →
      * version. 대상 모듈이 처리하다 실패하면 승인·알림도 저장되지 않는다.
      */
     @Transactional
@@ -67,20 +67,20 @@ public class ReviewService {
         ReviewRequest request = lock(id);
         request.approve(version, reason, actorId);
         finish(request);
-        notifyDecision(request, Notification::reviewApproved);
+        notifyDecision(request, Notification::reviewApproved, actorId);
         events.publishEvent(decided(request, true, actorId));
         return reread(id);
     }
 
     /**
-     * 승인 종류만. 요청한 사람(과 함께 받을 사람이 있으면 그 사람)에게 반려 알림을 만들고 대상 모듈이 되돌린다. 검사 순서는 승인과 같다.
+     * 승인 종류만. 요청한 사람(과 함께 받을 사람이 있으면 그 사람)에게 반려 알림을 만들고(직접 반려한 사람은 빼고) 대상 모듈이 되돌린다. 검사 순서는 승인과 같다.
      */
     @Transactional
     public ReviewView reject(UUID id, int version, String reason, UUID actorId) {
         ReviewRequest request = lock(id);
         request.reject(version, reason, actorId);
         finish(request);
-        notifyDecision(request, Notification::reviewRejected);
+        notifyDecision(request, Notification::reviewRejected, actorId);
         events.publishEvent(decided(request, false, actorId));
         return reread(id);
     }
@@ -100,11 +100,15 @@ public class ReviewService {
         notifications.markReviewRequestedRead(List.of(request.id()));
     }
 
-    /** 요청한 사람과, 따로 있으면 함께 받을 사람에게 알린다. */
-    private void notifyDecision(ReviewRequest request, BiFunction<ReviewRequest, UUID, Notification> notification) {
-        notifications.save(notification.apply(request, request.requestedBy()));
+    /** 요청한 사람과, 따로 있으면 함께 받을 사람에게 알린다. 직접 승인·반려한 사람은 이미 알므로 빼고, 같은 사람에게 두 번 보내지 않는다. */
+    private void notifyDecision(
+            ReviewRequest request, BiFunction<ReviewRequest, UUID, Notification> notification, UUID actorId) {
+        UUID requester = request.requestedBy();
+        if (!requester.equals(actorId)) {
+            notifications.save(notification.apply(request, requester));
+        }
         UUID also = request.alsoNotifyUserId();
-        if (also != null && !also.equals(request.requestedBy())) {
+        if (also != null && !also.equals(requester) && !also.equals(actorId)) {
             notifications.save(notification.apply(request, also));
         }
     }

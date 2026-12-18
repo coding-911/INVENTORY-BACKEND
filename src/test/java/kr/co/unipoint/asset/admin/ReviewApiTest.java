@@ -305,6 +305,23 @@ class ReviewApiTest {
     }
 
     @Test
+    void 요청한_사람이_직접_승인하거나_반려하면_자기에게_알리지_않는다() {
+        UUID approved = approvalRequest(UUID.randomUUID(), approverId);
+        UUID rejected = approvalRequest(UUID.randomUUID(), approverId);
+
+        assertThat(decide(approver, approved, "approve", 0, "\"reason\":\"맞음\""))
+                .hasStatus(HttpStatus.OK);
+        assertThat(decide(approver, rejected, "reject", 0, "\"reason\":\"다시\"")).hasStatus(HttpStatus.OK);
+
+        Integer count =
+                jdbc.sql("""
+                        SELECT count(*) FROM admin.notifications
+                        WHERE recipient_user_id = :me AND notification_type IN ('REVIEW_APPROVED', 'REVIEW_REJECTED')
+                        """).param("me", approverId).query(Integer.class).single();
+        assertThat(count).isZero();
+    }
+
+    @Test
     void 사후_확인은_요청한_사람에게_알리지_않는다() {
         UUID review = unplannedReceipt();
 
@@ -440,12 +457,16 @@ class ReviewApiTest {
 
     /** 승인 종류(동급 모델 정산) 요청. 대상 종류가 대차 문서가 아니라 대차 모듈은 받지 않고 시험 모듈만 받는다. */
     private UUID approvalRequest(UUID target) {
+        return approvalRequest(target, operatorId);
+    }
+
+    private UUID approvalRequest(UUID target, UUID requester) {
         return jdbc.sql("""
                         INSERT INTO admin.review_requests (request_type, target_type, target_id, summary, requested_by)
                         VALUES ('EQUIVALENT_SETTLEMENT', 'LOAN_SETTLEMENT', :target, '동급 모델 정산', :by) RETURNING id
                         """)
                 .param("target", target)
-                .param("by", operatorId)
+                .param("by", requester)
                 .query(UUID.class)
                 .single();
     }
