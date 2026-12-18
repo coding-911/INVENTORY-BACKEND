@@ -217,6 +217,57 @@ class WarrantyApiTest {
     }
 
     @Test
+    void 교체로_보증을_넘긴_장비의_줄에는_이어받은_장비가_실리고_교체하지_않은_장비는_null이다() {
+        String prefix = newCode("WR");
+        UUID product = fixtures.product(true);
+        String original = delivered(product, prefix + "-A");
+        String untouched = delivered(product, prefix + "-B");
+        MvcTestResult opened = fixtures.open(
+                adjuster, product, fixtures.internalLocation(), 1, "[{\"serialNo\":\"%s\"}]".formatted(prefix + "-C"));
+        String replacement = read(opened, "$.data.lines[0].equipment.id");
+        assertThat(fixtures.post(operator, "/api/v1/delivery/exchange", """
+                        {"businessDate":"%s","reason":"초기 불량 교체","items":[{"returnedEquipmentId":"%s",
+                         "receiveLocationId":"%s","replacementEquipmentId":"%s"}]}
+                        """.formatted(
+                                today(), original, fixtures.internalLocation(), replacement)))
+                .hasStatus(HttpStatus.CREATED);
+
+        MvcTestResult replaced = fixtures.get(viewer, "/api/v1/equipment/warranty?serialNo=" + prefix + "-A");
+        assertThat(replaced).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(replaced)
+                .bodyJson()
+                .extractingPath("$.data.items[0].equipment.replacedByEquipmentId")
+                .isEqualTo(replacement);
+        assertThat(replaced)
+                .bodyJson()
+                .extractingPath("$.data.items[0].equipment.replacedBySerialNo")
+                .isEqualTo(prefix + "-C");
+        MvcTestResult kept = fixtures.get(viewer, "/api/v1/equipment/warranty?serialNo=" + prefix + "-B");
+        assertThat(kept)
+                .bodyJson()
+                .extractingPath("$.data.items[0].equipment.id")
+                .isEqualTo(untouched);
+        assertThat(kept)
+                .bodyJson()
+                .extractingPath("$.data.items[0].equipment.replacedByEquipmentId")
+                .isNull();
+        assertThat(kept)
+                .bodyJson()
+                .extractingPath("$.data.items[0].equipment.replacedBySerialNo")
+                .isNull();
+        // 장비 목록(거래처 상세의 납품한 장비)·상세도 같은 이름으로 싣는다.
+        MvcTestResult equipment = fixtures.get(viewer, "/api/v1/equipment?serialNo=" + prefix + "-A");
+        assertThat(equipment)
+                .bodyJson()
+                .extractingPath("$.data.items[0].replacedBySerialNo")
+                .isEqualTo(prefix + "-C");
+        assertThat(fixtures.get(viewer, "/api/v1/equipment/{id}", untouched))
+                .bodyJson()
+                .extractingPath("$.data.replacedBySerialNo")
+                .isNull();
+    }
+
+    @Test
     void 만료_알림은_같은_만료일에_한_번만_가고_만료일이_바뀌면_다시_간다() {
         UUID recipient = logins.idOf(operator);
         String id = delivered(newCode("SN"));
@@ -283,6 +334,10 @@ class WarrantyApiTest {
 
     /** 기준일 전에 납품된 장비 하나. */
     private String delivered(String serial) {
+        return delivered(fixtures.product(true), serial);
+    }
+
+    private String delivered(UUID product, String serial) {
         UUID project =
                 jdbc.sql("""
                         INSERT INTO project.projects (project_code, project_name, created_by)
@@ -292,11 +347,7 @@ class WarrantyApiTest {
                 {"items":[{"productId":"%s","serialNo":"%s","deliveredPartnerId":"%s","projectId":"%s",
                  "deliveredDate":"%s"}]}
                 """.formatted(
-                        fixtures.product(true),
-                        serial,
-                        fixtures.partner(),
-                        project,
-                        fixtures.cutover().minusDays(1)));
+                product, serial, fixtures.partner(), project, fixtures.cutover().minusDays(1)));
         assertThat(result).hasStatus(HttpStatus.CREATED);
         return read(result, "$.data[0].id");
     }
