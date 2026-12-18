@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import kr.co.unipoint.asset.allocation.application.Refs.AllocationRef;
 import kr.co.unipoint.asset.allocation.application.Refs.AllocationTargetRef;
+import kr.co.unipoint.asset.allocation.application.Refs.AllocationTransactionRef;
 import kr.co.unipoint.asset.allocation.application.Refs.EquipmentRef;
 import kr.co.unipoint.asset.allocation.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.allocation.application.Refs.ProductRef;
@@ -95,7 +96,8 @@ public record AllocationView(
                                                         e.relatedAllocation()
                                                                 .target()
                                                                 .withLoanNo(loanNos),
-                                                        e.relatedAllocation().sourceType())))
+                                                        e.relatedAllocation().sourceType()),
+                                                e.transaction()))
                                 .toList());
     }
 
@@ -125,6 +127,7 @@ public record AllocationView(
      * 배정 이력 한 줄. 수량의 뜻은 {@link AllocationAction}.
      *
      * @param relatedAllocation 옮김·전환이면 상대 배정(내보냄·전환 전 = 새 배정, 받음·전환 뒤 = 원래 배정), 아니면 null
+     * @param transaction 재고 처리가 만든 이력이면 그 처리 묶음(되돌린 줄은 취소된 원래 묶음), 아니면 null
      */
     public record Event(
             AllocationAction action,
@@ -132,5 +135,6 @@ public record AllocationView(
             String reason,
             UserRef actedBy,
             OffsetDateTime actedAt,
-            AllocationRef relatedAllocation) {}
+            AllocationRef relatedAllocation,
+            AllocationTransactionRef transaction) {}
 }

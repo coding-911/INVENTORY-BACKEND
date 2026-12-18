@@ -18,6 +18,7 @@ import kr.co.unipoint.asset.allocation.application.AllocationView;
 import kr.co.unipoint.asset.allocation.application.AvailableView;
 import kr.co.unipoint.asset.allocation.application.Refs.AllocationRef;
 import kr.co.unipoint.asset.allocation.application.Refs.AllocationTargetRef;
+import kr.co.unipoint.asset.allocation.application.Refs.AllocationTransactionRef;
 import kr.co.unipoint.asset.allocation.application.Refs.EquipmentRef;
 import kr.co.unipoint.asset.allocation.application.Refs.LoanDocumentRef;
 import kr.co.unipoint.asset.allocation.application.Refs.LocationRef;
@@ -218,9 +219,10 @@ class JdbcAllocationQueries implements AllocationQueries {
         return jdbc.sql("""
                         SELECT ev.action, ev.quantity, ev.reason, ev.acted_by, u.name AS acted_by_name, ev.acted_at,
                                ev.related_allocation_id, ra.target_type, ra.source_type, ra.project_id, rp.project_code, rp.project_name,
-                               ra.loan_document_id
+                               ra.loan_document_id, ev.transaction_id, st.transaction_no, st.transaction_type
                         FROM allocation.allocation_events ev
                         LEFT JOIN auth.users u ON u.id = ev.acted_by
+                        LEFT JOIN inventory.stock_transactions st ON st.id = ev.transaction_id
                         LEFT JOIN allocation.allocations ra ON ra.id = ev.related_allocation_id
                         LEFT JOIN project.projects rp ON rp.id = ra.project_id
                         WHERE ev.allocation_id = :id
@@ -229,6 +231,7 @@ class JdbcAllocationQueries implements AllocationQueries {
                 .param("id", allocationId)
                 .query((rs, n) -> {
                     UUID related = rs.getObject("related_allocation_id", UUID.class);
+                    UUID transaction = rs.getObject("transaction_id", UUID.class);
                     return new AllocationView.Event(
                             AllocationAction.valueOf(rs.getString("action")),
                             rs.getInt("quantity"),
@@ -238,9 +241,13 @@ class JdbcAllocationQueries implements AllocationQueries {
                             related == null
                                     ? null
                                     : new AllocationRef(
-                                            related,
-                                            target(rs),
-                                            AllocationSource.valueOf(rs.getString("source_type"))));
+                                            related, target(rs), AllocationSource.valueOf(rs.getString("source_type"))),
+                            transaction == null
+                                    ? null
+                                    : new AllocationTransactionRef(
+                                            transaction,
+                                            rs.getString("transaction_no"),
+                                            rs.getString("transaction_type")));
                 })
                 .list();
     }

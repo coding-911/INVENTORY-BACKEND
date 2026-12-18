@@ -34,7 +34,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * {@link DeliveryQueries}의 JdbcClient 구현. 프로젝트·문서·거래처·제품·장비는 아래 모듈 테이블을 JOIN해 이름을 붙인다. 프로젝트·매출 문서·거래처·처리 묶음
- * 조건은 {@code ix_deliveries_*}로, 납품일 정렬은 {@code ix_deliveries_delivery_date}로 찾는다. 한 페이지의 품목은 쿼리 하나로 읽는다.
+ * 조건은 {@code ix_deliveries_*}로, 제품·매입 문서 조건은 회차마다 {@code ix_delivery_lines_delivery_id}로 품목을 보고, 납품일 정렬은 {@code ix_deliveries_delivery_date}로 찾는다. 한 페이지의 품목은 쿼리 하나로 읽는다.
  */
 @Component
 class JdbcDeliveryQueries implements DeliveryQueries {
@@ -94,6 +94,16 @@ class JdbcDeliveryQueries implements DeliveryQueries {
         add(conditions, params, "d.delivery_date >= :from", "from", filter.deliveryDateFrom());
         add(conditions, params, "d.delivery_date <= :to", "to", filter.deliveryDateTo());
         add(conditions, params, "d.transaction_id = :transactionId", "transactionId", filter.transactionId());
+        add(
+                conditions,
+                params,
+                "EXISTS (SELECT 1 FROM delivery.delivery_lines dl WHERE dl.delivery_id = d.id AND dl.product_id = :productId)",
+                "productId",
+                filter.productId());
+        add(conditions, params, """
+                        EXISTS (SELECT 1 FROM delivery.delivery_lines dl
+                                JOIN project.trade_lines pl ON pl.id = dl.purchase_line_id
+                                WHERE dl.delivery_id = d.id AND pl.document_id = :purchaseDocumentId)""", "purchaseDocumentId", filter.purchaseDocumentId());
         String where = "WHERE " + String.join(" AND ", conditions) + "\n";
         long total = jdbc.sql("SELECT count(*) " + FROM + where)
                 .params(params)

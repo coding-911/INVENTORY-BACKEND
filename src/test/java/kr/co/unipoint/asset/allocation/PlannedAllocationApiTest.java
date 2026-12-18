@@ -340,6 +340,89 @@ class PlannedAllocationApiTest {
     }
 
     @Test
+    void 배정_이력은_그_이력을_만든_처리_묶음을_가리키고_직접_한_이력은_null이다() {
+        UUID document = document("PURCHASE", "CONFIRMED");
+        UUID purchaseLine = line(document, product, 5, "WAREHOUSE");
+        UUID sales = document("SALES", "CONFIRMED");
+        UUID salesLine = line(sales, product, 3, "WAREHOUSE");
+        UUID owner = projectOf(sales);
+        String planned = read(plan(owner, purchaseLine, 3), "$.data.id");
+        MvcTestResult received = receive(operator, document, purchaseLine, 3, "AVAILABLE", null);
+        assertThat(received).hasStatus(HttpStatus.CREATED);
+        String stock = jdbc.sql("""
+                        SELECT id::text FROM allocation.allocations
+                        WHERE project_id = :project AND product_id = :product AND source_type = 'STOCK'
+                        """)
+                .param("project", owner)
+                .param("product", product)
+                .query(String.class)
+                .single();
+        MvcTestResult issued =
+                fixtures.post(operator, "/api/v1/delivery/issue", """
+                {"businessDate":"%s","tradeDocumentId":"%s","lines":[{"tradeLineId":"%s","locationId":"%s","quantity":2}]}
+                """.formatted(today(), sales, salesLine, location));
+        assertThat(issued).hasStatus(HttpStatus.CREATED);
+        String issueId = read(issued, "$.data.transaction.id");
+        assertThat(reverse(issueId)).hasStatus(HttpStatus.CREATED);
+
+        MvcTestResult plannedDetail = fixtures.get(operator, BASE + "/{id}", planned);
+        MvcTestResult stockDetail = fixtures.get(operator, BASE + "/{id}", stock);
+
+        assertThat(plannedDetail)
+                .bodyJson()
+                .extractingPath("$.data.events[0].action")
+                .isEqualTo("ALLOCATE");
+        assertThat(plannedDetail)
+                .bodyJson()
+                .extractingPath("$.data.events[0].transaction")
+                .isNull();
+        assertThat(plannedDetail)
+                .bodyJson()
+                .extractingPath("$.data.events[1].action")
+                .isEqualTo("CONVERT");
+        assertThat(plannedDetail)
+                .bodyJson()
+                .extractingPath("$.data.events[1].transaction.id")
+                .isEqualTo(read(received, "$.data.id"));
+        assertThat(plannedDetail)
+                .bodyJson()
+                .extractingPath("$.data.events[1].transaction.transactionType")
+                .isEqualTo("RECEIPT");
+        assertThat(stockDetail)
+                .bodyJson()
+                .extractingPath("$.data.events[1].action")
+                .isEqualTo("CONSUME");
+        assertThat(stockDetail)
+                .bodyJson()
+                .extractingPath("$.data.events[1].quantity")
+                .isEqualTo(2);
+        assertThat(stockDetail)
+                .bodyJson()
+                .extractingPath("$.data.events[1].transaction.id")
+                .isEqualTo(issueId);
+        assertThat(stockDetail)
+                .bodyJson()
+                .extractingPath("$.data.events[1].transaction.transactionNo")
+                .isEqualTo(read(issued, "$.data.transaction.transactionNo"));
+        assertThat(stockDetail)
+                .bodyJson()
+                .extractingPath("$.data.events[1].transaction.transactionType")
+                .isEqualTo("ISSUE");
+        assertThat(stockDetail)
+                .bodyJson()
+                .extractingPath("$.data.events[2].action")
+                .isEqualTo("CONSUME");
+        assertThat(stockDetail)
+                .bodyJson()
+                .extractingPath("$.data.events[2].quantity")
+                .isEqualTo(-2);
+        assertThat(stockDetail)
+                .bodyJson()
+                .extractingPath("$.data.events[2].transaction.id")
+                .isEqualTo(issueId);
+    }
+
+    @Test
     void INV66_활성_배정이_있는_프로젝트는_완료할_수_없다() {
         UUID line = line(document("PURCHASE", "CONFIRMED"), product, 5, "WAREHOUSE");
         assertThat(plan(project, line, 1)).hasStatus(HttpStatus.CREATED);

@@ -182,6 +182,72 @@ class IssueApiTest {
     }
 
     @Test
+    void 장비_이력_줄은_처리_묶음을_가리키고_처리를_취소하면_취소됨으로_보인다() {
+        UUID product = fixtures.product(true);
+        MvcTestResult opened =
+                fixtures.open(adjuster, product, location, 1, "[{\"serialNo\":\"%s\"}]".formatted(newCode("SN")));
+        String equipment = read(opened, "$.data.lines[0].equipment.id");
+        UUID document = document("SALES", "CONFIRMED");
+        MvcTestResult issued = issue(
+                document,
+                line(document, 1, product, 1, "WAREHOUSE"),
+                location,
+                1,
+                "\"equipmentIds\":[\"%s\"]".formatted(equipment));
+        assertThat(issued).hasStatus(HttpStatus.CREATED);
+        String issueId = read(issued, "$.data.transaction.id");
+
+        MvcTestResult before = fixtures.get(operator, "/api/v1/equipment/{id}", equipment);
+        MvcTestResult reversed = fixtures.post(
+                operator,
+                "/api/v1/inventory/stock-transaction/%s/reversal".formatted(issueId),
+                "{\"reason\":\"잘못 출고\"}");
+        assertThat(reversed).hasStatus(HttpStatus.CREATED);
+        MvcTestResult after = fixtures.get(operator, "/api/v1/equipment/{id}", equipment);
+
+        assertThat(before)
+                .bodyJson()
+                .extractingPath("$.data.events[0].transaction.id")
+                .isEqualTo(read(opened, "$.data.id"));
+        assertThat(before)
+                .bodyJson()
+                .extractingPath("$.data.events[0].transaction.transactionType")
+                .isEqualTo("OPENING");
+        assertThat(before)
+                .bodyJson()
+                .extractingPath("$.data.events[1].transaction.id")
+                .isEqualTo(issueId);
+        assertThat(before)
+                .bodyJson()
+                .extractingPath("$.data.events[1].transaction.transactionNo")
+                .isEqualTo(read(issued, "$.data.transaction.transactionNo"));
+        assertThat(before)
+                .bodyJson()
+                .extractingPath("$.data.events[1].transaction.transactionType")
+                .isEqualTo("ISSUE");
+        assertThat(before)
+                .bodyJson()
+                .extractingPath("$.data.events[1].transaction.reversed")
+                .isEqualTo(false);
+        assertThat(after)
+                .bodyJson()
+                .extractingPath("$.data.events[1].transaction.reversed")
+                .isEqualTo(true);
+        assertThat(after)
+                .bodyJson()
+                .extractingPath("$.data.events[2].transaction.id")
+                .isEqualTo(read(reversed, "$.data.id"));
+        assertThat(after)
+                .bodyJson()
+                .extractingPath("$.data.events[2].transaction.transactionType")
+                .isEqualTo("REVERSAL");
+        assertThat(after)
+                .bodyJson()
+                .extractingPath("$.data.events[2].transaction.reversed")
+                .isEqualTo(false);
+    }
+
+    @Test
     void INV23_시리얼_제품은_수량만큼_장비를_골라야_한다() {
         UUID product = fixtures.product(true);
         MvcTestResult opened =

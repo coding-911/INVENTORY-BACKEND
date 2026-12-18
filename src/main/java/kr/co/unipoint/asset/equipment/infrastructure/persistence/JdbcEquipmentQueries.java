@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.SortColumns;
 import kr.co.unipoint.asset.equipment.application.EquipmentEventView;
+import kr.co.unipoint.asset.equipment.application.EquipmentEventView.EquipmentTransactionRef;
 import kr.co.unipoint.asset.equipment.application.EquipmentEventView.SourceRef;
 import kr.co.unipoint.asset.equipment.application.EquipmentEventView.UserRef;
 import kr.co.unipoint.asset.equipment.application.EquipmentFilter;
@@ -37,7 +38,10 @@ import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-/** {@link EquipmentQueries}의 JdbcClient 구현. 제품·위치·거래처·프로젝트는 아래 모듈 테이블을 JOIN해 이름을 붙인다. */
+/**
+ * {@link EquipmentQueries}의 JdbcClient 구현. 제품·위치·거래처·프로젝트는 아래 모듈 테이블을 JOIN해 이름을 붙인다. 장비 이력의 처리 묶음은 원장 줄(PK) →
+ * 처리 묶음(PK)으로, 취소 여부는 {@code ix_ledger_entries_reversal_of_entry_id}로 찾는다.
+ */
 @Component
 class JdbcEquipmentQueries implements EquipmentQueries {
 
@@ -175,8 +179,13 @@ class JdbcEquipmentQueries implements EquipmentQueries {
                                fl.location_type AS fl_type, ev.to_location_id, tl.location_code AS tl_code,
                                tl.location_name AS tl_name, tl.location_type AS tl_type, ev.old_value, ev.new_value,
                                ev.source_type, ev.source_id, ev.ledger_entry_id, ev.note, ev.created_by,
-                               u.name AS created_by_name, ev.created_at
+                               u.name AS created_by_name, ev.created_at,
+                               st.id AS transaction_id, st.transaction_no, st.transaction_type,
+                               EXISTS (SELECT 1 FROM inventory.ledger_entries r WHERE r.reversal_of_entry_id = le.id)
+                                   AS reversed
                         FROM equipment.equipment_events ev
+                        LEFT JOIN inventory.ledger_entries le ON le.id = ev.ledger_entry_id
+                        LEFT JOIN inventory.stock_transactions st ON st.id = le.transaction_id
                         LEFT JOIN warehouse.locations fl ON fl.id = ev.from_location_id
                         LEFT JOIN warehouse.locations tl ON tl.id = ev.to_location_id
                         LEFT JOIN auth.users u ON u.id = ev.created_by
@@ -198,6 +207,13 @@ class JdbcEquipmentQueries implements EquipmentQueries {
                                 ? null
                                 : new SourceRef(rs.getString("source_type"), rs.getObject("source_id", UUID.class)),
                         rs.getObject("ledger_entry_id", UUID.class),
+                        rs.getObject("transaction_id", UUID.class) == null
+                                ? null
+                                : new EquipmentTransactionRef(
+                                        rs.getObject("transaction_id", UUID.class),
+                                        rs.getString("transaction_no"),
+                                        rs.getString("transaction_type"),
+                                        rs.getBoolean("reversed")),
                         rs.getString("note"),
                         new UserRef(rs.getObject("created_by", UUID.class), rs.getString("created_by_name")),
                         seoul(rs.getObject("created_at", OffsetDateTime.class))))
