@@ -56,7 +56,7 @@ backend/
     │   │   ├── loan/            차입·대여 (대차)
     │   │   ├── cost/            원가·판매 금액·마진
     │   │   ├── importing/       증빙 첨부 (5단계, PDF 읽기는 보류)
-    │   │   ├── dashboard/       홈 집계 (읽기 전용)
+    │   │   ├── dashboard/       홈 집계, 프로젝트 진행표 (읽기 전용)
     │   │   └── admin/           승인·확인 대기함, 알림, 정합성 점검 (2026-11-23 추가)
     │   └── resources/
     │       ├── application.yml
@@ -88,7 +88,7 @@ backend/
 | delivery | 발주·입고 잔량, 납품 회차, 부분 납품, 직납 | DEL-01~04, WH-08 | delivery | 2 / 3 (발주 입고·창고 출고는 2단계, 2026-11-23) |
 | loan | 차입·대여 문서, 정산(현물·거래 전환·원물 반환)과 정산 기록, 차입·대여 잔량, 삭제한 대차 문서 복구 | 재고 원장 처리 규칙 13절 | loan | 3 |
 | cost | 매입 원가, 판매 금액, 마진, 부대비용, 통화, 대여료 | COST-01~03 | cost | 4 |
-| dashboard | 홈 프로젝트 수·품목군별 재고 집계 (조회 전용) | UI-02~03 | — | 4 |
+| dashboard | 홈 프로젝트 수·품목군별 재고 집계, 프로젝트 진행표(제품별 거래 품목·처리 수·활성 배정 합) (조회 전용) | UI-02~03 | — | 4 |
 | importing | 증빙 첨부 파일(올리기·목록·열기·떼기)과 서버 디스크 저장. PDF 읽기(추출·확인 후 저장)는 보류 (2026-11-24, #104) | PO-02~03 | importing | 5 |
 | admin | 승인·확인 요청과 대기함, 알림, 정합성 점검 결과·마감 차단 (2026-11-23 추가) | 확정 사항 #61·#84, 가이드 O1·O5 | admin | 2 |
 
@@ -171,7 +171,7 @@ equipment ─┴──▶ inventory ──▶ warehouse
                     │
                     └──▶ product
 
-dashboard ──▶ allocation (배정 가능 수량을 조회 SQL로만 읽는다)
+dashboard ──▶ allocation (배정 가능 수량·프로젝트 활성 배정 합을 조회 SQL로만 읽는다)
 모든 모듈 ──▶ common, user(권한 확인)
 승인·확인 요청, 알림, 변경 이력을 쓰는 모듈 ──▶ admin (api만)
 admin ──(ReviewDecided 이벤트)──▶ 대상 모듈이 승인·반려 결과를 처리
@@ -192,7 +192,7 @@ admin ──(ReviewDecided 이벤트)──▶ 대상 모듈이 승인·반려 �
 | delivery | project, inventory, equipment(api), product, partner, user, common. allocation·loan은 모른다 (규칙 8) |
 | loan | inventory, equipment, allocation, project, delivery(정산 방식 바꾸기의 납품 회차), partner, product, admin, user, common |
 | cost | project, product, loan, inventory, delivery, equipment, allocation(마진·재고 평가액 계산), admin(금액 변경 이력), user, common |
-| dashboard | project, inventory, product, warehouse(자사 창고 위치), allocation(배정 가능 수량), user, common (조회 SQL만) |
+| dashboard | project, inventory, product, warehouse(자사 창고 위치), allocation(배정 가능 수량·프로젝트 활성 배정 합), user, common (조회 SQL만) |
 | importing | project(첨부 대상 문서 확인·label), user(열기 권한), admin(파일 없음 알림), common |
 | admin | user, common. 다른 모듈은 admin의 api(요청·알림 만들기, 대상별 최근 요청 읽기, 변경 이력 인터페이스 구현)를 쓰고, 승인·반려 결과는 admin이 이벤트로 알려 대상 모듈이 처리한다(순환 의존 방지). 정합성 점검은 여러 스키마를 읽기 전용 SQL로 조회한다 (2026-11-23) |
 

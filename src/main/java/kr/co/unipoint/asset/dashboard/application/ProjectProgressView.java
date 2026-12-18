@@ -50,7 +50,7 @@ public record ProjectProgressView(
     public record ProgressAllocation(int stock, int received, int planned) {}
 
     /**
-     * @param shortage 모자란 수량(0 이상). 창고 경유 = 남은 납품(직납 제외) − 활성 배정 합, 직납 = 남은 직납 − 남은 직납 발주. 둘 다 0 아래면 0으로 본다
+     * @param shortage 모자란 수량(0 이상). 창고 경유 = 남은 납품(직납 제외) − 활성 배정 합, 직납 = 남은 직납 − 남은 직납 발주(이 프로젝트 문서만). 둘 다 0 아래면 0으로 본다
      * @param state 확인 칸
      */
     public record ProgressItem(

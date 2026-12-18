@@ -49,7 +49,7 @@ public record ProjectProgressResponse(
     public record ProgressAllocation(int stock, int received, int planned) {}
 
     /**
-     * @param shortage max(0, 남은 납품 − 남은 직납 − 배정 합) + max(0, 남은 직납 − 남은 직납 발주)
+     * @param shortage max(0, 남은 납품 − 남은 직납 − 배정 합) + max(0, 남은 직납 − 남은 직납 발주). 직납 발주는 이 프로젝트 것만 센다
      * @param state {@code NO_SALES}(매출 없음) → {@code SHORT}(모자람) → {@code PURCHASE_LEFT}(납품 끝, 발주 잔량 있음) →
      *     {@code DONE}(둘 다 끝) → {@code IN_PROGRESS} 순으로 먼저 맞는 것
      */
