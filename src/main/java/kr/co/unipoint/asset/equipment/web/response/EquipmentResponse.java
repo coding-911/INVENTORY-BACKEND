@@ -19,7 +19,8 @@ import kr.co.unipoint.asset.inventory.api.OwnerType;
  *
  * @param serialNo 미확인이면 null
  * @param currentLocation 납품 완료 등 재고 자리에 없으면 null
- * @param replacedByEquipmentId 이 장비를 바꾼 새 장비
+ * @param replacedByEquipmentId 이 장비를 바꾼 새 장비(교체·다른 시리얼 수리). 보증은 그 장비가 이어받았다
+ * @param replacedBySerialNo 그 새 장비의 시리얼. 바꾼 장비가 없거나 시리얼 미확인이면 null
  * @param replacesEquipmentId 이 장비가 바꾼 옛 장비
  * @param warranty 보증 기록이 없으면 null
  * @param events 상세에만 넣는다(날짜순). 목록에는 없다
@@ -36,6 +37,7 @@ public record EquipmentResponse(
         ProjectRef project,
         PartnerRef deliveredPartner,
         UUID replacedByEquipmentId,
+        String replacedBySerialNo,
         UUID replacesEquipmentId,
         OriginType originType,
         LocalDate lastEventDate,

@@ -41,6 +41,7 @@ class JdbcWarrantyQueries implements WarrantyQueries {
     private static final String COLUMNS = """
             SELECT q.id, q.serial_no, q.status, q.product_id, p.item_code, p.product_name,
                    q.delivered_partner_id, dp.partner_name AS dp_name, q.project_id, pj.project_code, pj.project_name,
+                   q.replaced_by_equipment_id, rb.serial_no AS rb_serial_no,
                    COALESCE(w.status, 'UNKNOWN') AS w_status, w.start_date, w.end_date, w.basis,
                    w.inherited_from_equipment_id, src.serial_no AS src_serial_no, w.note, w.version
             """;
@@ -51,6 +52,7 @@ class JdbcWarrantyQueries implements WarrantyQueries {
             JOIN product.products p ON p.id = q.product_id
             LEFT JOIN equipment.warranties w ON w.equipment_id = q.id
             LEFT JOIN equipment.equipment src ON src.id = w.inherited_from_equipment_id
+            LEFT JOIN equipment.equipment rb ON rb.id = q.replaced_by_equipment_id
             LEFT JOIN partner.partners dp ON dp.id = q.delivered_partner_id
             LEFT JOIN project.projects pj ON pj.id = q.project_id
             WHERE q.status <> 'RECEIPT_CANCELLED'
@@ -191,8 +193,9 @@ class JdbcWarrantyQueries implements WarrantyQueries {
                         partnerId == null ? null : new PartnerRef(partnerId, rs.getString("dp_name")),
                         projectId == null
                                 ? null
-                                : new ProjectRef(
-                                        projectId, rs.getString("project_code"), rs.getString("project_name"))),
+                                : new ProjectRef(projectId, rs.getString("project_code"), rs.getString("project_name")),
+                        rs.getObject("replaced_by_equipment_id", UUID.class),
+                        rs.getString("rb_serial_no")),
                 rs.getString("w_status"),
                 rs.getObject("start_date", LocalDate.class),
                 rs.getObject("end_date", LocalDate.class),

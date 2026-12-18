@@ -36,6 +36,8 @@ public record WarrantyView(
     /**
      * @param serialNo 미확인 시리얼이면 null
      * @param status 장비 상태
+     * @param replacedByEquipmentId 이 장비를 바꾼 새 장비(교체·다른 시리얼 수리, 보증을 이어받음). 장비 응답과 같은 뜻
+     * @param replacedBySerialNo 그 새 장비의 시리얼. 바꾼 장비가 없거나 시리얼 미확인이면 null
      */
     public record WarrantyEquipment(
             UUID id,
@@ -43,7 +45,9 @@ public record WarrantyView(
             ProductRef product,
             String status,
             PartnerRef deliveredPartner,
-            ProjectRef project) {}
+            ProjectRef project,
+            UUID replacedByEquipmentId,
+            String replacedBySerialNo) {}
 
     public record WarrantySource(UUID equipmentId, String serialNo) {}
 
