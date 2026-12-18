@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import kr.co.unipoint.asset.admin.api.ReviewRequests;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
@@ -24,12 +25,17 @@ public class StockQueryService {
     private final InventoryQueries queries;
     private final SerialEquipments equipments;
     private final ObjectProvider<StockAllocations> allocations;
+    private final ReviewRequests reviews;
 
     StockQueryService(
-            InventoryQueries queries, SerialEquipments equipments, ObjectProvider<StockAllocations> allocations) {
+            InventoryQueries queries,
+            SerialEquipments equipments,
+            ObjectProvider<StockAllocations> allocations,
+            ReviewRequests reviews) {
         this.queries = queries;
         this.equipments = equipments;
         this.allocations = allocations;
+        this.reviews = reviews;
     }
 
     /** 제품별로 묶으면 페이지 제품들의 배정·배정 가능 수량을 allocation에 한 번에 묻는다(필터와 상관없이 제품 전체 기준). */
@@ -64,7 +70,10 @@ public class StockQueryService {
         return page.map(row -> row.withSerial(serials));
     }
 
-    /** 줄 번호 순서로 줄을 붙인다. 장비 시리얼은 장비 모듈에, 자동으로 풀린 배정은 배정 모듈에 묻는다. 없으면 404. */
+    /**
+     * 줄 번호 순서로 줄을 붙인다. 장비 시리얼은 장비 모듈에, 자동으로 풀린 배정은 배정 모듈에, 승인·확인 요청 결과(폐기·발주 외 입고)는 admin에 묻는다. 없으면
+     * 404.
+     */
     @Transactional(readOnly = true)
     public StockTransactionView transaction(UUID id) {
         StockTransactionView view =
@@ -87,6 +96,8 @@ public class StockQueryService {
                                 new ProductRef(r.productId(), r.itemCode(), r.productName()),
                                 r.quantity()))
                         .toList();
-        return view.withLines(lines, serials).withReleased(released);
+        return view.withLines(lines, serials)
+                .withReleased(released)
+                .withReviews(reviews.latestByTarget(ReviewRequests.TARGET_STOCK_TRANSACTION, id));
     }
 }

@@ -5,6 +5,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import kr.co.unipoint.asset.admin.api.ReviewKind;
 import org.hibernate.annotations.UuidGenerator;
 
 /** 화면 알림 ({@code admin.notifications}, #84·#98). 지우지 않고 읽은 시각만 채운다. */
@@ -12,11 +13,14 @@ import org.hibernate.annotations.UuidGenerator;
 @Table(schema = "admin", name = "notifications")
 public class Notification {
 
-    /** 승인·확인 요청이 왔다. 지정된 승인자에게 간다. */
+    /** 승인·확인 요청이 왔다. 지정된 승인자에게 간다. 요청이 승인·반려·확인되거나 닫히면 읽음으로 바뀐다. */
     public static final String REVIEW_REQUESTED = "REVIEW_REQUESTED";
 
-    /** 승인 요청이 반려됐다. 요청한 사람에게 간다. */
+    /** 승인 요청이 반려됐다. 요청한 사람(과 함께 받을 사람)에게 간다. */
     public static final String REVIEW_REJECTED = "REVIEW_REJECTED";
+
+    /** 승인 요청이 승인됐다. 요청한 사람(과 함께 받을 사람)에게 간다. 사후 확인은 알리지 않는다. */
+    public static final String REVIEW_APPROVED = "REVIEW_APPROVED";
 
     /** 정합성 점검에서 새로 어긋난 것이 나왔다. {@code AUDIT_VIEW} 권한자마다 간다. */
     public static final String INTEGRITY_ALERT = "INTEGRITY_ALERT";
@@ -120,15 +124,35 @@ public class Notification {
                 equipmentId);
     }
 
-    /** 반려 알림. 요청 요약과 반려 사유를 보이고, 대상은 그 요청이다. */
+    /**
+     * 반려 알림. 요청 요약과 반려 사유를 보인다. 요청한 사람에게는 그 요청을, 함께 받는 사람(실사 담당자)에게는 대상 자체(실사)를 가리킨다. 함께 받는 사람은
+     * 요청 상세를 열 수 없을 수 있어서다.
+     */
     public static Notification reviewRejected(ReviewRequest request, UUID recipient) {
-        String summary = request.summary() == null ? "" : request.summary() + "\n";
+        boolean requester = recipient.equals(request.requestedBy());
         return new Notification(
                 recipient,
                 REVIEW_REJECTED,
                 "승인 요청이 반려되었습니다",
-                summary + "반려 사유: " + request.decisionReason(),
-                TARGET_REVIEW_REQUEST,
-                request.id());
+                summaryLine(request) + "반려 사유: " + request.decisionReason(),
+                requester ? TARGET_REVIEW_REQUEST : request.targetType(),
+                requester ? request.id() : request.targetId());
+    }
+
+    /** 승인 알림. 요청 요약(과 승인 의견)을 보이고, 대상은 승인으로 반영된 대상 자체다. */
+    public static Notification reviewApproved(ReviewRequest request, UUID recipient) {
+        String opinion = request.decisionReason() == null ? "" : "승인 의견: " + request.decisionReason();
+        String message = (summaryLine(request) + opinion).strip();
+        return new Notification(
+                recipient,
+                REVIEW_APPROVED,
+                "승인 요청이 승인되었습니다",
+                message.isEmpty() ? null : message,
+                request.targetType(),
+                request.targetId());
+    }
+
+    private static String summaryLine(ReviewRequest request) {
+        return request.summary() == null ? "" : request.summary() + "\n";
     }
 }

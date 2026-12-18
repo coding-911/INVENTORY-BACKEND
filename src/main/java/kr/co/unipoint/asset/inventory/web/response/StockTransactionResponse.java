@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.admin.api.ReviewSummary;
 import kr.co.unipoint.asset.inventory.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.inventory.application.Refs.ReleasedAllocationRef;
 import kr.co.unipoint.asset.inventory.application.Refs.ReversedBy;
@@ -20,6 +21,7 @@ import kr.co.unipoint.asset.inventory.domain.TransactionType;
  * @param lines 처리 묶음 하나를 돌려주는 응답(상세·처리)에만 넣는다. 목록에는 없다
  * @param reversedBy 이 묶음의 줄을 취소한 처리. 없으면 빈 목록
  * @param releasedAllocations 이 처리가 자동으로 푼 배정(검수 불량·불량 입고·입고 중 잔량 마감, #88·INV-81). 처리 묶음 하나를 돌려주는 응답에만 넣는다
+ * @param reviews 이 묶음의 승인·확인 요청(폐기 승인·발주 외 입고 확인, 종류마다 가장 최근 것, 최근 것부터). 없으면 빈 목록. 처리 묶음 하나를 돌려주는 응답에만 넣는다
  */
 public record StockTransactionResponse(
         UUID id,
@@ -40,4 +42,5 @@ public record StockTransactionResponse(
         OffsetDateTime createdAt,
         @JsonInclude(JsonInclude.Include.NON_NULL) List<LedgerLineResponse> lines,
         List<ReversedBy> reversedBy,
-        @JsonInclude(JsonInclude.Include.NON_NULL) List<ReleasedAllocationRef> releasedAllocations) {}
+        @JsonInclude(JsonInclude.Include.NON_NULL) List<ReleasedAllocationRef> releasedAllocations,
+        @JsonInclude(JsonInclude.Include.NON_NULL) List<ReviewSummary> reviews) {}

@@ -564,6 +564,7 @@ class JdbcInventoryQueries implements InventoryQueries {
                 t.createdAt(),
                 t.lines(),
                 List.copyOf(reversed),
+                null,
                 null);
     }
 
@@ -589,6 +590,7 @@ class JdbcInventoryQueries implements InventoryQueries {
                 seoul(rs.getObject("created_at", OffsetDateTime.class)),
                 lines,
                 reversed,
+                null,
                 null);
     }
 

@@ -108,7 +108,7 @@ class LoanApiTest {
     }
 
     @Test
-    void INV41_대여는_승인_요청이_함께_생기고_승인하면_승인한_사람이_남는다() {
+    void INV41_대여는_승인_요청이_함께_생기고_승인하면_승인한_사람과_승인_결과가_남는다() {
         MvcTestResult result = create(lend(2));
 
         assertThat(result).hasStatus(HttpStatus.CREATED);
@@ -119,10 +119,34 @@ class LoanApiTest {
         assertThat(request).bodyJson().extractingPath("$.data.requestType").isEqualTo("LOAN_OUT");
         assertThat(request).bodyJson().extractingPath("$.data.target.id").isEqualTo(id);
 
+        MvcTestResult pending = fixtures.get(operator, LOAN + "/{id}", id);
+        assertThat(pending).bodyJson().extractingPath("$.data.reviews[0].id").isEqualTo(review);
+        assertThat(pending)
+                .bodyJson()
+                .extractingPath("$.data.reviews[0].status")
+                .isEqualTo("PENDING");
+        assertThat(pending)
+                .bodyJson()
+                .extractingPath("$.data.reviews[0].reviewer.id")
+                .isEqualTo(approverId.toString());
+
         assertThat(decide(review, "approve", "확인")).hasStatus(HttpStatus.OK);
 
         MvcTestResult detail = fixtures.get(operator, LOAN + "/{id}", id);
         assertThat(detail).bodyJson().extractingPath("$.data.approval.status").isEqualTo("APPROVED");
+        assertThat(detail).bodyJson().extractingPath("$.data.reviews.length()").isEqualTo(1);
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.reviews[0].requestType")
+                .isEqualTo("LOAN_OUT");
+        assertThat(detail).bodyJson().extractingPath("$.data.reviews[0].status").isEqualTo("APPROVED");
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.reviews[0].decidedBy.id")
+                .isEqualTo(approverId.toString());
+        MvcTestResult listed = fixtures.get(operator, LOAN + "?loanNo={no}", (String) read(detail, "$.data.loanNo"));
+        assertThat(listed).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(listed).bodyJson().doesNotHavePath("$.data.items[0].reviews");
         assertThat(detail)
                 .bodyJson()
                 .extractingPath("$.data.approval.approvedBy.id")
@@ -156,6 +180,20 @@ class LoanApiTest {
         assertThat(again).hasStatus(HttpStatus.OK);
         assertThat(again).bodyJson().extractingPath("$.data.approval.status").isEqualTo("PENDING");
         assertThat(again).bodyJson().extractingPath("$.data.reviewRequestId").isNotNull();
+        assertThat(rejected)
+                .bodyJson()
+                .extractingPath("$.data.reviews[0].status")
+                .isEqualTo("REJECTED");
+        assertThat(rejected)
+                .bodyJson()
+                .extractingPath("$.data.reviews[0].decisionReason")
+                .isEqualTo("수량 확인");
+        assertThat(again).bodyJson().extractingPath("$.data.reviews.length()").isEqualTo(1);
+        assertThat(again)
+                .bodyJson()
+                .extractingPath("$.data.reviews[0].id")
+                .isEqualTo(read(again, "$.data.reviewRequestId"));
+        assertThat(again).bodyJson().extractingPath("$.data.reviews[0].status").isEqualTo("PENDING");
         MvcTestResult twice = approvalRequest(id, (Integer) read(again, "$.data.version"));
         assertThat(twice).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(twice).bodyJson().extractingPath("$.code").isEqualTo("LOAN_STATE_INVALID");

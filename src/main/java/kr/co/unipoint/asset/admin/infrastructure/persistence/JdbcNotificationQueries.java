@@ -4,7 +4,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import kr.co.unipoint.asset.admin.application.AdminRefs.TargetRef;
 import kr.co.unipoint.asset.admin.application.NotificationQueries;
@@ -28,10 +30,14 @@ class JdbcNotificationQueries implements NotificationQueries {
     }
 
     @Override
-    public Page<NotificationView> findPage(UUID recipientUserId, boolean unreadOnly, Pageable pageable) {
-        String where = "WHERE recipient_user_id = :userId" + (unreadOnly ? " AND read_at IS NULL" : "");
+    public Page<NotificationView> findPage(
+            UUID recipientUserId, boolean unreadOnly, Collection<String> excludeTypes, Pageable pageable) {
+        String where = "WHERE recipient_user_id = :userId"
+                + (unreadOnly ? " AND read_at IS NULL" : "")
+                + excluding(excludeTypes);
         long total = jdbc.sql("SELECT count(*) FROM admin.notifications " + where)
                 .param("userId", recipientUserId)
+                .params(excludeParams(excludeTypes))
                 .query(Long.class)
                 .single();
         List<NotificationView> items = total == 0
@@ -41,6 +47,7 @@ class JdbcNotificationQueries implements NotificationQueries {
                                 FROM admin.notifications
                                 """ + where + " ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset")
                         .param("userId", recipientUserId)
+                        .params(excludeParams(excludeTypes))
                         .param("limit", pageable.getPageSize())
                         .param("offset", pageable.getOffset())
                         .query(JdbcNotificationQueries::notification)
@@ -49,12 +56,21 @@ class JdbcNotificationQueries implements NotificationQueries {
     }
 
     @Override
-    public long countUnread(UUID recipientUserId) {
-        return jdbc.sql(
-                        "SELECT count(*) FROM admin.notifications WHERE recipient_user_id = :userId AND read_at IS NULL")
+    public long countUnread(UUID recipientUserId, Collection<String> excludeTypes) {
+        return jdbc.sql("SELECT count(*) FROM admin.notifications WHERE recipient_user_id = :userId AND read_at IS NULL"
+                        + excluding(excludeTypes))
                 .param("userId", recipientUserId)
+                .params(excludeParams(excludeTypes))
                 .query(Long.class)
                 .single();
+    }
+
+    private static String excluding(Collection<String> excludeTypes) {
+        return excludeTypes.isEmpty() ? "" : " AND notification_type NOT IN (:excludeTypes)";
+    }
+
+    private static Map<String, Object> excludeParams(Collection<String> excludeTypes) {
+        return excludeTypes.isEmpty() ? Map.of() : Map.of("excludeTypes", List.copyOf(excludeTypes));
     }
 
     private static NotificationView notification(ResultSet rs, int rowNum) throws SQLException {

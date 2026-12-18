@@ -26,4 +26,14 @@ interface JpaNotificationRepository extends JpaRepository<Notification, UUID>, N
             WHERE recipient_user_id = :recipientUserId AND read_at IS NULL
             """, nativeQuery = true)
     int markAllRead(UUID recipientUserId);
+
+    /** 대상 조건은 {@code ix_notifications_target_id}를 쓴다. */
+    @Override
+    @Modifying
+    @Query(value = """
+            UPDATE admin.notifications SET read_at = now()
+            WHERE target_id IN (:requestIds) AND notification_type = 'REVIEW_REQUESTED'
+              AND target_type = 'REVIEW_REQUEST' AND read_at IS NULL
+            """, nativeQuery = true)
+    int markReviewRequestedRead(Collection<UUID> requestIds);
 }

@@ -2,10 +2,10 @@ package kr.co.unipoint.asset.admin.web.response;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import kr.co.unipoint.asset.admin.api.ReviewKind;
+import kr.co.unipoint.asset.admin.api.ReviewStatus;
 import kr.co.unipoint.asset.admin.application.AdminRefs.TargetRef;
 import kr.co.unipoint.asset.admin.application.AdminRefs.UserRef;
-import kr.co.unipoint.asset.admin.domain.ReviewKind;
-import kr.co.unipoint.asset.admin.domain.ReviewStatus;
 
 /**
  * 응답 객체 {@code ReviewRequest} (API 명세서 3절).

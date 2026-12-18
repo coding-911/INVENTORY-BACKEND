@@ -125,19 +125,46 @@ class DisposalApiTest {
     }
 
     @Test
-    void 반려하면_반영_없이_반려로_남는다() {
+    void 반려하면_반영_없이_반려로_남고_처리_상세에_반려_사유가_보인다() {
         UUID product = fixtures.product(false);
         open(product, "DEFECTIVE", 1, null);
         MvcTestResult requested = request(product, warehouse, 1, null);
+        String review = read(requested, "$.data.reviewRequestId");
 
-        assertThat(decide(read(requested, "$.data.reviewRequestId"), "reject", "\"reason\":\"고쳐 쓴다\""))
-                .hasStatus(HttpStatus.OK);
+        assertThat(decide(review, "reject", "\"reason\":\"고쳐 쓴다\"")).hasStatus(HttpStatus.OK);
 
-        assertThat(fixtures.get(operator, "/api/v1/inventory/stock-transaction/{id}", (String)
-                        read(requested, "$.data.transaction.id")))
+        String transactionNo = read(requested, "$.data.transaction.transactionNo");
+        MvcTestResult detail = fixtures.get(operator, "/api/v1/inventory/stock-transaction/{id}", (String)
+                read(requested, "$.data.transaction.id"));
+        assertThat(requested)
                 .bodyJson()
-                .extractingPath("$.data.status")
-                .isEqualTo("REJECTED");
+                .extractingPath("$.data.transaction.reviews[0].status")
+                .isEqualTo("PENDING");
+        assertThat(detail).bodyJson().extractingPath("$.data.status").isEqualTo("REJECTED");
+        assertThat(detail).bodyJson().extractingPath("$.data.reviews.length()").isEqualTo(1);
+        assertThat(detail).bodyJson().extractingPath("$.data.reviews[0].id").isEqualTo(review);
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.reviews[0].requestType")
+                .isEqualTo("DISPOSAL");
+        assertThat(detail).bodyJson().extractingPath("$.data.reviews[0].kind").isEqualTo("APPROVAL");
+        assertThat(detail).bodyJson().extractingPath("$.data.reviews[0].status").isEqualTo("REJECTED");
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.reviews[0].decisionReason")
+                .isEqualTo("고쳐 쓴다");
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.reviews[0].decidedBy.id")
+                .isEqualTo(approverId.toString());
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.reviews[0].decidedAt")
+                .isNotNull();
+        MvcTestResult listed =
+                fixtures.get(operator, "/api/v1/inventory/stock-transaction?transactionNo={no}", transactionNo);
+        assertThat(listed).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(listed).bodyJson().doesNotHavePath("$.data.items[0].reviews");
         assertThat(fixtures.balance(product, warehouse, "DEFECTIVE")).isEqualTo(1);
     }
 

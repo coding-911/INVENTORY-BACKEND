@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.admin.api.ReviewSummary;
 import kr.co.unipoint.asset.loan.application.Refs.ConvertedDocumentRef;
 import kr.co.unipoint.asset.loan.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.loan.application.Refs.ProjectRef;
@@ -27,6 +28,7 @@ import kr.co.unipoint.asset.loan.domain.SettlementMethod;
  * @param deletedAt 삭제된 문서만
  * @param deletedBy 삭제된 문서만
  * @param reviewRequestId 승인·확인 요청을 만든 응답에만
+ * @param reviews 대여 승인·동급 모델 정산 승인·기한 변경 확인 요청(종류마다 가장 최근 것, 최근 것부터). 문서 하나를 돌려주는 응답에만
  */
 public record LoanDocumentResponse(
         UUID id,
@@ -51,7 +53,8 @@ public record LoanDocumentResponse(
         @JsonInclude(JsonInclude.Include.NON_NULL) OffsetDateTime deletedAt,
         @JsonInclude(JsonInclude.Include.NON_NULL) UserRef deletedBy,
         int version,
-        @JsonInclude(JsonInclude.Include.NON_NULL) UUID reviewRequestId) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) UUID reviewRequestId,
+        @JsonInclude(JsonInclude.Include.NON_NULL) List<ReviewSummary> reviews) {
 
     /**
      * 대여 승인.

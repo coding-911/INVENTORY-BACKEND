@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.admin.api.ReviewSummary;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
 import kr.co.unipoint.asset.inventory.application.Refs.CategoryRef;
@@ -21,6 +22,7 @@ import kr.co.unipoint.asset.inventory.domain.StockCountStatus;
  * @param approvedBy 차이를 승인한 사람. 차이 없이 끝났으면 null
  * @param adjustmentTransactionId 차이를 반영한 실사 조정 처리
  * @param lines 상세 조회에서만. 목록에서는 null
+ * @param reviews 차이 승인 요청(종류마다 가장 최근 것). 상세 조회에서만. 목록에서는 null
  */
 public record StockCountView(
         UUID id,
@@ -37,6 +39,7 @@ public record StockCountView(
         UserRef createdBy,
         OffsetDateTime createdAt,
         List<LineView> lines,
+        List<ReviewSummary> reviews,
         int version) {
 
     /** 범위와 품목을 붙인다. */
@@ -56,6 +59,28 @@ public record StockCountView(
                 createdBy,
                 createdAt,
                 lineViews,
+                reviews,
+                version);
+    }
+
+    /** 승인 요청 결과를 붙인다. */
+    public StockCountView withReviews(List<ReviewSummary> value) {
+        return new StockCountView(
+                id,
+                countNo,
+                scopes,
+                baseDate,
+                assignee,
+                status,
+                startedAt,
+                approvedBy,
+                approvedAt,
+                adjustmentTransactionId,
+                note,
+                createdBy,
+                createdAt,
+                lines,
+                List.copyOf(value),
                 version);
     }
 

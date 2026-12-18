@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import kr.co.unipoint.asset.admin.api.ReviewSummary;
 import kr.co.unipoint.asset.inventory.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.inventory.application.Refs.ReleasedAllocationRef;
 import kr.co.unipoint.asset.inventory.application.Refs.ReversedBy;
@@ -20,6 +21,7 @@ import kr.co.unipoint.asset.inventory.domain.TransactionType;
  * @param lines 상세 조회에서만. 목록에서는 null
  * @param reversedBy 이 묶음의 줄을 취소한 처리. 없으면 빈 목록
  * @param releasedAllocations 이 처리가 자동으로 푼 배정(#88, INV-81). 상세 조회에서만. 목록에서는 null
+ * @param reviews 이 묶음의 승인·확인 요청(폐기 승인·발주 외 입고 확인, 종류마다 가장 최근 것). 상세 조회에서만. 목록에서는 null
  */
 public record StockTransactionView(
         UUID id,
@@ -40,7 +42,8 @@ public record StockTransactionView(
         OffsetDateTime createdAt,
         List<LedgerLineView> lines,
         List<ReversedBy> reversedBy,
-        List<ReleasedAllocationRef> releasedAllocations) {
+        List<ReleasedAllocationRef> releasedAllocations,
+        List<ReviewSummary> reviews) {
 
     /** 줄과 줄의 장비 시리얼을 붙인다. */
     StockTransactionView withLines(List<LedgerLineView> value, Map<UUID, String> serials) {
@@ -63,7 +66,8 @@ public record StockTransactionView(
                 createdAt,
                 value.stream().map(line -> line.withSerial(serials)).toList(),
                 reversedBy,
-                releasedAllocations);
+                releasedAllocations,
+                reviews);
     }
 
     /** 자동으로 풀린 배정을 붙인다. */
@@ -87,6 +91,32 @@ public record StockTransactionView(
                 createdAt,
                 lines,
                 reversedBy,
+                List.copyOf(value),
+                reviews);
+    }
+
+    /** 승인·확인 요청 결과를 붙인다. */
+    StockTransactionView withReviews(List<ReviewSummary> value) {
+        return new StockTransactionView(
+                id,
+                transactionNo,
+                transactionType,
+                businessDate,
+                status,
+                reasonCode,
+                reason,
+                referenceNo,
+                counterpartyPartner,
+                source,
+                relatedTransactionId,
+                approvedBy,
+                approvedAt,
+                note,
+                createdBy,
+                createdAt,
+                lines,
+                reversedBy,
+                releasedAllocations,
                 List.copyOf(value));
     }
 }

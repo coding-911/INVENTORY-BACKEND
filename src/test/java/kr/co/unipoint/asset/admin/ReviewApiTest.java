@@ -277,6 +277,115 @@ class ReviewApiTest {
     }
 
     @Test
+    void 승인하면_요청한_사람에게_요청의_대상을_가리키는_승인_알림이_간다() {
+        UUID target = UUID.randomUUID();
+        UUID review = approvalRequest(target);
+
+        decide(approver, review, "approve", 0, "\"reason\":\"맞음\"");
+
+        MvcTestResult notifications = fixtures.get(operator, "/api/v1/admin/notification");
+        assertThat(notifications).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(notifications)
+                .bodyJson()
+                .extractingPath("$.data.items[0].notificationType")
+                .isEqualTo("REVIEW_APPROVED");
+        assertThat(notifications)
+                .bodyJson()
+                .extractingPath("$.data.items[0].title")
+                .isEqualTo("승인 요청이 승인되었습니다");
+        assertThat(notifications)
+                .bodyJson()
+                .extractingPath("$.data.items[0].target.type")
+                .isEqualTo("LOAN_SETTLEMENT");
+        assertThat(notifications)
+                .bodyJson()
+                .extractingPath("$.data.items[0].target.id")
+                .isEqualTo(target.toString());
+        assertThat((String) read(notifications, "$.data.items[0].message")).contains("동급 모델 정산", "맞음");
+    }
+
+    @Test
+    void 사후_확인은_요청한_사람에게_알리지_않는다() {
+        UUID review = unplannedReceipt();
+
+        MvcTestResult confirmed = mvc.post()
+                .uri("/api/v1/admin/review/{id}/confirm", review)
+                .cookie(approver)
+                .with(TestLogins.xsrf())
+                .contentType("application/json")
+                .content("{\"version\":0}")
+                .exchange();
+
+        assertThat(confirmed).hasStatus(HttpStatus.OK);
+        assertThat(fixtures.get(operator, "/api/v1/admin/notification"))
+                .bodyJson()
+                .extractingPath("$.data.totalCount")
+                .isEqualTo(0);
+    }
+
+    @Test
+    void 확인하거나_반려하면_그_요청의_요청_알림은_읽음이_된다() {
+        UUID checked = unplannedReceipt();
+        UUID rejected = approvalRequest(UUID.randomUUID());
+        requestedNotification(approverId, rejected);
+        UUID untouched = approvalRequest(UUID.randomUUID());
+        requestedNotification(approverId, untouched);
+        assertThat(fixtures.get(approver, "/api/v1/admin/notification"))
+                .bodyJson()
+                .extractingPath("$.data.unreadCount")
+                .isEqualTo(3);
+
+        mvc.post()
+                .uri("/api/v1/admin/review/{id}/confirm", checked)
+                .cookie(approver)
+                .with(TestLogins.xsrf())
+                .contentType("application/json")
+                .content("{\"version\":0}")
+                .exchange();
+        decide(approver, rejected, "reject", 0, "\"reason\":\"다시\"");
+
+        MvcTestResult unread = fixtures.get(approver, "/api/v1/admin/notification?unreadOnly=true");
+        assertThat(unread).bodyJson().extractingPath("$.data.unreadCount").isEqualTo(1);
+        assertThat(unread)
+                .bodyJson()
+                .extractingPath("$.data.items[0].target.id")
+                .isEqualTo(untouched.toString());
+        assertThat(fixtures.get(approver, "/api/v1/admin/notification"))
+                .bodyJson()
+                .extractingPath("$.data.totalCount")
+                .isEqualTo(3);
+    }
+
+    @Test
+    void 알림_종류를_빼면_목록과_읽지_않은_수_모두에서_빠진다() {
+        notification(operatorId);
+        requestedNotification(operatorId, UUID.randomUUID());
+        requestedNotification(operatorId, UUID.randomUUID());
+
+        MvcTestResult all = fixtures.get(operator, "/api/v1/admin/notification");
+        MvcTestResult excluded = fixtures.get(operator, "/api/v1/admin/notification?excludeTypes=REVIEW_REQUESTED");
+        MvcTestResult unreadExcluded =
+                fixtures.get(operator, "/api/v1/admin/notification?unreadOnly=true&excludeTypes=REVIEW_REQUESTED");
+        MvcTestResult both = fixtures.get(
+                operator, "/api/v1/admin/notification?excludeTypes=REVIEW_REQUESTED&excludeTypes=INTEGRITY_ALERT");
+
+        assertThat(all).bodyJson().extractingPath("$.data.totalCount").isEqualTo(3);
+        assertThat(all).bodyJson().extractingPath("$.data.unreadCount").isEqualTo(3);
+        assertThat(excluded).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(excluded).bodyJson().extractingPath("$.data.unreadCount").isEqualTo(1);
+        assertThat(excluded)
+                .bodyJson()
+                .extractingPath("$.data.items[0].notificationType")
+                .isEqualTo("INTEGRITY_ALERT");
+        assertThat(unreadExcluded)
+                .bodyJson()
+                .extractingPath("$.data.totalCount")
+                .isEqualTo(1);
+        assertThat(both).bodyJson().extractingPath("$.data.totalCount").isEqualTo(0);
+        assertThat(both).bodyJson().extractingPath("$.data.unreadCount").isEqualTo(0);
+    }
+
+    @Test
     void 알림은_내_것만_읽음으로_바꾼다() {
         UUID mine = notification(operatorId);
         UUID second = notification(operatorId);
@@ -346,6 +455,14 @@ class ReviewApiTest {
                         INSERT INTO admin.notifications (recipient_user_id, notification_type, title)
                         VALUES (:recipient, 'INTEGRITY_ALERT', '점검') RETURNING id
                         """).param("recipient", recipient).query(UUID.class).single();
+    }
+
+    /** 승인자에게 간 요청 알림. 시험용 승인 요청은 행을 직접 넣어 알림이 없으므로 따로 넣는다. */
+    private void requestedNotification(UUID recipient, UUID review) {
+        jdbc.sql("""
+                        INSERT INTO admin.notifications (recipient_user_id, notification_type, title, target_type, target_id)
+                        VALUES (:recipient, 'REVIEW_REQUESTED', '승인 요청이 왔습니다', 'REVIEW_REQUEST', :review)
+                        """).param("recipient", recipient).param("review", review).update();
     }
 
     private String status(UUID review) {

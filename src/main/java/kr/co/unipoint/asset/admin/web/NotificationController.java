@@ -36,17 +36,20 @@ class NotificationController {
     }
 
     /**
-     * 최근 것부터. {@code unreadCount}는 {@code unreadOnly}와 상관없이 내 읽지 않은 알림 수다.
+     * 최근 것부터. {@code unreadCount}는 {@code unreadOnly}와 상관없이 내 읽지 않은 알림 수다({@code excludeTypes}는 뺀다).
      *
      * @param unreadOnly true면 읽지 않은 알림만
+     * @param excludeTypes 뺄 알림 종류. 여러 개 가능. 목록과 {@code unreadCount} 모두에서 뺀다(예: 대기함 수로 따로 보이는 {@code REVIEW_REQUESTED})
      * @param pageable 정렬은 받지 않는다(만든 시각 내림차순 고정)
      */
     @GetMapping
     ApiResponse<NotificationListResponse> list(
             @AuthenticationPrincipal LoginUser user,
             @RequestParam(required = false) Boolean unreadOnly,
+            @RequestParam(required = false) List<String> excludeTypes,
             @ParameterObject Pageable pageable) {
-        NotificationPage result = notificationService.list(user.id(), Boolean.TRUE.equals(unreadOnly), pageable);
+        NotificationPage result = notificationService.list(
+                user.id(), Boolean.TRUE.equals(unreadOnly), excludeTypes == null ? List.of() : excludeTypes, pageable);
         return ApiResponse.ok(new NotificationListResponse(
                 result.page().getContent().stream().map(mapper::toResponse).toList(),
                 result.page().getNumber() + 1,

@@ -213,7 +213,65 @@ class StockCountApiTest {
     }
 
     @Test
-    void 반려하면_입력은_두고_다시_세며_요청자와_담당자가_알림을_받는다() {
+    void 반려하면_입력은_두고_다시_세며_요청자는_요청을_담당자는_실사를_가리키는_알림을_받는다() {
+        UUID product = fixtures.product(false);
+        UUID location = fixtures.internalLocation();
+        fixtures.open(adjuster, product, location, 2, null);
+        UUID assignee = logins.idOf(logins.loginWithPermissions("STOCK_OPERATE"));
+        UUID id = prepareAt(location, null, assignee);
+        String lineId = read(start(id, 0), "$.data.lines[0].id");
+        enter(id, 1, "[{\"lineId\":\"%s\",\"countedQuantity\":1}]".formatted(lineId));
+        UUID review = UUID.fromString(read(submit(id, 2, approverId), "$.data.reviewRequestId"));
+        MvcTestResult pending = fixtures.get(operator, BASE + "/{id}", id);
+        assertThat(unreadRequestNotifications(review)).isEqualTo(1);
+
+        MvcTestResult rejected = decide(review, "reject", "\"reason\":\"다시 세 주세요\"");
+        MvcTestResult detail = fixtures.get(operator, BASE + "/{id}", id);
+
+        assertThat(pending)
+                .bodyJson()
+                .extractingPath("$.data.reviews[0].status")
+                .isEqualTo("PENDING");
+        assertThat(pending)
+                .bodyJson()
+                .extractingPath("$.data.reviews[0].reviewer.id")
+                .isEqualTo(approverId.toString());
+        assertThat(rejected).hasStatus(HttpStatus.OK);
+        assertThat(detail).bodyJson().extractingPath("$.data.status").isEqualTo("IN_PROGRESS");
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.lines[0].countedQuantity")
+                .isEqualTo(1);
+        assertThat(detail).bodyJson().extractingPath("$.data.reviews.length()").isEqualTo(1);
+        assertThat(detail).bodyJson().extractingPath("$.data.reviews[0].id").isEqualTo(review.toString());
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.reviews[0].requestType")
+                .isEqualTo("COUNT_DIFFERENCE");
+        assertThat(detail).bodyJson().extractingPath("$.data.reviews[0].status").isEqualTo("REJECTED");
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.reviews[0].decisionReason")
+                .isEqualTo("다시 세 주세요");
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.reviews[0].decidedBy.id")
+                .isEqualTo(approverId.toString());
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.reviews[0].requestedBy.id")
+                .isEqualTo(operatorId.toString());
+        assertThat(notifications("REVIEW_REJECTED", review, id))
+                .containsExactlyInAnyOrder(operatorId + "/REVIEW_REQUEST/" + review, assignee + "/STOCK_COUNT/" + id);
+        assertThat(unreadRequestNotifications(review)).isZero();
+        assertThat(fixtures.balance(product, location, "AVAILABLE")).isEqualTo(2);
+        MvcTestResult listed = fixtures.get(operator, BASE + "?countNo={no}", (String) read(detail, "$.data.countNo"));
+        assertThat(listed).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(listed).bodyJson().doesNotHavePath("$.data.items[0].reviews");
+    }
+
+    @Test
+    void 차이를_승인하면_요청자와_담당자가_실사를_가리키는_승인_알림을_받는다() {
         UUID product = fixtures.product(false);
         UUID location = fixtures.internalLocation();
         fixtures.open(adjuster, product, location, 2, null);
@@ -223,17 +281,18 @@ class StockCountApiTest {
         enter(id, 1, "[{\"lineId\":\"%s\",\"countedQuantity\":1}]".formatted(lineId));
         UUID review = UUID.fromString(read(submit(id, 2, approverId), "$.data.reviewRequestId"));
 
-        MvcTestResult rejected = decide(review, "reject", "\"reason\":\"다시 세 주세요\"");
+        decide(review, "approve", "\"reason\":\"확인\"");
         MvcTestResult detail = fixtures.get(operator, BASE + "/{id}", id);
 
-        assertThat(rejected).hasStatus(HttpStatus.OK);
-        assertThat(detail).bodyJson().extractingPath("$.data.status").isEqualTo("IN_PROGRESS");
+        assertThat(notifications("REVIEW_APPROVED", review, id))
+                .containsExactlyInAnyOrder(operatorId + "/STOCK_COUNT/" + id, assignee + "/STOCK_COUNT/" + id);
+        assertThat(notifications("REVIEW_REJECTED", review, id)).isEmpty();
+        assertThat(unreadRequestNotifications(review)).isZero();
+        assertThat(detail).bodyJson().extractingPath("$.data.reviews[0].status").isEqualTo("APPROVED");
         assertThat(detail)
                 .bodyJson()
-                .extractingPath("$.data.lines[0].countedQuantity")
-                .isEqualTo(1);
-        assertThat(rejectedNotifications(review)).containsExactlyInAnyOrder(operatorId, assignee);
-        assertThat(fixtures.balance(product, location, "AVAILABLE")).isEqualTo(2);
+                .extractingPath("$.data.reviews[0].decisionReason")
+                .isEqualTo("확인");
     }
 
     @Test
@@ -245,6 +304,7 @@ class StockCountApiTest {
         String lineId = read(start(id, 0), "$.data.lines[0].id");
         enter(id, 1, "[{\"lineId\":\"%s\",\"countedQuantity\":0}]".formatted(lineId));
         UUID review = UUID.fromString(read(submit(id, 2, approverId), "$.data.reviewRequestId"));
+        assertThat(unreadRequestNotifications(review)).isEqualTo(1);
 
         MvcTestResult cancelled = fixtures.post(operator, BASE + "/" + id + "/cancel", """
                 {"version":3,"reason":"범위 잘못 잡음"}""");
@@ -264,6 +324,8 @@ class StockCountApiTest {
                 .query(String.class)
                 .single();
         assertThat(row).isEqualTo("REJECTED/실사 취소: 범위 잘못 잡음");
+        assertThat(unreadRequestNotifications(review)).isZero();
+        assertThat(notifications("REVIEW_REJECTED", review, id)).isEmpty();
         assertThat(fixtures.balance(product, location, "AVAILABLE")).isEqualTo(2);
     }
 
@@ -651,11 +713,24 @@ class StockCountApiTest {
                 .single();
     }
 
-    private List<UUID> rejectedNotifications(UUID review) {
+    /** 요청이나 실사를 가리키는 알림을 "받는 사람/대상 유형/대상 id"로. */
+    private List<String> notifications(String type, UUID review, UUID count) {
         return jdbc.sql("""
-                        SELECT recipient_user_id FROM admin.notifications
-                        WHERE notification_type = 'REVIEW_REJECTED' AND target_id = :id
-                        """).param("id", review).query(UUID.class).list();
+                        SELECT recipient_user_id || '/' || target_type || '/' || target_id FROM admin.notifications
+                        WHERE notification_type = :type AND target_id IN (:review, :count)
+                        """)
+                .param("type", type)
+                .param("review", review)
+                .param("count", count)
+                .query(String.class)
+                .list();
+    }
+
+    private int unreadRequestNotifications(UUID review) {
+        return jdbc.sql("""
+                        SELECT count(*) FROM admin.notifications
+                        WHERE notification_type = 'REVIEW_REQUESTED' AND target_id = :id AND read_at IS NULL
+                        """).param("id", review).query(Integer.class).single();
     }
 
     private String status(UUID product, String serial) {

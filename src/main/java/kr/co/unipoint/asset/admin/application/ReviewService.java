@@ -1,6 +1,8 @@
 package kr.co.unipoint.asset.admin.application;
 
+import java.util.List;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import kr.co.unipoint.asset.admin.api.ReviewDecided;
 import kr.co.unipoint.asset.admin.domain.Notification;
 import kr.co.unipoint.asset.admin.domain.NotificationRepository;
@@ -56,12 +58,16 @@ public class ReviewService {
         return view;
     }
 
-    /** 승인 종류만. 검사 순서: 없음 404 → 종류 → 이미 처리됨 → version. 대상 모듈이 처리하다 실패하면 승인도 저장되지 않는다. */
+    /**
+     * 승인 종류만. 요청한 사람(과 함께 받을 사람이 있으면 그 사람)에게 승인 알림을 만들고 대상 모듈이 반영한다. 검사 순서: 없음 404 → 종류 → 이미 처리됨 →
+     * version. 대상 모듈이 처리하다 실패하면 승인·알림도 저장되지 않는다.
+     */
     @Transactional
     public ReviewView approve(UUID id, int version, String reason, UUID actorId) {
         ReviewRequest request = lock(id);
         request.approve(version, reason, actorId);
-        requests.saveAndFlush(request);
+        finish(request);
+        notifyDecision(request, Notification::reviewApproved);
         events.publishEvent(decided(request, true, actorId));
         return reread(id);
     }
@@ -73,23 +79,34 @@ public class ReviewService {
     public ReviewView reject(UUID id, int version, String reason, UUID actorId) {
         ReviewRequest request = lock(id);
         request.reject(version, reason, actorId);
-        requests.saveAndFlush(request);
-        notifications.save(Notification.reviewRejected(request, request.requestedBy()));
-        UUID also = request.alsoNotifyUserId();
-        if (also != null && !also.equals(request.requestedBy())) {
-            notifications.save(Notification.reviewRejected(request, also));
-        }
+        finish(request);
+        notifyDecision(request, Notification::reviewRejected);
         events.publishEvent(decided(request, false, actorId));
         return reread(id);
     }
 
-    /** 확인 종류만. 이미 반영된 처리를 봤다는 표시만 하고 재고는 바꾸지 않는다. 검사 순서는 승인과 같다. */
+    /** 확인 종류만. 이미 반영된 처리를 봤다는 표시만 하고 재고는 바꾸지 않는다. 요청자에게 알리지 않는다. 검사 순서는 승인과 같다. */
     @Transactional
     public ReviewView confirm(UUID id, int version, String note, UUID actorId) {
         ReviewRequest request = lock(id);
         request.confirm(version, note, actorId);
-        requests.saveAndFlush(request);
+        finish(request);
         return reread(id);
+    }
+
+    /** 처리를 저장하고, 이 요청의 요청 알림은 승인자가 다시 보지 않게 읽음으로 바꾼다. */
+    private void finish(ReviewRequest request) {
+        requests.saveAndFlush(request);
+        notifications.markReviewRequestedRead(List.of(request.id()));
+    }
+
+    /** 요청한 사람과, 따로 있으면 함께 받을 사람에게 알린다. */
+    private void notifyDecision(ReviewRequest request, BiFunction<ReviewRequest, UUID, Notification> notification) {
+        notifications.save(notification.apply(request, request.requestedBy()));
+        UUID also = request.alsoNotifyUserId();
+        if (also != null && !also.equals(request.requestedBy())) {
+            notifications.save(notification.apply(request, also));
+        }
     }
 
     private ReviewRequest lock(UUID id) {
