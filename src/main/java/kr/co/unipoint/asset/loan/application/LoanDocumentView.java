@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.admin.api.ReviewSummary;
 import kr.co.unipoint.asset.loan.application.Refs.ConvertedDocumentRef;
 import kr.co.unipoint.asset.loan.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.loan.application.Refs.ProjectRef;
@@ -27,6 +28,7 @@ import kr.co.unipoint.asset.loan.domain.SettlementMethod;
  * @param convertedTradeDocument ② 전환 정산의 거래 문서. 없으면 null
  * @param deletedAt 삭제된 문서만
  * @param deletedBy 삭제된 문서만
+ * @param reviews 대여 승인·동급 모델 정산 승인·기한 변경 확인 요청(종류마다 가장 최근 것). 상세 조회에서만. 목록에서는 null
  */
 public record LoanDocumentView(
         UUID id,
@@ -50,7 +52,8 @@ public record LoanDocumentView(
         OffsetDateTime updatedAt,
         OffsetDateTime deletedAt,
         UserRef deletedBy,
-        int version) {
+        int version,
+        List<ReviewSummary> reviews) {
 
     /**
      * @param status REQUIRED(요청 전)·PENDING·APPROVED·REJECTED
@@ -67,6 +70,14 @@ public record LoanDocumentView(
             List<LoanLineView> lineValues,
             List<LoanChangeView> changeValues,
             List<LoanSettlementView> settlementValues) {
+        return with(lineValues, changeValues, settlementValues, reviews);
+    }
+
+    public LoanDocumentView with(
+            List<LoanLineView> lineValues,
+            List<LoanChangeView> changeValues,
+            List<LoanSettlementView> settlementValues,
+            List<ReviewSummary> reviewValues) {
         return new LoanDocumentView(
                 id,
                 loanNo,
@@ -89,6 +100,7 @@ public record LoanDocumentView(
                 updatedAt,
                 deletedAt,
                 deletedBy,
-                version);
+                version,
+                reviewValues);
     }
 }

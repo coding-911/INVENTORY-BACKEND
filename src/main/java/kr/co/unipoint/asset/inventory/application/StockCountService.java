@@ -95,7 +95,9 @@ public class StockCountService {
     /** 없으면 404. */
     @Transactional(readOnly = true)
     public StockCountView get(UUID id) {
-        return queries.findOne(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        return queries.findOne(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND))
+                .withReviews(reviews.latestByTarget(ReviewRequests.TARGET_STOCK_COUNT, id));
     }
 
     /**

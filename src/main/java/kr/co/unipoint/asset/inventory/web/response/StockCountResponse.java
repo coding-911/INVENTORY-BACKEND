@@ -1,9 +1,11 @@
 package kr.co.unipoint.asset.inventory.web.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.admin.api.ReviewSummary;
 import kr.co.unipoint.asset.inventory.application.Refs.UserRef;
 import kr.co.unipoint.asset.inventory.application.StockCountView.LineView;
 import kr.co.unipoint.asset.inventory.application.StockCountView.ScopeView;
@@ -15,6 +17,7 @@ import kr.co.unipoint.asset.inventory.domain.StockCountStatus;
  * @param approvedBy 차이를 승인한 사람. 차이 없이 끝났으면 null
  * @param adjustmentTransactionId 차이를 반영한 실사 조정 처리
  * @param lines 상세 조회에서만. 목록에서는 null
+ * @param reviews 차이 승인 요청(종류마다 가장 최근 것, 최근 것부터). 실사 하나를 돌려주는 응답에만. 목록에는 없다
  */
 public record StockCountResponse(
         UUID id,
@@ -31,4 +34,5 @@ public record StockCountResponse(
         UserRef createdBy,
         OffsetDateTime createdAt,
         List<LineView> lines,
+        @JsonInclude(JsonInclude.Include.NON_NULL) List<ReviewSummary> reviews,
         int version) {}

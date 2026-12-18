@@ -970,7 +970,7 @@ CREATE TABLE admin.notifications (
     created_at timestamptz NOT NULL DEFAULT now(),
     read_at timestamptz,
     CONSTRAINT pk_notifications PRIMARY KEY (id),
-    CONSTRAINT ck_notifications_1 CHECK (notification_type IN ('REVIEW_REQUESTED', 'REVIEW_REJECTED', 'INTEGRITY_ALERT', 'ALLOCATION_RELEASED', 'WARRANTY_EXPIRING', 'ATTACHMENT_MISSING'))
+    CONSTRAINT ck_notifications_1 CHECK (notification_type IN ('REVIEW_REQUESTED', 'REVIEW_REJECTED', 'REVIEW_APPROVED', 'INTEGRITY_ALERT', 'ALLOCATION_RELEASED', 'WARRANTY_EXPIRING', 'ATTACHMENT_MISSING'))
 );
 
 CREATE TABLE admin.integrity_check_results (
@@ -1230,7 +1230,9 @@ CREATE INDEX ix_files_content_hash ON importing.files (content_hash);
 CREATE INDEX ix_idempotency_keys_created_at ON common.idempotency_keys (created_at);
 CREATE INDEX ix_review_requests_status_request_type ON admin.review_requests (status, request_type);
 CREATE INDEX ix_review_requests_reviewer_id_status ON admin.review_requests (reviewer_id, status);
+CREATE INDEX ix_review_requests_target_id ON admin.review_requests (target_id);
 CREATE INDEX ix_notifications_recipient_user_id_read_at ON admin.notifications (recipient_user_id, read_at);
+CREATE INDEX ix_notifications_target_id ON admin.notifications (target_id);
 
 -- ---------------------------------------------------------------- 핵심 제약 (트리거·부분 유니크)
 -- 로그인 ID로 사용자 1명을 찾는다(삭제된 계정과도 겹치지 않음, V7)

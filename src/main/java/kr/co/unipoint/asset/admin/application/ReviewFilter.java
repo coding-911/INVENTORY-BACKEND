@@ -2,8 +2,8 @@ package kr.co.unipoint.asset.admin.application;
 
 import java.util.List;
 import java.util.UUID;
-import kr.co.unipoint.asset.admin.domain.ReviewKind;
-import kr.co.unipoint.asset.admin.domain.ReviewStatus;
+import kr.co.unipoint.asset.admin.api.ReviewKind;
+import kr.co.unipoint.asset.admin.api.ReviewStatus;
 
 /**
  * 대기함 목록 조건.

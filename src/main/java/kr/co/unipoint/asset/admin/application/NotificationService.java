@@ -20,12 +20,15 @@ public class NotificationService {
         this.queries = queries;
     }
 
-    /** @param unreadCount 조건과 상관없이 읽지 않은 알림 수(화면 상단 표시) */
+    /** @param unreadCount {@code unreadOnly}와 상관없이 읽지 않은 알림 수(화면 상단 표시). 뺀 종류는 세지 않는다 */
     public record NotificationPage(Page<NotificationView> page, long unreadCount) {}
 
+    /** @param excludeTypes 목록과 읽지 않은 수 모두에서 뺄 종류 */
     @Transactional(readOnly = true)
-    public NotificationPage list(UUID userId, boolean unreadOnly, Pageable pageable) {
-        return new NotificationPage(queries.findPage(userId, unreadOnly, pageable), queries.countUnread(userId));
+    public NotificationPage list(UUID userId, boolean unreadOnly, List<String> excludeTypes, Pageable pageable) {
+        return new NotificationPage(
+                queries.findPage(userId, unreadOnly, excludeTypes, pageable),
+                queries.countUnread(userId, excludeTypes));
     }
 
     /**

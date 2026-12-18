@@ -268,6 +268,7 @@ class JdbcStockCountQueries implements StockCountQueries {
                 user(rs, "created_by", "created_by_name"),
                 seoul(rs.getObject("created_at", OffsetDateTime.class)),
                 null,
+                null,
                 rs.getInt("version"));
     }
 

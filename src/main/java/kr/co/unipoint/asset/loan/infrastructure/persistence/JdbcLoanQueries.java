@@ -321,7 +321,8 @@ class JdbcLoanQueries implements LoanQueries {
                 seoul(rs.getObject("updated_at", OffsetDateTime.class)),
                 seoul(rs.getObject("deleted_at", OffsetDateTime.class)),
                 deletedBy == null ? null : new UserRef(deletedBy, rs.getString("deleted_by_name")),
-                rs.getInt("version"));
+                rs.getInt("version"),
+                null);
     }
 
     private static OffsetDateTime seoul(OffsetDateTime value) {

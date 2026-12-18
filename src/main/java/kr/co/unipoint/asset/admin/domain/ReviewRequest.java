@@ -10,6 +10,8 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import kr.co.unipoint.asset.admin.api.ReviewKind;
+import kr.co.unipoint.asset.admin.api.ReviewStatus;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 

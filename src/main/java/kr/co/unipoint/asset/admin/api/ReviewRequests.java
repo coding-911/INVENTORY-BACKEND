@@ -1,5 +1,6 @@
 package kr.co.unipoint.asset.admin.api;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -61,11 +62,13 @@ public interface ReviewRequests {
             String requestType, String targetType, UUID targetId, String summary, UUID reviewerId, UUID actorId);
 
     /**
-     * 승인 요청을 만들고 승인자에게 요청 알림({@code REVIEW_REQUESTED})을 만든다. 승인·반려는 {@link ReviewDecided}로 알린다. 호출하는 쪽 트랜잭션 안에서
-     * 부르고, 대상 행을 먼저 잠가 둔다. 같은 종류·대상에 대기 중인 요청이 있으면 만들 수 없다(v2 제약 {@code ux_review_requests_pending}).
+     * 승인 요청을 만들고 승인자에게 요청 알림({@code REVIEW_REQUESTED})을 만든다. 승인·반려는 {@link ReviewDecided}로 알리고, 요청자(와 함께 받을
+     * 사람)에게 승인({@code REVIEW_APPROVED})·반려({@code REVIEW_REJECTED}) 알림을 만든다. 호출하는 쪽 트랜잭션 안에서 부르고, 대상 행을 먼저 잠가 둔다. 같은
+     * 종류·대상에 대기 중인 요청이 있으면 만들 수 없다(v2 제약 {@code ux_review_requests_pending}).
      *
      * @param reviewerId {@link #checkReviewer}로 확인한 승인자
-     * @param alsoNotifyUserId 반려 알림을 요청자와 함께 받을 사람(실사 차이는 실사 담당자). 없으면 null
+     * @param alsoNotifyUserId 승인·반려 알림을 요청자와 함께 받을 사람(실사 차이는 실사 담당자). 그 사람의 알림은 요청이 아니라 대상 자체를 가리킨다. 없으면
+     *     null
      */
     UUID requestApproval(
             String requestType,
@@ -77,8 +80,14 @@ public interface ReviewRequests {
             UUID actorId);
 
     /**
-     * 대상이 취소되거나 다시 세야 해서 대기 중인 승인 요청을 닫는다(반려로 끝내고 사유를 남긴다). 알림과 {@link ReviewDecided}는 만들지 않는다. 대기 중인 요청이
-     * 없으면 아무것도 하지 않는다.
+     * 대상이 취소되거나 다시 세야 해서 대기 중인 승인 요청을 닫는다(반려로 끝내고 사유를 남긴다). 새 알림과 {@link ReviewDecided}는 만들지 않고, 그 요청의 요청
+     * 알림({@code REVIEW_REQUESTED})은 읽음으로 바꾼다. 대기 중인 요청이 없으면 아무것도 하지 않는다.
      */
     void withdraw(String requestType, String targetType, UUID targetId, String reason, UUID actorId);
+
+    /**
+     * 대상의 요청을 종류마다 가장 최근 것 하나씩, 최근에 요청한 것부터 준다. 대상 상세 화면이 대기·승인·반려 결과와 사유를 보이는 데 쓴다. 목록 조회에는 쓰지 않는다. 요청이
+     * 없으면 빈 목록.
+     */
+    List<ReviewSummary> latestByTarget(String targetType, UUID targetId);
 }

@@ -101,7 +101,7 @@ public class LoanService {
         return page.map(d -> d.with(lines.getOrDefault(d.id(), List.of()), null));
     }
 
-    /** 품목·변경 이력을 넣는다. 삭제된 문서도 준다. 없으면 404. */
+    /** 품목·변경 이력·정산 기록·승인 요청 결과를 넣는다. 삭제된 문서도 준다. 없으면 404. */
     @Transactional(readOnly = true)
     public LoanDocumentView get(UUID id) {
         return read(id);
@@ -471,7 +471,8 @@ public class LoanService {
         return view.with(
                 queries.findLines(List.of(id)).getOrDefault(id, List.of()),
                 queries.findChanges(id),
-                queries.findSettlements(id));
+                queries.findSettlements(id),
+                reviews.latestByTarget(ReviewRequests.TARGET_LOAN_DOCUMENT, id));
     }
 
     private LocalDate today() {
