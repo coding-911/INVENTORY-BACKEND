@@ -3,10 +3,10 @@
 > 원본(노션): https://app.notion.com/p/421b82ca31e581898e3fe58ea8d40ecb (API 목록 데이터베이스)  
 > 내보낸 날짜: 2026-11-26. **노션이 원본이다.** 각 API의 요청·응답·오류·바뀌는 것은 "노션" 열의 행 페이지에 있다.
 
-API 171개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
+API 175개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
 
 
-## 1단계 (49개)
+## 1단계 (50개)
 
 | 모듈 | API | 메서드 | 경로 | 권한 | 금액 | 키 | 관련 INV | 노션 |
 |---|---|---|---|---|---|---|---|---|
@@ -61,7 +61,7 @@ API 171개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | warehouse | 창고 수정 | PATCH | `/api/v1/warehouse/{id}` | `MASTER_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e5811ba5f6daab90fe27c8) |
 | warehouse | 창고 삭제 | DELETE | `/api/v1/warehouse/{id}` | `MASTER_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581c494f0cdc060de62d0) |
 
-## 2단계 (55개)
+## 2단계 (56개)
 
 | 모듈 | API | 메서드 | 경로 | 권한 | 금액 | 키 | 관련 INV | 노션 |
 |---|---|---|---|---|---|---|---|---|
@@ -122,7 +122,7 @@ API 171개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | user | 승인자 목록 | GET | `/api/v1/user/approver` | 모두 |  |  |  | [열기](https://app.notion.com/p/42cb82ca31e58154bd3ef3fb25c94a2a) |
 | user | 재고 담당자 목록 | GET | `/api/v1/user/stock-operator` | 모두 |  |  |  | [열기](https://app.notion.com/p/42fb82ca31e58133997bd439540f31bf) |
 
-## 3단계 (45개)
+## 3단계 (46개)
 
 | 모듈 | API | 메서드 | 경로 | 권한 | 금액 | 키 | 관련 INV | 노션 |
 |---|---|---|---|---|---|---|---|---|
@@ -173,7 +173,7 @@ API 171개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | project | 한쪽에만 있는 품목 반대쪽으로 복사 | POST | `/api/v1/project/{id}/purchase-sales-comparison/copy-line` | `DOCUMENT_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581619cebdb97dc41a997) |
 | project | 거래 문서 복구 | POST | `/api/v1/project/trade-document/{id}/restore` | `DOCUMENT_MANAGE` |  |  | INV-31, INV-54 | [열기](https://app.notion.com/p/421b82ca31e5814fadabcce614fe47a0) |
 
-## 4단계 (18개)
+## 4단계 (19개)
 
 | 모듈 | API | 메서드 | 경로 | 권한 | 금액 | 키 | 관련 INV | 노션 |
 |---|---|---|---|---|---|---|---|---|
@@ -192,6 +192,7 @@ API 171개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | cost | 거래 문서 품목 단가 | GET | `/api/v1/cost/trade-document/{id}/line-price` | `COST_VIEW` | ✓ |  | INV-50, INV-83 | [열기](https://app.notion.com/p/432b82ca31e58165828fd3d502fe01e1) |
 | cost | 거래 문서 품목 단가 넣기·고치기·비우기 | PATCH | `/api/v1/cost/trade-document/{id}/line-price` | `DOCUMENT_MANAGE` 그리고 `COST_EDIT` | ✓ |  | INV-83 | [열기](https://app.notion.com/p/421b82ca31e581dda05ecfa0716d31c3) |
 | dashboard | 홈 화면 집계 | GET | `/api/v1/dashboard/home` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e58126a37ac501216a1268) |
+| dashboard | 프로젝트 진행표 (제품별 발주·입고·매출·납품·배정·모자람) | GET | `/api/v1/dashboard/project/{projectId}/progress` | 모두 |  |  |  |  |
 | equipment | 보증 목록 (만료일·미확인 찾기) | GET | `/api/v1/equipment/warranty` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e58133b239d331d63cdaa1) |
 | equipment | 장비 보증 상세 (변경 이력 포함) | GET | `/api/v1/equipment/{id}/warranty` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581dcaf4ec9ce62ec8ce4) |
 | equipment | 장비 보증 넣기·고치기 | PATCH | `/api/v1/equipment/{id}/warranty` | `STOCK_OPERATE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e5813cb73fea9600446859) |

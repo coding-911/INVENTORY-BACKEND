@@ -66,7 +66,8 @@ class DeliveryController {
 
     /**
      * 납품 회차 목록(품목 포함). 상태를 주지 않으면 확정만. {@code salesDocumentId}를 주면 그 문서의 품목별 매출 수량·누적 납품(반품 차감)·마감·남은
-     * 수량({@code summary})을 더한다(F3). {@code transactionId}는 그 창고 출고 처리 묶음의 회차를 찾는다(출고 정정). 정렬 {@code deliveryDate}(기본
+     * 수량({@code summary})을 더한다(F3). {@code transactionId}는 그 창고 출고 처리 묶음의 회차를 찾는다(출고 정정). {@code productId}는 그 제품 품목이 있는 회차,
+     * {@code purchaseDocumentId}는 그 매입·선발주 문서 품목으로 직납한 회차. 정렬 {@code deliveryDate}(기본
      * 내림차순)·{@code deliveryNo}.
      */
     @GetMapping
@@ -79,9 +80,20 @@ class DeliveryController {
             @RequestParam(required = false) LocalDate deliveryDateFrom,
             @RequestParam(required = false) LocalDate deliveryDateTo,
             @RequestParam(required = false) UUID transactionId,
+            @RequestParam(required = false) UUID productId,
+            @RequestParam(required = false) UUID purchaseDocumentId,
             @ParameterObject @SortDefault(sort = "deliveryDate", direction = Sort.Direction.DESC) Pageable pageable) {
         DeliveryFilter filter = new DeliveryFilter(
-                projectId, salesDocumentId, customerId, route, status, deliveryDateFrom, deliveryDateTo, transactionId);
+                projectId,
+                salesDocumentId,
+                customerId,
+                route,
+                status,
+                deliveryDateFrom,
+                deliveryDateTo,
+                transactionId,
+                productId,
+                purchaseDocumentId);
         return ApiResponse.ok(DeliveryPageResponse.of(
                 PageResponse.from(deliveries.findPage(filter, pageable).map(mapper::toResponse)),
                 salesDocumentId == null ? null : deliveries.summary(salesDocumentId)));

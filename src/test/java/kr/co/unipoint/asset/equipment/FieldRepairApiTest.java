@@ -62,6 +62,7 @@ class FieldRepairApiTest {
         assertThat(result).bodyJson().extractingPath("$.data.eventType").isEqualTo("FIELD_REPAIR");
         assertThat(result).bodyJson().extractingPath("$.data.note").isEqualTo("팬 교체");
         assertThat(result).bodyJson().extractingPath("$.data.ledgerEntryId").isNull();
+        assertThat(result).bodyJson().extractingPath("$.data.transaction").isNull();
         MvcTestResult detail = fixtures.get(operator, "/api/v1/equipment/{id}", equipment);
         assertThat(detail).bodyJson().extractingPath("$.data.status").isEqualTo("DELIVERED");
         assertThat(detail)

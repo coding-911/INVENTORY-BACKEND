@@ -60,4 +60,11 @@ public final class Refs {
      * @param sourceType 전환 이력에서 상대가 전환 전(앞 단계)인지 전환 뒤인지 화면이 가린다
      */
     public record AllocationRef(UUID id, AllocationTargetRef target, AllocationSource sourceType) {}
+
+    /**
+     * 배정 이력을 만든 재고 처리 묶음(입고·검수 전환, 출고 소진, 자동 해제). 처리 취소로 되돌린 줄(음수)은 취소된 원래 처리 묶음을 가리킨다.
+     *
+     * @param transactionType 처리 유형(예: {@code ISSUE}, {@code RECEIPT})
+     */
+    public record AllocationTransactionRef(UUID id, String transactionNo, String transactionType) {}
 }

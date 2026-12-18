@@ -11,6 +11,8 @@ import kr.co.unipoint.asset.delivery.domain.DeliveryStatus;
  *
  * @param status 비우면 확정(POSTED)만
  * @param transactionId 이 창고 출고 처리 묶음의 회차(출고 정정이 납품 장소를 채울 때)
+ * @param productId 이 제품 품목이 있는 회차
+ * @param purchaseDocumentId 이 매입·선발주 문서 품목으로 직납한 회차
  */
 public record DeliveryFilter(
         UUID projectId,
@@ -20,7 +22,9 @@ public record DeliveryFilter(
         List<DeliveryStatus> status,
         LocalDate deliveryDateFrom,
         LocalDate deliveryDateTo,
-        UUID transactionId) {
+        UUID transactionId,
+        UUID productId,
+        UUID purchaseDocumentId) {
 
     public DeliveryFilter {
         status = status == null || status.isEmpty() ? List.of(DeliveryStatus.POSTED) : List.copyOf(status);

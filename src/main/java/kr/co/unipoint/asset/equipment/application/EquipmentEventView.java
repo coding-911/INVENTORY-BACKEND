@@ -12,6 +12,7 @@ import kr.co.unipoint.asset.equipment.domain.EquipmentStatus;
  * @param eventType 처리 유형(예: {@code OPENING}, {@code TRANSFER}) 또는 원장 없는 이력 유형
  * @param source 업무 기록에서 생긴 이력이면 그 기록. 아니면 null
  * @param ledgerEntryId 원장 처리에서 생긴 이력이면 그 원장 줄
+ * @param transaction 원장 처리에서 생긴 이력이면 그 처리 묶음. 아니면 null
  */
 public record EquipmentEventView(
         UUID id,
@@ -25,11 +26,20 @@ public record EquipmentEventView(
         String newValue,
         SourceRef source,
         UUID ledgerEntryId,
+        EquipmentTransactionRef transaction,
         String note,
         UserRef createdBy,
         OffsetDateTime createdAt) {
 
     public record SourceRef(String type, UUID id) {}
+
+    /**
+     * 이력을 만든 재고 처리 묶음.
+     *
+     * @param transactionType 처리 유형(예: {@code ISSUE}, {@code REVERSAL})
+     * @param reversed 이 이력의 원장 줄을 처리 취소로 되돌렸는지
+     */
+    public record EquipmentTransactionRef(UUID id, String transactionNo, String transactionType, boolean reversed) {}
 
     public record UserRef(UUID id, String name) {}
 }

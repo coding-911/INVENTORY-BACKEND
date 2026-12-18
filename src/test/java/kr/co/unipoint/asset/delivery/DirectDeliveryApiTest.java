@@ -119,6 +119,30 @@ class DirectDeliveryApiTest {
     }
 
     @Test
+    void 납품_현황을_제품과_직납에_쓴_매입_문서로_찾는다() {
+        UUID first = fixtures.product(false);
+        UUID second = fixtures.product(false);
+        UUID sales = document("SALES", "CONFIRMED");
+        UUID firstSales = line(sales, 1, first, 2, "DIRECT");
+        UUID secondSales = line(sales, 2, second, 2, "DIRECT");
+        UUID firstPurchase = document("PURCHASE", "CONFIRMED");
+        UUID firstPurchaseLine = line(firstPurchase, 1, first, 2, "DIRECT");
+        UUID secondPurchaseLine = line(document("PURCHASE", "CONFIRMED"), 1, second, 2, "DIRECT");
+        String a = read(direct(sales, firstSales, firstPurchaseLine, 1, ""), "$.data.id");
+        String b = read(direct(sales, secondSales, secondPurchaseLine, 1, ""), "$.data.id");
+
+        MvcTestResult byProduct = fixtures.get(viewer, BASE + "?productId={id}", second);
+        MvcTestResult byPurchase = fixtures.get(viewer, BASE + "?purchaseDocumentId={id}", firstPurchase);
+        MvcTestResult none = fixtures.get(viewer, BASE + "?purchaseDocumentId={id}", sales);
+
+        assertThat(byProduct).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(byProduct).bodyJson().extractingPath("$.data.items[0].id").isEqualTo(b);
+        assertThat(byPurchase).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(byPurchase).bodyJson().extractingPath("$.data.items[0].id").isEqualTo(a);
+        assertThat(none).bodyJson().extractingPath("$.data.totalCount").isEqualTo(0);
+    }
+
+    @Test
     void 시리얼_제품은_장비가_납품_완료로_생기고_장비마다_한_줄이다() {
         UUID product = fixtures.product(true);
         UUID sales = document("SALES", "CONFIRMED");
