@@ -123,7 +123,7 @@ public class StockCount {
         touch(actorId);
     }
 
-    /** 차이를 반려했다. 입력한 수량은 그대로 두고 다시 센다(#61). */
+    /** 차이를 반려했거나 요청자가 승인 요청을 거뒀다. 입력한 수량은 그대로 두고 다시 센다(#61). */
     public void reject(UUID actorId) {
         checkStatus(Set.of(StockCountStatus.REVIEW));
         this.status = StockCountStatus.IN_PROGRESS;

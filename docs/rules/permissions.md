@@ -32,7 +32,7 @@
 | `AUDIT_VIEW` | 감사 조회 | 정합성 점검 결과 보기·지금 실행, 통합 변경 이력, 제품 변경 이력 |
 | `USER_MANAGE` | 계정·역할 관리 | 계정 목록·상세·만들기·수정·삭제, 비밀번호 초기화, 역할 만들기·수정·삭제 |
 | `COST_VIEW` | 금액 보기 | 응답의 금액 필드, 금액 이력·부대비용·마진·평가액 조회, 첨부 열기·내려받기(자기가 올린 첨부는 이 권한 없이도 연다) |
-| `COST_EDIT` | 금액 수정 | 단가·부대비용·대여료·초기 재고 단가 넣기·고치기·비우기 |
+| `COST_EDIT` | 금액 수정 | 단가·부대비용·대여료·초기 재고 단가·발주 없이 입고 단가 넣기·고치기·비우기 |
 
 권한 목록은 시스템이 정한다(마이그레이션으로 넣고 화면에서 추가·삭제하지 않는다). 코드에서 권한을 검사하므로, 권한을 더하려면 코드를 함께 바꿔야 하기 때문이다.
 
@@ -154,12 +154,13 @@
 | API | 메서드·경로 | 규칙 |
 |---|---|---|
 | 승인·확인 대기함 목록, 요청 상세 | `GET /api/v1/admin/review`, `/review/{id}` | 모두 호출할 수 있다. 자기가 낸 요청만 보이고, `APPROVE`가 있으면 전부 보인다. 남의 요청 상세를 열면 404 |
+| 승인 요청 거두기 | `POST /api/v1/admin/review/{id}/withdraw` | 모두 호출할 수 있다. 요청한 본인만 거둔다(`APPROVE`가 있어도 남의 요청은 403, INV-62) |
 
 ### 3.3 금액 권한으로 막는 API
 
 | API | 메서드·경로 | 조건 |
 |---|---|---|
-| 금액 변경 이력, 부대비용 목록·상세, 거래 문서 품목 단가, 대여료, 초기 재고 단가 목록, 프로젝트 금액·마진, 창고 재고 평가액 | `GET /api/v1/cost/change`, `/cost/extra-cost…`, `/cost/trade-document/{id}/line-price`, `/cost/loan-fee/{loanDocumentId}`, `/cost/opening-cost`, `/cost/project/{projectId}/margin`, `/cost/stock-valuation` | `COST_VIEW` |
+| 금액 변경 이력, 부대비용 목록·상세, 거래 문서 품목 단가, 대여료, 초기 재고 단가 목록, 발주 없이 입고 단가 목록, 프로젝트 금액·마진, 창고 재고 평가액 | `GET /api/v1/cost/change`, `/cost/extra-cost…`, `/cost/trade-document/{id}/line-price`, `/cost/loan-fee/{loanDocumentId}`, `/cost/opening-cost`, `/cost/unplanned-receipt-cost`, `/cost/project/{projectId}/margin`, `/cost/stock-valuation` | `COST_VIEW` |
 | 부대비용 넣기·고치기·삭제, 거래 문서 품목 단가 | `POST·PATCH·DELETE /api/v1/cost/extra-cost…`, `PATCH /cost/trade-document/{id}/line-price` | `DOCUMENT_MANAGE` 그리고 `COST_EDIT` |
 | 대여료 | `PATCH /api/v1/cost/loan-fee/{loanDocumentId}` | `STOCK_OPERATE` 그리고 `COST_EDIT` |
 | 초기 재고 단가 | `PATCH /api/v1/cost/opening-cost` | `STOCK_ADJUST` 그리고 `COST_EDIT` (INV-74) |

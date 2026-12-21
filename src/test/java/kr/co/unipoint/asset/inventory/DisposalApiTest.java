@@ -225,6 +225,39 @@ class DisposalApiTest {
     }
 
     @Test
+    void RL4_요청한_사람이_거두면_거둠으로_남고_묶였던_장비를_다시_요청할_수_있다() {
+        UUID product = fixtures.product(true);
+        String equipment = read(open(product, "DEFECTIVE", 1, serials(1)), "$.data.lines[0].equipment.id");
+        String ids = "[\"%s\"]".formatted(equipment);
+        MvcTestResult first = request(product, warehouse, 1, ids);
+        String review = read(first, "$.data.reviewRequestId");
+        Cookie other = logins.loginWithPermissions("STOCK_OPERATE");
+
+        // 볼 수 없는 남의 요청은 없는 것으로, 승인자는 볼 수 있지만 거둘 수 없다.
+        assertThat(withdraw(other, review)).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(withdraw(approver, review)).hasStatus(HttpStatus.FORBIDDEN);
+        MvcTestResult withdrawn = withdraw(operator, review);
+
+        assertThat(withdrawn).hasStatus(HttpStatus.OK);
+        assertThat(withdrawn).bodyJson().extractingPath("$.data.status").isEqualTo("WITHDRAWN");
+        MvcTestResult detail = fixtures.get(
+                operator, "/api/v1/inventory/stock-transaction/{id}", (String) read(first, "$.data.transaction.id"));
+        assertThat(detail).bodyJson().extractingPath("$.data.status").isEqualTo("WITHDRAWN");
+        assertThat(detail).bodyJson().extractingPath("$.data.reviews[0].status").isEqualTo("WITHDRAWN");
+        assertThat(fixtures.balance(product, warehouse, "DEFECTIVE")).isEqualTo(1);
+        // 이미 끝난 요청은 다시 거두거나 승인할 수 없다.
+        assertThat(withdraw(operator, review))
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("REVIEW_ALREADY_DECIDED");
+        assertThat(decide(review, "approve", "\"reason\":\"ok\""))
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("REVIEW_ALREADY_DECIDED");
+        assertThat(request(product, warehouse, 1, ids)).hasStatus(HttpStatus.CREATED);
+    }
+
+    @Test
     void 불량_재고가_아니거나_자사_창고가_아니면_요청할_수_없다() {
         UUID product = fixtures.product(false);
         open(product, "AVAILABLE", 1, null);
@@ -288,6 +321,10 @@ class DisposalApiTest {
     private MvcTestResult decide(String review, String action, String reason) {
         return fixtures.post(
                 approver, "/api/v1/admin/review/" + review + "/" + action, "{\"version\":0,%s}".formatted(reason));
+    }
+
+    private MvcTestResult withdraw(Cookie session, String review) {
+        return fixtures.post(session, "/api/v1/admin/review/" + review + "/withdraw", "{\"version\":0}");
     }
 
     private MvcTestResult reverse(String transactionId) {

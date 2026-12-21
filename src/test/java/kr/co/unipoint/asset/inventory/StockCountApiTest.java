@@ -323,7 +323,33 @@ class StockCountApiTest {
                 .param("id", review)
                 .query(String.class)
                 .single();
-        assertThat(row).isEqualTo("REJECTED/실사 취소: 범위 잘못 잡음");
+        assertThat(row).isEqualTo("WITHDRAWN/실사 취소: 범위 잘못 잡음");
+        assertThat(unreadRequestNotifications(review)).isZero();
+        assertThat(notifications("REVIEW_REJECTED", review, id)).isEmpty();
+        assertThat(fixtures.balance(product, location, "AVAILABLE")).isEqualTo(2);
+    }
+
+    @Test
+    void RL4_요청한_사람이_차이_승인_요청을_거두면_진행_중으로_돌아가_다시_센다() {
+        UUID product = fixtures.product(false);
+        UUID location = fixtures.internalLocation();
+        fixtures.open(adjuster, product, location, 2, null);
+        UUID id = prepareAt(location, null, operatorId);
+        String lineId = read(start(id, 0), "$.data.lines[0].id");
+        enter(id, 1, "[{\"lineId\":\"%s\",\"countedQuantity\":1}]".formatted(lineId));
+        UUID review = UUID.fromString(read(submit(id, 2, approverId), "$.data.reviewRequestId"));
+
+        MvcTestResult withdrawn =
+                fixtures.post(operator, "/api/v1/admin/review/" + review + "/withdraw", "{\"version\":0}");
+
+        assertThat(withdrawn).hasStatus(HttpStatus.OK);
+        MvcTestResult detail = fixtures.get(operator, BASE + "/{id}", id);
+        assertThat(detail).bodyJson().extractingPath("$.data.status").isEqualTo("IN_PROGRESS");
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.lines[0].countedQuantity")
+                .isEqualTo(1);
+        assertThat(detail).bodyJson().extractingPath("$.data.reviews[0].status").isEqualTo("WITHDRAWN");
         assertThat(unreadRequestNotifications(review)).isZero();
         assertThat(notifications("REVIEW_REJECTED", review, id)).isEmpty();
         assertThat(fixtures.balance(product, location, "AVAILABLE")).isEqualTo(2);
@@ -358,7 +384,7 @@ class StockCountApiTest {
                 .param("id", review)
                 .query(String.class)
                 .single();
-        assertThat(status).isEqualTo("REJECTED");
+        assertThat(status).isEqualTo("WITHDRAWN");
         assertThat(submit(id, 4, approverId))
                 .bodyJson()
                 .extractingPath("$.code")

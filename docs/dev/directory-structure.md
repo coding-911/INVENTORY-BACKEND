@@ -174,7 +174,7 @@ equipment ─┴──▶ inventory ──▶ warehouse
 dashboard ──▶ allocation (배정 가능 수량·프로젝트 활성 배정 합을 조회 SQL로만 읽는다)
 모든 모듈 ──▶ common, user(권한 확인)
 승인·확인 요청, 알림, 변경 이력을 쓰는 모듈 ──▶ admin (api만)
-admin ──(ReviewDecided 이벤트)──▶ 대상 모듈이 승인·반려 결과를 처리
+admin ──(ReviewDecided 이벤트)──▶ 대상 모듈이 승인·반려·거둠 결과를 처리
 아래 모듈 ──(동기 이벤트 / 확인 인터페이스)──▶ 위 모듈이 받거나 구현 (규칙 6·7)
 ```
 

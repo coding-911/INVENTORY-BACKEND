@@ -195,8 +195,8 @@ public class LoanSettlementService {
     }
 
     /**
-     * 동급 모델 정산 승인·반려(대기함에서, 같은 트랜잭션). 승인하면 그날 날짜로 요청을 다시 검사하고(진행 중·정산할 수 있는 수량·장비·재고) 재고를 움직여 승인 대기 기록을
-     * 확정한다. 막히면 승인도 저장되지 않는다. 반려하면 기록을 반려로 남기고 재고는 그대로다(INV-62).
+     * 동급 모델 정산 승인·반려·거둠(대기함에서, 같은 트랜잭션). 승인하면 그날 날짜로 요청을 다시 검사하고(진행 중·정산할 수 있는 수량·장비·재고) 재고를 움직여 승인 대기 기록을
+     * 확정한다. 막히면 승인도 저장되지 않는다. 반려하면 기록을 반려로, 요청자가 거두면 거둠으로 남기고 재고는 그대로다(INV-62).
      */
     @EventListener
     public void onReviewDecided(ReviewDecided decided) {
@@ -213,7 +213,13 @@ public class LoanSettlementService {
         List<LoanSettlement> pending = settlements.lockPendingByLines(
                 document.lines().stream().map(LoanLine::id).toList());
         if (!decided.approved()) {
-            pending.forEach(p -> p.reject(decided.reason(), decided.actorId()));
+            pending.forEach(p -> {
+                if (decided.withdrawn()) {
+                    p.withdraw(decided.reason(), decided.actorId());
+                } else {
+                    p.reject(decided.reason(), decided.actorId());
+                }
+            });
             document.releaseSettlement(decided.actorId());
             documents.saveAndFlush(document);
             settlements.saveAllAndFlush(pending);
@@ -413,6 +419,7 @@ public class LoanSettlementService {
                 request.reviewerId(),
                 null,
                 actorId);
+        records.forEach(record -> record.requestedIn(reviewRequestId));
         document.holdSettlement(json.writeValueAsString(request), actorId);
         documents.saveAndFlush(document);
         List<LoanSettlement> saved = settlements.saveAllAndFlush(records);

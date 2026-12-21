@@ -124,11 +124,11 @@ class EquipmentChangeApiTest {
         assertThat(pendingReviews(id)).isEqualTo(1);
         assertThat(requestedNotifications(reviewer, id)).isEqualTo(1);
 
-        // INV-77: 확인 전인 요청이 있으면 다시 고쳐도 새로 만들지 않는다
+        // INV-77: 확인 요청은 변경마다 하나씩 만든다
         MvcTestResult again = patch(operator, id, change(newCode("SN"), "다시", 1));
         assertThat(again).hasStatus(HttpStatus.OK);
-        assertThat(pendingReviews(id)).isEqualTo(1);
-        assertThat(requestedNotifications(reviewer, id)).isEqualTo(1);
+        assertThat(pendingReviews(id)).isEqualTo(2);
+        assertThat(requestedNotifications(reviewer, id)).isEqualTo(2);
     }
 
     @Test

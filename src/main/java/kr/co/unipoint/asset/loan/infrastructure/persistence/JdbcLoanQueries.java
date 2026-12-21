@@ -238,7 +238,8 @@ class JdbcLoanQueries implements LoanQueries {
                         SELECT s.id, l.line_no, s.settled_product_id, pr.item_code, pr.product_name, s.equipment_id,
                                e.serial_no, s.quantity, s.method, s.status, s.settled_date, s.transaction_id,
                                t.transaction_no, s.trade_document_id, td.document_no, td.trade_type, s.note,
-                               s.cancel_reason, s.created_at, s.created_by, u.name AS created_by_name
+                               s.cancel_reason, s.review_request_id, s.created_at, s.created_by,
+                               u.name AS created_by_name
                         FROM loan.loan_settlements s
                         JOIN loan.loan_lines l ON l.id = s.loan_line_id
                         JOIN product.products pr ON pr.id = s.settled_product_id
@@ -275,6 +276,7 @@ class JdbcLoanQueries implements LoanQueries {
                                             tradeDocumentId, rs.getString("document_no"), rs.getString("trade_type")),
                             rs.getString("note"),
                             rs.getString("cancel_reason"),
+                            rs.getObject("review_request_id", UUID.class),
                             seoul(rs.getObject("created_at", OffsetDateTime.class)),
                             new UserRef(rs.getObject("created_by", UUID.class), rs.getString("created_by_name")));
                 })

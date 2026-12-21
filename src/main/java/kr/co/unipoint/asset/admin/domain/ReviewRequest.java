@@ -17,7 +17,7 @@ import kr.co.unipoint.asset.common.api.ErrorCode;
 
 /**
  * 승인·확인 요청 처리용 ({@code admin.review_requests}, 확정 사항 #84). 만들기는 다른 모듈이 api {@code ReviewRequests}로 한다. 승인 종류는
- * 승인·반려로만, 확인 종류는 확인으로만 끝난다(INV-77).
+ * 승인·반려·거둠으로만, 확인 종류는 확인으로만 끝난다(INV-77).
  */
 @Entity
 @Table(schema = "admin", name = "review_requests")
@@ -73,6 +73,16 @@ public class ReviewRequest {
     public void reject(int expectedVersion, String reason, UUID actorId) {
         decide(ReviewKind.APPROVAL, expectedVersion);
         finish(ReviewStatus.REJECTED, reason, actorId);
+    }
+
+    /**
+     * 요청자가 대기 중인 승인 요청을 거둔다(INV-62). 확인 종류는 이미 반영된 처리라 거둘 수 없다.
+     *
+     * @param reason 거둔 사유. 비어도 된다
+     */
+    public void withdraw(int expectedVersion, String reason, UUID actorId) {
+        decide(ReviewKind.APPROVAL, expectedVersion);
+        finish(ReviewStatus.WITHDRAWN, reason, actorId);
     }
 
     /** 이미 반영된 처리를 봤다는 표시만 한다. */

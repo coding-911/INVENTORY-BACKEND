@@ -18,7 +18,8 @@ import kr.co.unipoint.asset.loan.domain.SettlementStatus;
  * @param equipment 시리얼 제품이면 그 장비(상환은 보낸 우리 장비), 아니면 null
  * @param transaction 재고가 움직였으면 그 처리 묶음(취소는 처리 이력에서), 아니면 null
  * @param tradeDocument ② 전환이면 그 거래 문서
- * @param cancelReason 처리 묶음 없이 취소했으면 그 사유
+ * @param cancelReason 처리 묶음 없이 취소했으면 그 사유. 반려·거둠이면 그 사유
+ * @param reviewRequestId 동급 모델 승인 요청으로 만든 기록이면 그 요청, 아니면 null
  */
 public record LoanSettlementResponse(
         UUID id,
@@ -33,5 +34,6 @@ public record LoanSettlementResponse(
         ConvertedDocumentRef tradeDocument,
         String note,
         String cancelReason,
+        UUID reviewRequestId,
         OffsetDateTime createdAt,
         UserRef createdBy) {}

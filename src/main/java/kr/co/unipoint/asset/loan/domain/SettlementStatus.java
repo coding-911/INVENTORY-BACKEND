@@ -5,5 +5,7 @@ public enum SettlementStatus {
     PENDING_APPROVAL,
     POSTED,
     REJECTED,
+    /** 요청자가 승인 요청을 거뒀다. */
+    WITHDRAWN,
     CANCELLED
 }
