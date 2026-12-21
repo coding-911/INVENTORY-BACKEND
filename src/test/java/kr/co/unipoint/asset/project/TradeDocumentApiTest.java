@@ -499,8 +499,7 @@ class TradeDocumentApiTest {
         fixtures.set("trade_lines", fixtures.line(done, 2, product, 3), "fulfilled_quantity = 1");
         String base = BASE + "?projectId=" + project + "&documentNo=" + tag;
 
-        assertThat(ids(fixtures.get(manager, base + "&fulfilled=false")))
-                .containsExactlyInAnyOrder(fresh, opening);
+        assertThat(ids(fixtures.get(manager, base + "&fulfilled=false"))).containsExactlyInAnyOrder(fresh, opening);
         assertThat(ids(fixtures.get(manager, base + "&fulfilled=true"))).containsExactly(done);
     }
 
