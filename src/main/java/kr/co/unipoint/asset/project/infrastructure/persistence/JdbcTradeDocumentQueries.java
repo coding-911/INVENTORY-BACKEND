@@ -6,11 +6,13 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import kr.co.unipoint.asset.common.api.SortColumns;
 import kr.co.unipoint.asset.project.application.ComparisonSourceLine;
 import kr.co.unipoint.asset.project.application.PurchaseSalesComparisonView.ComparisonLine;
@@ -22,6 +24,7 @@ import kr.co.unipoint.asset.project.application.Refs.UserRef;
 import kr.co.unipoint.asset.project.application.TradeDocumentFilter;
 import kr.co.unipoint.asset.project.application.TradeDocumentQueries;
 import kr.co.unipoint.asset.project.application.TradeDocumentView;
+import kr.co.unipoint.asset.project.application.TradeDocumentView.TradeDocumentProgress;
 import kr.co.unipoint.asset.project.application.TradeLineView;
 import kr.co.unipoint.asset.project.domain.TradeDocumentStatus;
 import kr.co.unipoint.asset.project.domain.TradeRoute;
@@ -41,6 +44,18 @@ import org.springframework.stereotype.Component;
 @Component
 class JdbcTradeDocumentQueries implements TradeDocumentQueries {
 
+    @Override
+    public Map<UUID, String> documentNos(Collection<UUID> ids) {
+        return jdbc
+                .sql(
+                        "SELECT id, document_no FROM project.trade_documents WHERE id IN (:ids) AND document_no IS NOT NULL")
+                .param("ids", ids)
+                .query((rs, n) -> Map.entry(rs.getObject("id", UUID.class), rs.getString("document_no")))
+                .list()
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private static final String FROM = """
@@ -49,6 +64,12 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
             JOIN partner.partners pa ON pa.id = d.partner_id
             LEFT JOIN auth.users du ON du.id = d.deleted_by
             LEFT JOIN project.trade_documents src ON src.id = d.copied_from_document_id
+            CROSS JOIN LATERAL (
+                SELECT coalesce(sum(l.quantity), 0) AS quantity,
+                       coalesce(sum(l.opening_fulfilled_quantity + l.fulfilled_quantity), 0) AS fulfilled,
+                       coalesce(sum(l.closed_quantity), 0) AS closed
+                FROM project.trade_lines l
+                WHERE l.document_id = d.id AND l.deleted_at IS NULL) lp
             """;
 
     private static final String COLUMNS = """
@@ -56,7 +77,8 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
                    d.document_no, d.document_date, d.status, d.note, d.created_at, d.updated_at,
                    d.deleted_at, d.deleted_by, du.name AS deleted_by_name, d.version,
                    d.copied_from_document_id, src.document_no AS src_document_no, src.trade_type AS src_trade_type,
-                   src.status AS src_status
+                   src.status AS src_status,
+                   lp.quantity AS progress_quantity, lp.fulfilled AS progress_fulfilled, lp.closed AS progress_closed
             """;
 
     private static final String REMAINING =
@@ -104,6 +126,7 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
         if (filter.documentNo() != null) {
             conditions.add("d.document_no ILIKE :documentNo ESCAPE '\\'");
             params.put("documentNo", "%" + escapeLike(filter.documentNo()) + "%");
+            params.put("exact", filter.documentNo());
         }
         if (filter.documentDateFrom() != null) {
             conditions.add("d.document_date >= :dateFrom");
@@ -132,7 +155,8 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
         }
         String where = (filter.deleted() ? "d.deleted_at IS NOT NULL\n" : "d.deleted_at IS NULL\n")
                 + conditions.stream().map(c -> "AND " + c + "\n").reduce("", String::concat);
-        String orderBy = SORT.orderBy(pageable.getSort());
+        String orderBy = SORT.orderBy(
+                pageable.getSort(), filter.documentNo() == null ? null : "lower(d.document_no) = lower(:exact)");
 
         long total = jdbc.sql("SELECT count(*) FROM project.trade_documents d WHERE " + where)
                 .params(params)
@@ -262,7 +286,9 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
                 seoul(rs.getObject("updated_at", OffsetDateTime.class)),
                 seoul(rs.getObject("deleted_at", OffsetDateTime.class)),
                 deletedBy == null ? null : new UserRef(deletedBy, rs.getString("deleted_by_name")),
-                rs.getInt("version"));
+                rs.getInt("version"),
+                new TradeDocumentProgress(
+                        rs.getInt("progress_quantity"), rs.getInt("progress_fulfilled"), rs.getInt("progress_closed")));
     }
 
     private static OffsetDateTime seoul(OffsetDateTime value) {

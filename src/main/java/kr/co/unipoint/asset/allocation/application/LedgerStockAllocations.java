@@ -45,18 +45,21 @@ class LedgerStockAllocations implements StockAllocations {
     private final AllocationQueries queries;
     private final AllocationReleases releases;
     private final ProjectLookup projects;
+    private final LoanNumbers loanNumbers;
 
     LedgerStockAllocations(
             AllocationRepository allocations,
             AllocationEventRepository events,
             AllocationQueries queries,
             AllocationReleases releases,
-            ProjectLookup projects) {
+            ProjectLookup projects,
+            LoanNumbers loanNumbers) {
         this.allocations = allocations;
         this.events = events;
         this.queries = queries;
         this.releases = releases;
         this.projects = projects;
+        this.loanNumbers = loanNumbers;
     }
 
     @Override
@@ -288,8 +291,15 @@ class LedgerStockAllocations implements StockAllocations {
     }
 
     @Override
-    public List<ReleasedAllocation> releasedBy(UUID transactionId) {
-        return queries.releasedBy(transactionId);
+    public List<TransactionAllocation> allocationsOf(UUID transactionId) {
+        List<TransactionAllocation> found = queries.allocationsOf(transactionId);
+        Map<UUID, String> loanNos = loanNumbers.of(
+                found.stream().map(TransactionAllocation::loanDocumentId).toList());
+        return loanNos.isEmpty()
+                ? found
+                : found.stream()
+                        .map(a -> a.loanDocumentId() == null ? a : a.withLoanNo(loanNos.get(a.loanDocumentId())))
+                        .toList();
     }
 
     /** 전환은 예정 → 검수 대기 → 보유 방향으로만 하므로 출처가 더 뒤인 쪽이 전환 뒤 배정이다. */

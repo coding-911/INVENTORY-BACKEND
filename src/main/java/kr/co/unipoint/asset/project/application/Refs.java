@@ -21,12 +21,16 @@ public final class Refs {
 
     public record UserRef(UUID id, String name) {}
 
+    /** 차입 상환 배정의 대상 차입 문서. */
+    public record LoanDocumentRef(UUID id, String loanNo) {}
+
     /**
-     * 처리가 자동으로 푼 배정(#88).
+     * 처리가 자동으로 푼 배정(#88). 프로젝트 배정이면 {@code project}, 차입 상환 배정이면 {@code loanDocument}.
      *
      * @param quantity 풀린 수량
      */
-    public record ReleasedAllocationRef(UUID id, ProjectRef project, ProductRef product, int quantity) {}
+    public record ReleasedAllocationRef(
+            UUID id, ProjectRef project, LoanDocumentRef loanDocument, ProductRef product, int quantity) {}
 
     public record TradeDocumentRef(UUID id, String documentNo, TradeType tradeType, TradeDocumentStatus status) {}
 }

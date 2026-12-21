@@ -31,19 +31,20 @@ class JdbcChangeHistoryQueries implements ChangeHistoryQueries {
 
     private static final String HISTORY = """
             SELECT c.id, 'TRADE_DOCUMENT' AS target_type, c.document_id AS target_id, d.document_no AS target_label,
-                   l.line_no, c.field_name AS field, c.old_value, c.new_value, c.reason, c.changed_by, c.changed_at
+                   l.line_no, c.field_name AS field, c.old_value, c.new_value, c.reason, c.changed_by, c.changed_at,
+                   d.project_id
             FROM project.trade_document_changes c
             JOIN project.trade_documents d ON d.id = c.document_id
             LEFT JOIN project.trade_lines l ON l.id = c.line_id
             UNION ALL
             SELECT c.id, 'LOAN', c.loan_id, ld.loan_no, l.line_no, c.field_name, c.old_value, c.new_value, c.reason,
-                   c.changed_by, c.changed_at
+                   c.changed_by, c.changed_at, ld.project_id
             FROM loan.loan_document_changes c
             JOIN loan.loan_documents ld ON ld.id = c.loan_id
             LEFT JOIN loan.loan_lines l ON l.id = c.line_id
             UNION ALL
             SELECT c.id, 'PRODUCT', c.product_id, p.item_code || ' ' || p.product_name, NULL, c.field_name, c.old_value,
-                   c.new_value, c.reason, c.changed_by, c.changed_at
+                   c.new_value, c.reason, c.changed_by, c.changed_at, NULL
             FROM product.product_changes c
             JOIN product.products p ON p.id = c.product_id
             UNION ALL
@@ -51,7 +52,7 @@ class JdbcChangeHistoryQueries implements ChangeHistoryQueries {
                    p.item_code || ' ' || p.product_name || ' · 시리얼 ' || coalesce(e.serial_no, '미확인'), NULL,
                    ev.event_type, ev.old_value,
                    CASE WHEN ev.event_type = 'FIELD_REPAIR' THEN ev.note ELSE ev.new_value END,
-                   CASE WHEN ev.event_type = 'FIELD_REPAIR' THEN NULL ELSE ev.note END, ev.created_by, ev.created_at
+                   CASE WHEN ev.event_type = 'FIELD_REPAIR' THEN NULL ELSE ev.note END, ev.created_by, ev.created_at, NULL
             FROM equipment.equipment_events ev
             JOIN equipment.equipment e ON e.id = ev.equipment_id
             JOIN product.products p ON p.id = e.product_id
@@ -63,7 +64,7 @@ class JdbcChangeHistoryQueries implements ChangeHistoryQueries {
                         THEN coalesce(c.old_start_date::text, '?') || ' ~ ' || coalesce(c.old_end_date::text, '?') END,
                    CASE WHEN c.new_start_date IS NOT NULL OR c.new_end_date IS NOT NULL
                         THEN coalesce(c.new_start_date::text, '?') || ' ~ ' || coalesce(c.new_end_date::text, '?') END,
-                   c.reason, c.changed_by, c.changed_at
+                   c.reason, c.changed_by, c.changed_at, NULL
             FROM equipment.warranty_changes c
             JOIN equipment.warranties w ON w.id = c.warranty_id
             JOIN equipment.equipment e ON e.id = w.equipment_id
@@ -73,7 +74,7 @@ class JdbcChangeHistoryQueries implements ChangeHistoryQueries {
                    p.item_code || ' ' || p.product_name || ' → '
                        || coalesce(pr.project_code || ' ' || pr.project_name, ld.loan_no, '?')
                        || coalesce(' · 시리얼 ' || e.serial_no, ''), NULL,
-                   ev.action, NULL, ev.quantity::text, ev.reason, ev.acted_by, ev.acted_at
+                   ev.action, NULL, ev.quantity::text, ev.reason, ev.acted_by, ev.acted_at, a.project_id
             FROM allocation.allocation_events ev
             JOIN allocation.allocations a ON a.id = ev.allocation_id
             JOIN product.products p ON p.id = a.product_id
@@ -83,7 +84,7 @@ class JdbcChangeHistoryQueries implements ChangeHistoryQueries {
             WHERE ev.action IN ('ALLOCATE', 'CHANGE', 'RELEASE', 'MOVE_OUT', 'MOVE_IN')
             UNION ALL
             SELECT ev.id, 'PERIOD', NULL::uuid, ev.period::text, NULL, ev.action, NULL, NULL, ev.reason, ev.acted_by,
-                   ev.acted_at
+                   ev.acted_at, NULL
             FROM inventory.period_closing_events ev
             """;
 
@@ -118,6 +119,10 @@ class JdbcChangeHistoryQueries implements ChangeHistoryQueries {
         if (filter.targetId() != null) {
             conditions.add("h.target_id = :targetId");
             params.put("targetId", filter.targetId());
+        }
+        if (filter.projectId() != null) {
+            conditions.add("h.project_id = :projectId");
+            params.put("projectId", filter.projectId());
         }
         if (filter.keyword() != null) {
             conditions.add("h.target_label ILIKE :keyword ESCAPE '\\'");

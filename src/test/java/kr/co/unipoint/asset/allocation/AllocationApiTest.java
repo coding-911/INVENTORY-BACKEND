@@ -369,6 +369,11 @@ class AllocationApiTest {
                 .isEqualTo("MOVE_OUT");
         assertThat(rest).bodyJson().doesNotHavePath("$.data.from.events[0].relatedAllocation");
         assertThat(same).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("SAME_TARGET");
+        // 목록에는 이력이 없어도 마지막 동작으로 옮겨서 끝난 배정을 가린다
+        assertThat(fixtures.get(operator, BASE + "?projectId={id}&status=RELEASED", from))
+                .bodyJson()
+                .extractingPath("$.data.items[0].lastAction")
+                .isEqualTo("MOVE_OUT");
         assertThat(fixtures.get(operator, BASE + "/available?productId={id}", product))
                 .bodyJson()
                 .extractingPath("$.data.availableQuantity")
@@ -428,6 +433,29 @@ class AllocationApiTest {
     }
 
     @Test
+    void 변경_이력은_프로젝트로_그_프로젝트의_배정_변경만_본다() {
+        UUID product = fixtures.product(false);
+        fixtures.open(adjuster, product, location, 10, null);
+        UUID mine = project("ACTIVE");
+        UUID other = project("ACTIVE");
+        String id = read(allocate(mine, product, 2), "$.data.id");
+        allocate(other, product, 1);
+        Cookie auditor = logins.loginWithPermissions("AUDIT_VIEW");
+
+        MvcTestResult changes = fixtures.get(auditor, "/api/v1/admin/change-history?projectId={id}", mine);
+
+        assertThat(changes).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(changes)
+                .bodyJson()
+                .extractingPath("$.data.items[0].targetType")
+                .isEqualTo("ALLOCATION");
+        assertThat(changes)
+                .bodyJson()
+                .extractingPath("$.data.items[0].targetId")
+                .isEqualTo(id);
+    }
+
+    @Test
     void 출고하면_그_프로젝트의_배정부터_소진한다() {
         UUID product = fixtures.product(false);
         fixtures.open(adjuster, product, location, 10, null);
@@ -452,6 +480,25 @@ class AllocationApiTest {
                 .bodyJson()
                 .extractingPath("$.data.events[1].action")
                 .isEqualTo("CONSUME");
+        // 처리 상세에 이 출고가 소진한 배정이 보인다
+        MvcTestResult transaction = fixtures.get(
+                operator, "/api/v1/inventory/stock-transaction/{id}", (String) read(issued, "$.data.transaction.id"));
+        assertThat(transaction)
+                .bodyJson()
+                .extractingPath("$.data.allocations[0].id")
+                .isEqualTo(id);
+        assertThat(transaction)
+                .bodyJson()
+                .extractingPath("$.data.allocations[0].action")
+                .isEqualTo("CONSUME");
+        assertThat(transaction)
+                .bodyJson()
+                .extractingPath("$.data.allocations[0].quantity")
+                .isEqualTo(2);
+        assertThat(transaction)
+                .bodyJson()
+                .extractingPath("$.data.allocations[0].project.id")
+                .isEqualTo(projectOf(document).toString());
 
         MvcTestResult rest = issue(document, line, 3, null);
 

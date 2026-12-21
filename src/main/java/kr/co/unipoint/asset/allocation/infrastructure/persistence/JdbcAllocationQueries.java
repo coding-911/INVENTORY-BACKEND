@@ -34,7 +34,7 @@ import kr.co.unipoint.asset.allocation.domain.AllocationTarget;
 import kr.co.unipoint.asset.common.api.SortColumns;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.StockAllocations.ProductAllocation;
-import kr.co.unipoint.asset.inventory.api.StockAllocations.ReleasedAllocation;
+import kr.co.unipoint.asset.inventory.api.StockAllocations.TransactionAllocation;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -56,7 +56,9 @@ class JdbcAllocationQueries implements AllocationQueries {
                    op.partner_name AS op_name, a.equipment_id, e.serial_no, a.quantity, a.consumed_quantity, a.status,
                    a.note, a.created_by, cu.name AS created_by_name, a.created_at, a.updated_at, a.version,
                    a.source_trade_line_id, tl.line_no, tl.document_id, td.document_no, td.trade_type,
-                   td.partner_id AS tp_id, tp.partner_name AS tp_name
+                   td.partner_id AS tp_id, tp.partner_name AS tp_name,
+                   (SELECT ev.action FROM allocation.allocation_events ev WHERE ev.allocation_id = a.id
+                    ORDER BY ev.acted_at DESC, ev.id DESC LIMIT 1) AS last_action
             """;
 
     private static final String FROM = """
@@ -182,29 +184,46 @@ class JdbcAllocationQueries implements AllocationQueries {
     }
 
     @Override
-    public List<ReleasedAllocation> releasedBy(UUID transactionId) {
+    public List<TransactionAllocation> allocationsOf(UUID transactionId) {
+        // 전환은 두 줄(전환 전·뒤 배정)이라 출처 단계가 더 뒤인 쪽(전환 뒤)만 센다. 처리 취소로 되돌린 줄은 음수로 같은 처리를 가리켜 더하면 빠진다.
         return jdbc.sql("""
-                        SELECT a.id, a.project_id, pj.project_code, pj.project_name,
-                               a.product_id, p.item_code, p.product_name, ev.quantity
+                        SELECT a.id, ev.action, a.target_type, a.project_id, pj.project_code, pj.project_name,
+                               a.loan_document_id, a.source_type, ra.source_type AS from_source_type,
+                               a.product_id, p.item_code, p.product_name, sum(ev.quantity) AS quantity
                         FROM allocation.allocation_events ev
                         JOIN allocation.allocations a ON a.id = ev.allocation_id
                         JOIN product.products p ON p.id = a.product_id
                         LEFT JOIN project.projects pj ON pj.id = a.project_id
-                        WHERE ev.transaction_id = :transactionId AND ev.action = 'RELEASE'
-                        ORDER BY ev.acted_at, ev.id
-                        """)
+                        LEFT JOIN allocation.allocations ra ON ra.id = ev.related_allocation_id AND ev.action = 'CONVERT'
+                        WHERE ev.transaction_id = :transactionId AND ev.action IN ('CONSUME', 'CONVERT', 'RELEASE')
+                          AND (ev.action <> 'CONVERT' OR %1$s > %2$s)
+                        GROUP BY a.id, ev.action, a.target_type, a.project_id, pj.project_code, pj.project_name,
+                                 a.loan_document_id, a.source_type, ra.source_type, a.product_id, p.item_code,
+                                 p.product_name
+                        HAVING sum(ev.quantity) <> 0
+                        ORDER BY min(ev.acted_at), a.id, ev.action
+                        """.formatted(STAGE.formatted("a"), STAGE.formatted("ra")))
                 .param("transactionId", transactionId)
-                .query((rs, n) -> new ReleasedAllocation(
+                .query((rs, n) -> new TransactionAllocation(
                         rs.getObject("id", UUID.class),
+                        rs.getString("action"),
+                        rs.getString("target_type"),
                         rs.getObject("project_id", UUID.class),
                         rs.getString("project_code"),
                         rs.getString("project_name"),
+                        rs.getObject("loan_document_id", UUID.class),
+                        null,
+                        rs.getString("source_type"),
+                        rs.getString("from_source_type"),
                         rs.getObject("product_id", UUID.class),
                         rs.getString("item_code"),
                         rs.getString("product_name"),
                         rs.getInt("quantity")))
                 .list();
     }
+
+    /** 배정 출처의 단계. 전환은 예정 → 검수 대기 → 보유 방향으로만 한다. */
+    private static final String STAGE = "CASE %1$s.source_type WHEN 'PLANNED' THEN 0 WHEN 'RECEIVED' THEN 1 ELSE 2 END";
 
     @Override
     public Optional<AllocationView> find(UUID id) {
@@ -475,6 +494,7 @@ class JdbcAllocationQueries implements AllocationQueries {
                 seoul(rs.getObject("created_at", OffsetDateTime.class)),
                 seoul(rs.getObject("updated_at", OffsetDateTime.class)),
                 rs.getInt("version"),
+                rs.getString("last_action") == null ? null : AllocationAction.valueOf(rs.getString("last_action")),
                 null);
     }
 

@@ -181,6 +181,19 @@ class StockReadApiTest {
                 .bodyJson()
                 .extractingPath("$.data.items[0].reversedBy.length()")
                 .isEqualTo(0);
+        // 옮기기는 두 줄로 나가고 들어온 수량이 같다
+        assertThat(list)
+                .bodyJson()
+                .extractingPath("$.data.items[0].quantity.lineCount")
+                .isEqualTo(2);
+        assertThat(list)
+                .bodyJson()
+                .extractingPath("$.data.items[0].quantity.increase")
+                .isEqualTo(1);
+        assertThat(list)
+                .bodyJson()
+                .extractingPath("$.data.items[0].quantity.decrease")
+                .isEqualTo(1);
 
         MvcTestResult filtered = fixtures.get(
                 viewer, "/api/v1/inventory/stock-transaction?productId={id}&transactionType=OPENING", product);

@@ -19,12 +19,17 @@ class ProjectTradeLineAllocations implements TradeLineAllocations {
     private final AllocationRepository allocations;
     private final AllocationQueries queries;
     private final AllocationReleases releases;
+    private final LoanNumbers loanNumbers;
 
     ProjectTradeLineAllocations(
-            AllocationRepository allocations, AllocationQueries queries, AllocationReleases releases) {
+            AllocationRepository allocations,
+            AllocationQueries queries,
+            AllocationReleases releases,
+            LoanNumbers loanNumbers) {
         this.allocations = allocations;
         this.queries = queries;
         this.releases = releases;
+        this.loanNumbers = loanNumbers;
     }
 
     @Override
@@ -43,6 +48,9 @@ class ProjectTradeLineAllocations implements TradeLineAllocations {
         for (Allocation a : allocations.lockActivePlanned(tradeLineId)) {
             int released = releases.release(a, a.remainingQuantity(), LINE_CLOSED, transactionId, actorId);
             AllocationView view = queries.find(a.id()).orElseThrow();
+            UUID loanId = view.target().loanDocument() == null
+                    ? null
+                    : view.target().loanDocument().id();
             result.add(new ReleasedAllocation(
                     a.id(),
                     a.projectId(),
@@ -52,6 +60,8 @@ class ProjectTradeLineAllocations implements TradeLineAllocations {
                     view.target().project() == null
                             ? null
                             : view.target().project().projectName(),
+                    loanId,
+                    loanId == null ? null : loanNumbers.of(List.of(loanId)).get(loanId),
                     view.product().id(),
                     view.product().itemCode(),
                     view.product().productName(),

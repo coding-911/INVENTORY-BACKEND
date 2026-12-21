@@ -4,16 +4,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import kr.co.unipoint.asset.admin.api.ReviewRequests;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
 import kr.co.unipoint.asset.inventory.api.StockAllocations;
+import kr.co.unipoint.asset.inventory.api.TransactionSourceLabels;
+import kr.co.unipoint.asset.inventory.application.Refs.LoanDocumentRef;
 import kr.co.unipoint.asset.inventory.application.Refs.ProductRef;
 import kr.co.unipoint.asset.inventory.application.Refs.ProjectRef;
-import kr.co.unipoint.asset.inventory.application.Refs.ReleasedAllocationRef;
+import kr.co.unipoint.asset.inventory.application.Refs.TransactionAllocationRef;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,16 +30,20 @@ public class StockQueryService {
     private final SerialEquipments equipments;
     private final ObjectProvider<StockAllocations> allocations;
     private final ReviewRequests reviews;
+    private final Map<String, TransactionSourceLabels> sourceLabels;
 
     StockQueryService(
             InventoryQueries queries,
             SerialEquipments equipments,
             ObjectProvider<StockAllocations> allocations,
-            ReviewRequests reviews) {
+            ReviewRequests reviews,
+            List<TransactionSourceLabels> sourceLabels) {
         this.queries = queries;
         this.equipments = equipments;
         this.allocations = allocations;
         this.reviews = reviews;
+        this.sourceLabels =
+                sourceLabels.stream().collect(Collectors.toMap(TransactionSourceLabels::sourceType, l -> l));
     }
 
     /** 제품별로 묶으면 페이지 제품들의 배정·배정 가능 수량을 allocation에 한 번에 묻는다(필터와 상관없이 제품 전체 기준). */
@@ -53,7 +61,37 @@ public class StockQueryService {
 
     @Transactional(readOnly = true)
     public Page<StockTransactionView> transactions(TransactionFilter filter, Pageable pageable) {
-        return queries.findTransactions(filter, pageable);
+        Page<StockTransactionView> page = queries.findTransactions(filter, pageable);
+        return new PageImpl<>(labeled(page.getContent()), pageable, page.getTotalElements());
+    }
+
+    /**
+     * 업무 기록이 출처인 묶음에 출처 이름을 붙인다. 원래 처리·실사는 조회 SQL이 채우고, 거래 문서·프로젝트·대차는 그 모듈에 종류마다 한 번에 묻는다.
+     */
+    private List<StockTransactionView> labeled(List<StockTransactionView> items) {
+        Map<String, List<UUID>> idsByType = items.stream()
+                .filter(t -> t.source() != null
+                        && t.source().label() == null
+                        && t.source().id() != null)
+                .filter(t -> sourceLabels.containsKey(t.source().type()))
+                .collect(Collectors.groupingBy(
+                        t -> t.source().type(),
+                        Collectors.mapping(t -> t.source().id(), Collectors.toList())));
+        if (idsByType.isEmpty()) {
+            return items;
+        }
+        Map<String, Map<UUID, String>> labels = idsByType.entrySet().stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        e -> sourceLabels
+                                .get(e.getKey())
+                                .labels(e.getValue().stream().distinct().toList())));
+        return items.stream()
+                .map(t -> t.source() == null || !labels.containsKey(t.source().type())
+                        ? t
+                        : t.withSourceLabel(
+                                labels.get(t.source().type()).get(t.source().id())))
+                .toList();
     }
 
     /** 줄마다 한 행. 페이지의 장비 시리얼은 장비 모듈에 한 번에 묻는다. */
@@ -71,13 +109,14 @@ public class StockQueryService {
     }
 
     /**
-     * 줄 번호 순서로 줄을 붙인다. 장비 시리얼은 장비 모듈에, 자동으로 풀린 배정은 배정 모듈에, 승인·확인 요청 결과(폐기·발주 외 입고)는 admin에 묻는다. 없으면
+     * 줄 번호 순서로 줄을 붙인다. 장비 시리얼은 장비 모듈에, 소진·전환하거나 자동으로 푼 배정은 배정 모듈에, 승인·확인 요청 결과(폐기·발주 외 입고)는 admin에 묻는다. 없으면
      * 404.
      */
     @Transactional(readOnly = true)
     public StockTransactionView transaction(UUID id) {
-        StockTransactionView view =
-                queries.findTransaction(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        StockTransactionView view = labeled(List.of(
+                        queries.findTransaction(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND))))
+                .getFirst();
         List<LedgerLineView> lines = queries.findLines(id);
         List<UUID> equipmentIds = lines.stream()
                 .map(LedgerLineView::equipment)
@@ -87,17 +126,24 @@ public class StockQueryService {
                 .toList();
         Map<UUID, String> serials = equipmentIds.isEmpty() ? Map.of() : equipments.serialsOf(equipmentIds);
         StockAllocations found = allocations.getIfAvailable();
-        List<ReleasedAllocationRef> released = found == null
+        List<TransactionAllocationRef> touched = found == null
                 ? List.of()
-                : found.releasedBy(id).stream()
-                        .map(r -> new ReleasedAllocationRef(
-                                r.id(),
-                                new ProjectRef(r.projectId(), r.projectCode(), r.projectName()),
-                                new ProductRef(r.productId(), r.itemCode(), r.productName()),
-                                r.quantity()))
+                : found.allocationsOf(id).stream()
+                        .map(a -> new TransactionAllocationRef(
+                                a.id(),
+                                a.action(),
+                                a.targetType(),
+                                a.projectId() == null
+                                        ? null
+                                        : new ProjectRef(a.projectId(), a.projectCode(), a.projectName()),
+                                a.loanDocumentId() == null ? null : new LoanDocumentRef(a.loanDocumentId(), a.loanNo()),
+                                a.sourceType(),
+                                a.fromSourceType(),
+                                new ProductRef(a.productId(), a.itemCode(), a.productName()),
+                                a.quantity()))
                         .toList();
         return view.withLines(lines, serials)
-                .withReleased(released)
+                .withAllocations(touched)
                 .withReviews(reviews.latestByTarget(ReviewRequests.TARGET_STOCK_TRANSACTION, id));
     }
 }

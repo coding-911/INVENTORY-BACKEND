@@ -114,6 +114,7 @@ class JdbcStockCountQueries implements StockCountQueries {
         if (filter.countNo() != null) {
             conditions.add("sc.count_no ILIKE :countNo ESCAPE '\\'");
             params.put("countNo", "%" + escapeLike(filter.countNo()) + "%");
+            params.put("exact", filter.countNo());
         }
         String where = conditions.stream().map(c -> "AND " + c + "\n").reduce("", String::concat);
         long total = jdbc.sql("SELECT count(*) " + FROM + where)
@@ -124,8 +125,9 @@ class JdbcStockCountQueries implements StockCountQueries {
             return new PageImpl<>(List.of(), pageable, 0);
         }
         Sort sort = pageable.getSort().isSorted() ? pageable.getSort() : Sort.by(Sort.Direction.DESC, "baseDate");
-        List<StockCountView> items = jdbc.sql(
-                        COLUMNS + FROM + where + SORT.orderBy(sort) + " LIMIT :limit OFFSET :offset")
+        List<StockCountView> items = jdbc.sql(COLUMNS + FROM + where
+                        + SORT.orderBy(sort, filter.countNo() == null ? null : "lower(sc.count_no) = lower(:exact)")
+                        + " LIMIT :limit OFFSET :offset")
                 .params(params)
                 .param("limit", pageable.getPageSize())
                 .param("offset", pageable.getOffset())

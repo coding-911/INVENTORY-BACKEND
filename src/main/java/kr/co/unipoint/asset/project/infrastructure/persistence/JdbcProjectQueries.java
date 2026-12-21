@@ -6,11 +6,13 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import kr.co.unipoint.asset.common.api.SortColumns;
 import kr.co.unipoint.asset.project.application.ProjectFilter;
 import kr.co.unipoint.asset.project.application.ProjectQueries;
@@ -32,6 +34,17 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class JdbcProjectQueries implements ProjectQueries {
+
+    @Override
+    public Map<UUID, String> labels(Collection<UUID> ids) {
+        return jdbc
+                .sql("SELECT id, project_code || ' ' || project_name AS label FROM project.projects WHERE id IN (:ids)")
+                .param("ids", ids)
+                .query((rs, n) -> Map.entry(rs.getObject("id", UUID.class), rs.getString("label")))
+                .list()
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
@@ -64,6 +77,7 @@ class JdbcProjectQueries implements ProjectQueries {
         if (filter.keyword() != null) {
             conditions.add("(p.project_name ILIKE :pattern ESCAPE '\\' OR p.project_code ILIKE :pattern ESCAPE '\\')");
             params.put("pattern", "%" + escapeLike(filter.keyword()) + "%");
+            params.put("exact", filter.keyword());
         }
         if (filter.customerId() != null) {
             conditions.add("p.customer_partner_id = :customerId");
@@ -90,7 +104,12 @@ class JdbcProjectQueries implements ProjectQueries {
             params.put("stockCode", Project.STOCK_CODE);
         }
         String where = conditions.stream().map(c -> "AND " + c + "\n").reduce("", String::concat);
-        String orderBy = SORT.orderBy(pageable.getSort());
+        String orderBy = SORT.orderBy(
+                pageable.getSort(),
+                filter.keyword() == null
+                        ? null
+                        : "(lower(p.project_code) = lower(:exact) OR lower(p.project_name) = lower(:exact)"
+                                + " OR lower(p.project_code || ' ' || p.project_name) = lower(:exact))");
 
         long total = jdbc.sql("SELECT count(*) FROM project.projects p WHERE p.deleted_at IS NULL\n" + where)
                 .params(params)

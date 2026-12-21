@@ -29,7 +29,10 @@ public interface ProjectResponseMapper {
         List<Refs.ReleasedAllocationRef> released = closed.released().stream()
                 .map(r -> new Refs.ReleasedAllocationRef(
                         r.id(),
-                        new Refs.ProjectRef(r.projectId(), r.projectCode(), r.projectName()),
+                        r.projectId() == null
+                                ? null
+                                : new Refs.ProjectRef(r.projectId(), r.projectCode(), r.projectName()),
+                        r.loanDocumentId() == null ? null : new Refs.LoanDocumentRef(r.loanDocumentId(), r.loanNo()),
                         new Refs.ProductRef(r.productId(), r.itemCode(), r.productName()),
                         r.quantity()))
                 .toList();
@@ -49,6 +52,7 @@ public interface ProjectResponseMapper {
                 d.deletedAt(),
                 d.deletedBy(),
                 d.version(),
+                d.progress(),
                 released);
     }
 

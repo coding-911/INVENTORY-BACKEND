@@ -25,6 +25,7 @@ import kr.co.unipoint.asset.inventory.api.OwnerType;
  * @param ownerPartner 타사 소유면 소유 업체, 아니면 null
  * @param equipment 장비 배정이면 그 장비, 아니면 null
  * @param remainingQuantity 활성이면 배정 수량 − 소진 수량, 아니면 0
+ * @param lastAction 마지막 이력의 동작. 끝난 배정이 옮겨서 끝났는지({@code MOVE_OUT}) 풀어서 끝났는지({@code RELEASE}) 목록에서도 가린다
  * @param events 상세에만 넣는다(오래된 것부터). 목록은 null
  */
 public record AllocationView(
@@ -45,6 +46,7 @@ public record AllocationView(
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,
         int version,
+        AllocationAction lastAction,
         List<Event> events) {
 
     /** 대상의 차입 문서 id. 상세면 이력의 상대 배정까지. */
@@ -80,6 +82,7 @@ public record AllocationView(
                 createdAt,
                 updatedAt,
                 version,
+                lastAction,
                 events == null
                         ? null
                         : events.stream()
@@ -120,6 +123,7 @@ public record AllocationView(
                 createdAt,
                 updatedAt,
                 version,
+                lastAction,
                 List.copyOf(list));
     }
 

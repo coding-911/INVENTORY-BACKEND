@@ -111,6 +111,19 @@ class LoanSettlementApiTest {
         assertThat(settledQuantity(loan.line)).isEqualTo(2);
         assertThat(status(loan.id)).isEqualTo("SETTLED");
         assertThat(allocationConsumed(loan.id)).isEqualTo(1);
+        // 처리 상세는 소진한 차입 상환 배정의 대상 대차와 출처 대차 번호를 보인다
+        String loanNo = read(fixtures.get(operator, LOAN + "/{id}", loan.id), "$.data.loanNo");
+        MvcTestResult repayment = fixtures.get(
+                operator, "/api/v1/inventory/stock-transaction/{id}", (String) read(settled, "$.data.transaction.id"));
+        assertThat(repayment).bodyJson().extractingPath("$.data.source.label").isEqualTo(loanNo);
+        assertThat(repayment)
+                .bodyJson()
+                .extractingPath("$.data.allocations[0].targetType")
+                .isEqualTo("LOAN_REPAY");
+        assertThat(repayment)
+                .bodyJson()
+                .extractingPath("$.data.allocations[0].loanDocument.loanNo")
+                .isEqualTo(loanNo);
 
         MvcTestResult detail = fixtures.get(operator, LOAN + "/{id}", loan.id);
         assertThat(detail)

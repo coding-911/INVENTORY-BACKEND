@@ -10,6 +10,7 @@ import kr.co.unipoint.asset.allocation.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.allocation.application.Refs.ProductRef;
 import kr.co.unipoint.asset.allocation.application.Refs.TradeLineRef;
 import kr.co.unipoint.asset.allocation.application.Refs.UserRef;
+import kr.co.unipoint.asset.allocation.domain.AllocationAction;
 import kr.co.unipoint.asset.allocation.domain.AllocationSource;
 import kr.co.unipoint.asset.allocation.domain.AllocationStatus;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
@@ -22,6 +23,7 @@ import kr.co.unipoint.asset.inventory.api.OwnerType;
  * @param equipment 장비 배정이면 그 장비, 아니면 null
  * @param remainingQuantity 활성이면 배정 수량 − 소진 수량, 아니면 0
  * @param updatedAt 바꾼 적이 없으면 null
+ * @param lastAction 마지막 이력의 동작. 끝난 배정이 옮겨서 끝났는지({@code MOVE_OUT}) 풀어서 끝났는지({@code RELEASE}) 목록에서도 가린다
  * @param events 상세·바꾸기·해제 응답에만 넣는다(오래된 것부터). 목록에는 없다
  */
 public record AllocationResponse(
@@ -42,4 +44,5 @@ public record AllocationResponse(
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,
         int version,
+        AllocationAction lastAction,
         @JsonInclude(JsonInclude.Include.NON_NULL) List<AllocationEventResponse> events) {}

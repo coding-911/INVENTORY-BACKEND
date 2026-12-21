@@ -27,8 +27,8 @@ public interface AllocationQueries {
     /** 그 프로젝트에 활성 배정이 있는지. */
     boolean anyActiveInProject(UUID projectId);
 
-    /** 그 재고 처리 묶음이 자동으로 푼 배정과 수량. 오래된 것부터. */
-    List<StockAllocations.ReleasedAllocation> releasedBy(UUID transactionId);
+    /** {@link StockAllocations#allocationsOf}. 대차 번호는 비운다. */
+    List<StockAllocations.TransactionAllocation> allocationsOf(UUID transactionId);
 
     /** 이력 없이. */
     Optional<AllocationView> find(UUID id);
