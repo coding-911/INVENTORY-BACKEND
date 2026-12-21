@@ -275,7 +275,7 @@ CREATE TABLE inventory.stock_transactions (
     CONSTRAINT uq_stock_transactions_transaction_no UNIQUE (transaction_no),
     CONSTRAINT uq_stock_transactions_request_id UNIQUE (request_id),
     CONSTRAINT ck_stock_transactions_1 CHECK (transaction_type IN ('OPENING', 'RECEIPT', 'UNPLANNED_RECEIPT', 'ISSUE', 'TRANSFER', 'ADJUSTMENT', 'CUSTOMER_RETURN', 'INSPECTION_RESULT', 'SUPPLIER_RETURN', 'REPAIR_OUT', 'REPAIR_IN', 'EXCHANGE', 'DISPOSAL', 'LOAN_IN_RECEIPT', 'LOAN_IN_REPAY', 'LOAN_IN_RETURN', 'TEMP_INSTALL', 'LOAN_OUT_ISSUE', 'LOAN_OUT_RETURN', 'LOAN_OUT_SETTLE', 'OWNERSHIP_TRANSFER', 'REVERSAL')),
-    CONSTRAINT ck_stock_transactions_2 CHECK (status IN ('DRAFT', 'POSTED', 'REJECTED'))
+    CONSTRAINT ck_stock_transactions_2 CHECK (status IN ('DRAFT', 'POSTED', 'REJECTED', 'WITHDRAWN'))
 );
 
 CREATE TABLE inventory.ledger_entries (
@@ -812,10 +812,11 @@ CREATE TABLE loan.loan_settlements (
     updated_by uuid,
     version integer NOT NULL DEFAULT 0,
     cancel_reason text,
+    review_request_id uuid,
     CONSTRAINT pk_loan_settlements PRIMARY KEY (id),
     CONSTRAINT ck_loan_settlements_1 CHECK (quantity > 0),
     CONSTRAINT ck_loan_settlements_2 CHECK (method IN ('IN_KIND', 'CONVERT', 'RETURN_ORIGINAL')),
-    CONSTRAINT ck_loan_settlements_3 CHECK (status IN ('PENDING_APPROVAL', 'POSTED', 'REJECTED', 'CANCELLED')),
+    CONSTRAINT ck_loan_settlements_3 CHECK (status IN ('PENDING_APPROVAL', 'POSTED', 'REJECTED', 'WITHDRAWN', 'CANCELLED')),
     CONSTRAINT ck_loan_settlements_4 CHECK (method <> 'CONVERT' OR trade_document_id IS NOT NULL),
     CONSTRAINT ck_loan_settlements_5 CHECK (equipment_id IS NULL OR quantity = 1)
 );
@@ -1021,8 +1022,8 @@ CREATE TABLE admin.review_requests (
     also_notify_user_id uuid,
     CONSTRAINT pk_review_requests PRIMARY KEY (id),
     CONSTRAINT ck_review_requests_1 CHECK (request_type IN ('DISPOSAL', 'LOAN_OUT', 'EQUIVALENT_SETTLEMENT', 'COUNT_DIFFERENCE', 'UNPLANNED_RECEIPT', 'SERIAL_CHANGE', 'LOAN_DUE_CHANGE')),
-    CONSTRAINT ck_review_requests_2 CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'CONFIRMED')),
-    CONSTRAINT ck_review_requests_3 CHECK (status NOT IN ('APPROVED', 'REJECTED') OR request_type IN ('DISPOSAL', 'LOAN_OUT', 'EQUIVALENT_SETTLEMENT', 'COUNT_DIFFERENCE')),
+    CONSTRAINT ck_review_requests_2 CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CONFIRMED')),
+    CONSTRAINT ck_review_requests_3 CHECK (status NOT IN ('APPROVED', 'REJECTED', 'WITHDRAWN') OR request_type IN ('DISPOSAL', 'LOAN_OUT', 'EQUIVALENT_SETTLEMENT', 'COUNT_DIFFERENCE')),
     CONSTRAINT ck_review_requests_4 CHECK (status <> 'CONFIRMED' OR request_type IN ('UNPLANNED_RECEIPT', 'SERIAL_CHANGE', 'LOAN_DUE_CHANGE')),
     CONSTRAINT ck_review_requests_5 CHECK (status = 'PENDING' OR (decided_by IS NOT NULL AND decided_at IS NOT NULL)),
     CONSTRAINT ck_review_requests_6 CHECK (status <> 'REJECTED' OR decision_reason IS NOT NULL)
@@ -1360,7 +1361,7 @@ CREATE SEQUENCE delivery.sq_deliveries_no;
 -- 대차 번호 시퀀스(V33, 테이블 정의서 5.9)
 CREATE SEQUENCE loan.sq_loan_documents_no;
 -- ux_review_requests_pending
-CREATE UNIQUE INDEX ux_review_requests_pending ON admin.review_requests (request_type, target_type, target_id) WHERE status = 'PENDING';
+CREATE UNIQUE INDEX ux_review_requests_pending ON admin.review_requests (request_type, target_type, target_id) WHERE status = 'PENDING' AND request_type IN ('DISPOSAL', 'LOAN_OUT', 'EQUIVALENT_SETTLEMENT', 'COUNT_DIFFERENCE');
 -- 같은 항목·대상의 열린 결과는 하나(V23, INV-78)
 CREATE UNIQUE INDEX ux_integrity_check_results_open ON admin.integrity_check_results (check_code, target_type, target_key) WHERE resolved_at IS NULL;
 
@@ -1582,7 +1583,7 @@ COMMENT ON COLUMN inventory.stock_transactions.id IS 'ID (UUID v7, 앱에서 생
 COMMENT ON COLUMN inventory.stock_transactions.transaction_no IS '처리 번호';
 COMMENT ON COLUMN inventory.stock_transactions.transaction_type IS '처리 유형';
 COMMENT ON COLUMN inventory.stock_transactions.business_date IS '업무 날짜';
-COMMENT ON COLUMN inventory.stock_transactions.status IS '상태(승인 대기/확정/반려)';
+COMMENT ON COLUMN inventory.stock_transactions.status IS '상태(DRAFT 승인 대기·POSTED 확정·REJECTED 반려·WITHDRAWN 거둠)';
 COMMENT ON COLUMN inventory.stock_transactions.request_id IS '중복 요청 방지 키';
 COMMENT ON COLUMN inventory.stock_transactions.related_transaction_id IS '취소·정정 원본 묶음';
 COMMENT ON COLUMN inventory.stock_transactions.source_type IS '출처 유형';
@@ -1961,7 +1962,7 @@ COMMENT ON COLUMN loan.loan_settlements.method IS '정산 방식';
 COMMENT ON COLUMN loan.loan_settlements.quantity IS '정산 수량';
 COMMENT ON COLUMN loan.loan_settlements.settled_product_id IS '실제 주고받은 제품';
 COMMENT ON COLUMN loan.loan_settlements.equipment_id IS '개별 장비';
-COMMENT ON COLUMN loan.loan_settlements.status IS '상태';
+COMMENT ON COLUMN loan.loan_settlements.status IS '상태(PENDING_APPROVAL·POSTED·REJECTED·WITHDRAWN·CANCELLED)';
 COMMENT ON COLUMN loan.loan_settlements.transaction_id IS '처리 묶음';
 COMMENT ON COLUMN loan.loan_settlements.trade_document_id IS '전환 거래 문서';
 COMMENT ON COLUMN loan.loan_settlements.note IS '비고';
@@ -1971,6 +1972,7 @@ COMMENT ON COLUMN loan.loan_settlements.updated_at IS '수정 시각';
 COMMENT ON COLUMN loan.loan_settlements.updated_by IS '수정자';
 COMMENT ON COLUMN loan.loan_settlements.version IS '버전(낙관적 잠금)';
 COMMENT ON COLUMN loan.loan_settlements.cancel_reason IS '취소 사유(재고가 움직이지 않은 전환의 취소. 처리 묶음이 있는 정산은 그 취소 묶음에 사유가 있다)';
+COMMENT ON COLUMN loan.loan_settlements.review_request_id IS '이 기록을 만든 동급 모델 정산 승인 요청(없으면 NULL)';
 COMMENT ON TABLE loan.loan_document_changes IS '대차 문서 변경 이력';
 COMMENT ON COLUMN loan.loan_document_changes.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN loan.loan_document_changes.loan_id IS '대차 문서';
@@ -2101,7 +2103,7 @@ COMMENT ON COLUMN admin.review_requests.id IS 'ID (UUID v7, 앱에서 생성. DB
 COMMENT ON COLUMN admin.review_requests.request_type IS '요청 종류';
 COMMENT ON COLUMN admin.review_requests.target_type IS '대상 유형';
 COMMENT ON COLUMN admin.review_requests.target_id IS '대상 ID';
-COMMENT ON COLUMN admin.review_requests.status IS '상태';
+COMMENT ON COLUMN admin.review_requests.status IS '상태(PENDING·APPROVED·REJECTED·WITHDRAWN·CONFIRMED)';
 COMMENT ON COLUMN admin.review_requests.summary IS '요약';
 COMMENT ON COLUMN admin.review_requests.requested_by IS '요청자';
 COMMENT ON COLUMN admin.review_requests.requested_at IS '요청 시각';

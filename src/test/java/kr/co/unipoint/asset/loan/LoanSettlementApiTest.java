@@ -499,8 +499,28 @@ class LoanSettlementApiTest {
                 .extractingPath("$.data.settlements[0].status")
                 .isEqualTo("REJECTED");
 
+        // RL4: 요청한 사람이 거두면 기록은 거둠으로 남고 다시 요청할 수 있다.
+        MvcTestResult held = settleWithReviewer(loan, equivalentLine);
+        String heldReview = read(held, "$.data.reviewRequestId");
+        assertThat(fixtures.post(operator, "/api/v1/admin/review/" + heldReview + "/withdraw", "{\"version\":0}"))
+                .hasStatus(HttpStatus.OK);
+        MvcTestResult afterWithdraw = fixtures.get(operator, LOAN + "/{id}", loan.id);
+        assertThat(afterWithdraw)
+                .bodyJson()
+                .extractingPath("$.data.settlements[1].status")
+                .isEqualTo("WITHDRAWN");
+        assertThat(afterWithdraw)
+                .bodyJson()
+                .extractingPath("$.data.settlements[1].reviewRequestId")
+                .isEqualTo(heldReview);
+        assertThat(column(equipment, "status")).isEqualTo("LOANED_OUT");
+
         MvcTestResult second = settleWithReviewer(loan, equivalentLine);
         assertThat(decide(read(second, "$.data.reviewRequestId"), "approve")).hasStatus(HttpStatus.OK);
+        assertThat(fixtures.get(operator, LOAN + "/{id}", loan.id))
+                .bodyJson()
+                .extractingPath("$.data.settlements[2].reviewRequestId")
+                .isEqualTo(read(second, "$.data.reviewRequestId"));
         assertThat(column(equipment, "status")).isEqualTo("TRANSFERRED_OUT");
         UUID newEquipment = equipmentOf(received);
         assertThat(column(newEquipment, "product_id")).isEqualTo(alternative.toString());

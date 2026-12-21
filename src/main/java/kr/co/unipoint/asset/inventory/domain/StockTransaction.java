@@ -13,8 +13,8 @@ import org.hibernate.annotations.UuidGenerator;
 
 /**
  * 처리 묶음 ({@code inventory.stock_transactions}, 테이블 정의서 4.1). 원장 줄({@link LedgerEntry})의 머리다. 보통 바로 확정(POSTED)으로 만든다.
- * 승인이 필요한 처리(폐기)는 승인 대기(DRAFT)로 만들고 요청 줄({@link DraftLine})만 두었다가, 승인하면 확정하고 원장 줄을 쓰고 반려하면 반려(REJECTED)로
- * 남긴다.
+ * 승인이 필요한 처리(폐기)는 승인 대기(DRAFT)로 만들고 요청 줄({@link DraftLine})만 두었다가, 승인하면 확정하고 원장 줄을 쓰고 반려하면 반려(REJECTED)로,
+ * 요청자가 거두면 거둠(WITHDRAWN)으로 남긴다.
  */
 @Entity
 @Table(schema = "inventory", name = "stock_transactions")
@@ -25,6 +25,8 @@ public class StockTransaction {
     private static final String DRAFT = "DRAFT";
 
     private static final String REJECTED = "REJECTED";
+
+    private static final String WITHDRAWN = "WITHDRAWN";
 
     @Id
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
@@ -144,6 +146,16 @@ public class StockTransaction {
         this.status = REJECTED;
     }
 
+    /**
+     * 승인 대기 묶음을 요청자가 거뒀다. 원장 줄 없이 요청 줄과 함께 남고, 묶었던 장비·재고는 다시 쓸 수 있다.
+     *
+     * @throws IllegalStateException 승인 대기가 아니면
+     */
+    public void withdraw() {
+        requireDraft();
+        this.status = WITHDRAWN;
+    }
+
     private void requireDraft() {
         if (!DRAFT.equals(status)) {
             throw new IllegalStateException("승인 대기 묶음이 아닙니다: " + id);
@@ -253,7 +265,7 @@ public class StockTransaction {
         return reason;
     }
 
-    /** {@code DRAFT}(승인 대기)·{@code POSTED}(확정)·{@code REJECTED}(반려). */
+    /** {@code DRAFT}(승인 대기)·{@code POSTED}(확정)·{@code REJECTED}(반려)·{@code WITHDRAWN}(거둠). */
     public String status() {
         return status;
     }

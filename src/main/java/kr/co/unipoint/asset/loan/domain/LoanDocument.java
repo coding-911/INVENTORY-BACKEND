@@ -179,7 +179,7 @@ public class LoanDocument {
         touch(actorId);
     }
 
-    /** 대기 중인 승인 요청을 닫았다(삭제). 다시 요청해야 한다. */
+    /** 대기 중인 승인 요청을 닫았다(요청자가 거둠·삭제). 다시 요청해야 한다. */
     public void withdrawApproval(UUID actorId) {
         this.approvalStatus = LoanApprovalStatus.REQUIRED;
         touch(actorId);

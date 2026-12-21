@@ -248,6 +248,35 @@ class ReviewApiTest {
     }
 
     @Test
+    void RL4_거두기는_요청한_사람만_승인_종류의_대기_요청에_하고_대상_모듈이_받는다() {
+        UUID target = UUID.randomUUID();
+        UUID review = approvalRequest(target);
+        requestedNotification(approverId, review);
+        UUID check = unplannedReceipt();
+
+        MvcTestResult confirmKind = decide(operator, check, "withdraw", 0, "\"reason\":\"\"");
+        MvcTestResult stale = decide(operator, review, "withdraw", 3, "\"reason\":\"\"");
+        MvcTestResult withdrawn = decide(operator, review, "withdraw", 0, "\"reason\":\"잘못 올림\"");
+
+        assertThat(confirmKind).bodyJson().extractingPath("$.code").isEqualTo("REVIEW_KIND_MISMATCH");
+        assertThat(stale).hasStatus(HttpStatus.CONFLICT);
+        assertThat(withdrawn).hasStatus(HttpStatus.OK);
+        assertThat(withdrawn).bodyJson().extractingPath("$.data.status").isEqualTo("WITHDRAWN");
+        assertThat(withdrawn).bodyJson().extractingPath("$.data.decisionReason").isEqualTo("잘못 올림");
+        assertThat(TargetModule.received).anyMatch(e -> e.targetId().equals(target) && e.withdrawn());
+        // 알림은 만들지 않고 승인자의 요청 알림만 읽음으로 바꾼다.
+        assertThat(jdbc.sql("""
+                        SELECT count(*) FROM admin.notifications
+                        WHERE target_id = :review AND (read_at IS NULL OR notification_type <> 'REVIEW_REQUESTED')
+                        """).param("review", review).query(Integer.class).single())
+                .isZero();
+        assertThat(fixtures.get(approver, "/api/v1/admin/review?status=WITHDRAWN&requestedBy={by}", operatorId))
+                .bodyJson()
+                .extractingPath("$.data.items[0].id")
+                .isEqualTo(review.toString());
+    }
+
+    @Test
     void 반려는_사유가_필요하고_요청한_사람에게_알림을_만든다() {
         UUID target = UUID.randomUUID();
         UUID review = approvalRequest(target);

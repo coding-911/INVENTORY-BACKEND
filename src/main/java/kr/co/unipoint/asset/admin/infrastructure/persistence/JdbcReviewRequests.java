@@ -17,7 +17,7 @@ import kr.co.unipoint.asset.user.api.Approvers;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-/** {@link ReviewRequests} 구현. 요청을 넣으면 승인자에게 요청 알림을 남긴다. 확인 요청은 대기 중인 요청이 없을 때만 넣는다. 대상별 최근 요청을 읽는다. */
+/** {@link ReviewRequests} 구현. 요청을 넣으면 승인자에게 요청 알림을 남긴다. 대상별 최근 요청을 읽는다. */
 @Component
 class JdbcReviewRequests implements ReviewRequests {
 
@@ -46,17 +46,7 @@ class JdbcReviewRequests implements ReviewRequests {
     @Override
     public UUID requestCheck(
             String requestType, String targetType, UUID targetId, String summary, UUID reviewerId, UUID actorId) {
-        return jdbc.sql("""
-                        SELECT id FROM admin.review_requests
-                        WHERE request_type = :requestType AND target_type = :targetType
-                          AND target_id = :targetId AND status = 'PENDING'
-                        """)
-                .param("requestType", requestType)
-                .param("targetType", targetType)
-                .param("targetId", targetId)
-                .query(UUID.class)
-                .optional()
-                .orElseGet(() -> insert(requestType, targetType, targetId, summary, reviewerId, null, actorId));
+        return insert(requestType, targetType, targetId, summary, reviewerId, null, actorId);
     }
 
     @Override
@@ -75,7 +65,7 @@ class JdbcReviewRequests implements ReviewRequests {
     public void withdraw(String requestType, String targetType, UUID targetId, String reason, UUID actorId) {
         List<UUID> closed = jdbc.sql("""
                         UPDATE admin.review_requests
-                        SET status = 'REJECTED', decided_by = :actorId, decided_at = now(), decision_reason = :reason,
+                        SET status = 'WITHDRAWN', decided_by = :actorId, decided_at = now(), decision_reason = :reason,
                             version = version + 1
                         WHERE request_type = :requestType AND target_type = :targetType
                           AND target_id = :targetId AND status = 'PENDING'

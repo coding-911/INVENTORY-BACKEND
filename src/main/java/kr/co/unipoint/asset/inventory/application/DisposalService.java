@@ -177,8 +177,8 @@ public class DisposalService {
     }
 
     /**
-     * 폐기 승인·반려(대기함에서, 같은 트랜잭션). 승인하면 그날 날짜로 업무 날짜(마감된 달) → 실사 잠금 → 불량 재고 → 장비를 다시 검사하고(API 명세서 1.10) 묶음을
-     * 확정해 원장 줄을 쓰고 장비를 폐기로 끝낸다. 막히면 승인도 저장되지 않는다. 반려하면 원장 없이 반려로 남긴다.
+     * 폐기 승인·반려·거둠(대기함에서, 같은 트랜잭션). 승인하면 그날 날짜로 업무 날짜(마감된 달) → 실사 잠금 → 불량 재고 → 장비를 다시 검사하고(API 명세서 1.10) 묶음을
+     * 확정해 원장 줄을 쓰고 장비를 폐기로 끝낸다. 막히면 승인도 저장되지 않는다. 반려하면 원장 없이 반려로, 요청자가 거두면 거둠으로 남긴다(묶었던 장비는 풀린다).
      */
     @EventListener
     public void onReviewDecided(ReviewDecided decided) {
@@ -189,7 +189,11 @@ public class DisposalService {
                 .findForUpdate(decided.targetId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         if (!decided.approved()) {
-            transaction.reject();
+            if (decided.withdrawn()) {
+                transaction.withdraw();
+            } else {
+                transaction.reject();
+            }
             transactions.saveAndFlush(transaction);
             return;
         }

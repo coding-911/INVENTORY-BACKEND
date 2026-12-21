@@ -12,6 +12,7 @@ import kr.co.unipoint.asset.admin.application.ReviewView;
 import kr.co.unipoint.asset.admin.web.request.ReviewApproveRequest;
 import kr.co.unipoint.asset.admin.web.request.ReviewConfirmRequest;
 import kr.co.unipoint.asset.admin.web.request.ReviewRejectRequest;
+import kr.co.unipoint.asset.admin.web.request.ReviewWithdrawRequest;
 import kr.co.unipoint.asset.admin.web.response.AdminResponseMapper;
 import kr.co.unipoint.asset.admin.web.response.ReviewRequestResponse;
 import kr.co.unipoint.asset.common.api.ApiResponse;
@@ -123,6 +124,24 @@ class ReviewController {
                 "admin.review.reject",
                 new DecisionKey(id, request),
                 () -> reviewService.reject(id, request.version(), request.reason(), user.id()));
+    }
+
+    /**
+     * 요청한 사람이 대기 중인 승인 요청을 거둔다(거둠 {@code WITHDRAWN}, INV-62). 승인 종류만. 대상 모듈이 요청 전으로 되돌린다. 요청한 사람이 아니면 403(볼 수
+     * 없는 요청이면 404). 나머지 오류는 승인과 같다.
+     */
+    @PostMapping("/{id}/withdraw")
+    ResponseEntity<ApiResponse<ReviewRequestResponse>> withdraw(
+            @AuthenticationPrincipal LoginUser user,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @PathVariable UUID id,
+            @Valid @RequestBody ReviewWithdrawRequest request) {
+        return decided(
+                key,
+                user,
+                "admin.review.withdraw",
+                new DecisionKey(id, request),
+                () -> reviewService.withdraw(id, request.version(), request.reason(), canApprove(user), user.id()));
     }
 
     /** 확인 종류만(아니면 400 {@code REVIEW_KIND_MISMATCH}). 봤다는 표시만 하고 재고는 바꾸지 않는다. 틀렸으면 처리 취소·정정을 따로 한다. */

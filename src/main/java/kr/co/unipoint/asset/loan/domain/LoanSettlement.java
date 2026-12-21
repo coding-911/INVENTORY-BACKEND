@@ -47,6 +47,8 @@ public class LoanSettlement {
 
     private String cancelReason;
 
+    private UUID reviewRequestId;
+
     private Instant createdAt;
 
     private UUID createdBy;
@@ -106,6 +108,22 @@ public class LoanSettlement {
             UUID equipmentId,
             String note,
             UUID actorId) {
+        return pendingOf(loanLineId, settledDate, quantity, settledProductId, equipmentId, note, actorId);
+    }
+
+    /** 이 기록을 만든 승인 요청을 잇는다. 대기함이 처리가 끝난 요청의 내용을 이 기록으로 보인다. */
+    public void requestedIn(UUID reviewRequestId) {
+        this.reviewRequestId = reviewRequestId;
+    }
+
+    private static LoanSettlement pendingOf(
+            UUID loanLineId,
+            LocalDate settledDate,
+            int quantity,
+            UUID settledProductId,
+            UUID equipmentId,
+            String note,
+            UUID actorId) {
         LoanSettlement s = posted(
                 loanLineId,
                 settledDate,
@@ -133,6 +151,14 @@ public class LoanSettlement {
     /** 반려(또는 요청 철회). 사유는 취소 사유 칸에 남긴다. */
     public void reject(String reason, UUID actorId) {
         this.status = SettlementStatus.REJECTED;
+        this.cancelReason = LoanDocument.blankToNull(reason);
+        this.updatedAt = Instant.now();
+        this.updatedBy = actorId;
+    }
+
+    /** 요청자가 승인 요청을 거둬 끝낸다. 재고는 그대로다. */
+    public void withdraw(String reason, UUID actorId) {
+        this.status = SettlementStatus.WITHDRAWN;
         this.cancelReason = LoanDocument.blankToNull(reason);
         this.updatedAt = Instant.now();
         this.updatedBy = actorId;

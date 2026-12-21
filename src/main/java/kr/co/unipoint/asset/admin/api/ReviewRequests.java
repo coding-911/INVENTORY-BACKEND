@@ -51,18 +51,18 @@ public interface ReviewRequests {
     void checkReviewer(UUID reviewerId);
 
     /**
-     * 확인 요청을 만든다. 새로 만들면 승인자에게 요청 알림({@code REVIEW_REQUESTED})을 만든다. 같은 종류·대상에 대기 중(PENDING)인 요청이 있으면 만들지 않고 그 요청을 그대로 둔다(INV-77). 호출하는 쪽 트랜잭션 안에서 부르고,
-     * 같은 대상에 두 요청이 동시에 생기지 않게 대상 행을 먼저 잠가 둔다.
+     * 확인 요청을 만들고 승인자에게 요청 알림({@code REVIEW_REQUESTED})을 만든다. 이미 반영한 변경마다 하나씩 만든다: 같은 대상에 확인 전인 요청이 있어도 새로
+     * 만든다(요약과 확인자가 변경마다 다르다, INV-77). 호출하는 쪽 트랜잭션 안에서 부른다.
      *
      * @param summary 확인하는 사람이 볼 한 줄 요약
-     * @param reviewerId {@link #checkReviewer}로 확인한 승인자. 이미 대기 중인 요청이 있으면 쓰지 않는다
-     * @return 만든 요청, 이미 대기 중인 요청이 있으면 그 요청
+     * @param reviewerId {@link #checkReviewer}로 확인한 승인자
+     * @return 만든 요청
      */
     UUID requestCheck(
             String requestType, String targetType, UUID targetId, String summary, UUID reviewerId, UUID actorId);
 
     /**
-     * 승인 요청을 만들고 승인자에게 요청 알림({@code REVIEW_REQUESTED})을 만든다. 승인·반려는 {@link ReviewDecided}로 알리고, 요청자(와 함께 받을
+     * 승인 요청을 만들고 승인자에게 요청 알림({@code REVIEW_REQUESTED})을 만든다. 승인·반려와 요청자의 거둠은 {@link ReviewDecided}로 알리고, 요청자(와 함께 받을
      * 사람)에게 승인({@code REVIEW_APPROVED})·반려({@code REVIEW_REJECTED}) 알림을 만든다. 호출하는 쪽 트랜잭션 안에서 부르고, 대상 행을 먼저 잠가 둔다. 같은
      * 종류·대상에 대기 중인 요청이 있으면 만들 수 없다(v2 제약 {@code ux_review_requests_pending}).
      *
@@ -80,7 +80,8 @@ public interface ReviewRequests {
             UUID actorId);
 
     /**
-     * 대상이 취소되거나 다시 세야 해서 대기 중인 승인 요청을 닫는다(반려로 끝내고 사유를 남긴다). 새 알림과 {@link ReviewDecided}는 만들지 않고, 그 요청의 요청
+     * 대상이 취소·삭제되거나 고쳐서 다시 요청하거나 다시 세야 해서 대기 중인 승인 요청을 닫는다(거둠 {@code WITHDRAWN}으로 끝내고 사유를 남긴다). 대상은 부르는 쪽이
+     * 이미 바꿨으므로 새 알림과 {@link ReviewDecided}는 만들지 않고, 그 요청의 요청
      * 알림({@code REVIEW_REQUESTED})은 읽음으로 바꾼다. 대기 중인 요청이 없으면 아무것도 하지 않는다.
      */
     void withdraw(String requestType, String targetType, UUID targetId, String reason, UUID actorId);

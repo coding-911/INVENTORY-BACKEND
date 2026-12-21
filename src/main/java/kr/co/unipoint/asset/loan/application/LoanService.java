@@ -269,7 +269,7 @@ public class LoanService {
     }
 
     /**
-     * 기한을 바로 바꾸고 변경 이력(사유)에 남기며 확인 요청({@code LOAN_DUE_CHANGE})을 만든다(#72). 확인 전인 요청이 있으면 그 요청을 그대로 둔다(INV-77).
+     * 기한을 바로 바꾸고 변경 이력(사유)에 남기며 확인 요청({@code LOAN_DUE_CHANGE})을 만든다(#72). 바꿀 때마다 요청을 하나씩 만든다(INV-77).
      * 검사 순서: 없음 404 → version → 상태({@code LOAN_STATE_INVALID}) → 승인자 → 같은 기한(400 {@code dueDate UNCHANGED}).
      */
     @Transactional
@@ -297,7 +297,7 @@ public class LoanService {
     }
 
     /**
-     * 반려됐거나 삭제로 닫힌 대여 승인을 다시 요청한다. 검사 순서: 없음 404 → version → 상태(진행 중이고 승인이 필요한 대여이고 요청 전·반려가 아니면 {@code
+     * 반려됐거나 거뒀거나 삭제로 닫힌 대여 승인을 다시 요청한다. 검사 순서: 없음 404 → version → 상태(진행 중이고 승인이 필요한 대여이고 요청 전·반려가 아니면 {@code
      * LOAN_STATE_INVALID}) → 승인자.
      */
     @Transactional
@@ -319,7 +319,7 @@ public class LoanService {
         return new LoanResult(read(id), requestId);
     }
 
-    /** 대여 승인·반려를 문서에 적는다(INV-41). 승인한 사람·시각이 문서에 남고, 반려 사유는 변경 이력에 남는다. */
+    /** 대여 승인·반려·거둠을 문서에 적는다(INV-41). 승인한 사람·시각이 문서에 남고, 반려·거둔 사유는 변경 이력에 남는다. 거두면 요청 전으로 돌아간다. */
     @EventListener
     public void onReviewDecided(ReviewDecided decided) {
         if (!ReviewRequests.LOAN_OUT.equals(decided.requestType())) {
@@ -329,6 +329,8 @@ public class LoanService {
         LoanApprovalStatus old = document.approvalStatus();
         if (decided.approved()) {
             document.approve(decided.actorId());
+        } else if (decided.withdrawn()) {
+            document.withdrawApproval(decided.actorId());
         } else {
             document.reject(decided.actorId());
         }

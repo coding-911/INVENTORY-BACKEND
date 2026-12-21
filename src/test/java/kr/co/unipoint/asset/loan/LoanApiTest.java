@@ -163,6 +163,25 @@ class LoanApiTest {
     }
 
     @Test
+    void RL4_요청한_사람이_대여_승인_요청을_거두면_요청_전으로_돌아가고_다시_요청할_수_있다() {
+        MvcTestResult created = create(lend(2));
+        String id = read(created, "$.data.id");
+        String review = read(created, "$.data.reviewRequestId");
+
+        MvcTestResult withdrawn = fixtures.post(operator, "/api/v1/admin/review/" + review + "/withdraw", """
+                {"version":0,"reason":"수량을 다시 정한다"}""");
+
+        assertThat(withdrawn).hasStatus(HttpStatus.OK);
+        assertThat(withdrawn).bodyJson().extractingPath("$.data.status").isEqualTo("WITHDRAWN");
+        MvcTestResult detail = fixtures.get(operator, LOAN + "/{id}", id);
+        assertThat(detail).bodyJson().extractingPath("$.data.approval.status").isEqualTo("REQUIRED");
+        assertThat(detail).bodyJson().extractingPath("$.data.reviews[0].status").isEqualTo("WITHDRAWN");
+        assertThat(detail).bodyJson().extractingPath("$.data.changes[0].reason").isEqualTo("수량을 다시 정한다");
+        int version = read(detail, "$.data.version");
+        assertThat(approvalRequest(id, version)).hasStatus(HttpStatus.OK);
+    }
+
+    @Test
     void INV41_반려된_대여는_다시_승인을_요청하고_대기_중이면_다시_요청할_수_없다() {
         MvcTestResult created = create(lend(2));
         String id = read(created, "$.data.id");
@@ -448,7 +467,7 @@ class LoanApiTest {
     }
 
     @Test
-    void INV77_기한을_바꾸면_사유가_이력에_남고_확인_요청은_하나만_대기한다() {
+    void INV77_기한을_바꾸면_사유가_이력에_남고_바꿀_때마다_확인_요청을_만든다() {
         String id = read(create(borrow(1)), "$.data.id");
 
         MvcTestResult changed = fixtures.post(operator, LOAN + "/" + id + "/due-date", dueDate(0, "2027-01-31"));
@@ -472,7 +491,17 @@ class LoanApiTest {
         MvcTestResult same = fixtures.post(operator, LOAN + "/" + id + "/due-date", dueDate(1, "2027-01-31"));
         assertThat(same).bodyJson().extractingPath("$.data.errors[0].code").isEqualTo("UNCHANGED");
         MvcTestResult again = fixtures.post(operator, LOAN + "/" + id + "/due-date", dueDate(1, "2027-02-28"));
-        assertThat(again).bodyJson().extractingPath("$.data.reviewRequestId").isEqualTo(review);
+        String second = read(again, "$.data.reviewRequestId");
+        assertThat(second).isNotEqualTo(review);
+        assertThat(fixtures.get(approver, "/api/v1/admin/review/{id}", review))
+                .bodyJson()
+                .extractingPath("$.data.status")
+                .isEqualTo("PENDING");
+        assertThat(fixtures.get(approver, "/api/v1/admin/review/{id}", second))
+                .bodyJson()
+                .extractingPath("$.data.summary")
+                .asString()
+                .contains("2027-01-31 → 2027-02-28");
 
         jdbc.sql("UPDATE loan.loan_documents SET status = 'SETTLED' WHERE id = :id")
                 .param("id", UUID.fromString(id))
