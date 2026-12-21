@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
 
@@ -17,7 +18,7 @@ import kr.co.unipoint.asset.inventory.api.StockCondition;
  * @param businessDate 기준일과 같아야 한다
  */
 public record OpeningRequest(
-        @NotNull LocalDate businessDate,
+        @NotNull @MinDate LocalDate businessDate,
         String note,
         @NotEmpty List<@NotNull @Valid OpeningLine> lines) {
 

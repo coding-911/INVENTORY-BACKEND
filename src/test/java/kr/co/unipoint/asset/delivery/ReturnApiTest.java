@@ -291,6 +291,52 @@ class ReturnApiTest {
     }
 
     @Test
+    void 교체로_보증을_넘긴_장비를_다시_납품하면_보증을_한_번만_끊어_미확인으로_둔다() {
+        UUID product = fixtures.product(true);
+        String original = openSerial(product);
+        String replacement = openSerial(product);
+        UUID sales = document("SALES", "CONFIRMED");
+        issue(sales, line(sales, product, 1), 1, "\"equipmentIds\":[\"%s\"]".formatted(original));
+        warranty(UUID.fromString(original));
+        assertThat(exchange(original, replacement, null)).hasStatus(HttpStatus.CREATED);
+        UUID again = document("SALES", "CONFIRMED");
+        sendAgain(product, again, original);
+
+        MvcTestResult w = fixtures.get(operator, "/api/v1/equipment/{id}/warranty", original);
+        assertThat(w).bodyJson().extractingPath("$.data.status").isEqualTo("UNKNOWN");
+        assertThat(w).bodyJson().extractingPath("$.data.endDate").isNull();
+        assertThat(w).bodyJson().extractingPath("$.data.changes[0].reason").isEqualTo("다시 납품: 교체로 넘긴 보증을 끊음");
+        // 넘겨받은 장비의 보증은 그대로다.
+        assertThat(warrantyEnd(replacement)).isEqualTo("2030-12-31");
+
+        // 끊은 뒤 넣은 보증은 돌려받아 다시 내보내도 지우지 않는다.
+        jdbc.sql("""
+                        UPDATE equipment.warranties SET status = 'CONFIRMED', start_date = CURRENT_DATE,
+                            end_date = DATE '2032-01-31' WHERE equipment_id = :id
+                        """).param("id", UUID.fromString(original)).update();
+        assertThat(customerReturnEquipment(original)).hasStatus(HttpStatus.CREATED);
+        UUID third = document("SALES", "CONFIRMED");
+        sendAgain(product, third, original);
+        assertThat(warrantyEnd(original)).isEqualTo("2032-01-31");
+    }
+
+    /** 반품 위치에서 검수를 마치고 그 매출서로 다시 출고한다. */
+    private void sendAgain(UUID product, UUID sales, String equipment) {
+        assertThat(fixtures.post(operator, "/api/v1/inventory/inspection-result", """
+                {"businessDate":"%s","lines":[{"productId":"%s","locationId":"%s","fromCondition":"INSPECTION",
+                 "toCondition":"AVAILABLE","quantity":1,"equipmentIds":["%s"]}]}
+                """.formatted(
+                                today(), product, returnLocation, equipment)))
+                .hasStatus(HttpStatus.CREATED);
+        assertThat(fixtures.post(operator, "/api/v1/delivery/issue", """
+                {"businessDate":"%s","tradeDocumentId":"%s","lines":[
+                 {"tradeLineId":"%s","locationId":"%s","quantity":1,"equipmentIds":["%s"]}]}
+                """.formatted(
+                                today(), sales, line(sales, product, 1), returnLocation, equipment)))
+                .hasStatus(HttpStatus.CREATED);
+    }
+
+    @Test
     void 교체에서_보증_기간을_정하면_변경_이력이_남고_취소하면_모두_되돌린다() {
         UUID product = fixtures.product(true);
         String original = openSerial(product);

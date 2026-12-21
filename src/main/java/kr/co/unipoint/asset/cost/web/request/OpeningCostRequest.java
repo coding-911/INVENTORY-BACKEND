@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.cost.domain.OpeningCostBasis;
 
 /**
@@ -45,9 +46,9 @@ public record OpeningCostRequest(
             @Schema(type = "string", example = "1") @Digits(integer = 12, fraction = 6)
             BigDecimal exchangeRate,
 
-            LocalDate exchangeRateDate,
+            @MinDate LocalDate exchangeRateDate,
             @Size(max = 1000) String note,
             OpeningCostBasis attributionBasis,
-            LocalDate attributionDate,
+            @MinDate LocalDate attributionDate,
             Integer version) {}
 }

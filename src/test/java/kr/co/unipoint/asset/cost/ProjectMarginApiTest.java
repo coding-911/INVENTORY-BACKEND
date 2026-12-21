@@ -331,7 +331,8 @@ class ProjectMarginApiTest {
     }
 
     private void extraCost(String amount) {
-        assertThat(fixtures.post(manager, "/api/v1/cost/extra-cost", """
+        assertThat(fixtures.post(
+                        manager, "/api/v1/cost/extra-cost", UUID.randomUUID(), """
                         {"projectId":"%s","costType":"SHIPPING","amount":"%s","costDate":"%s"}
                         """.formatted(project, amount, today())))
                 .hasStatus(HttpStatus.CREATED);

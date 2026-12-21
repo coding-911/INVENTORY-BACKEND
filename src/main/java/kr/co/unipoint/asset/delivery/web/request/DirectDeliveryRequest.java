@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 
 /**
  * 현장 직납 요청 (API 목록 "현장 직납 기록").
@@ -18,7 +19,7 @@ import java.util.UUID;
  */
 public record DirectDeliveryRequest(
         @NotNull UUID salesDocumentId,
-        @NotNull LocalDate deliveryDate,
+        @NotNull @MinDate LocalDate deliveryDate,
         @Size(max = 300) String place,
         String note,
         @NotEmpty List<@NotNull @Valid DirectLine> lines) {

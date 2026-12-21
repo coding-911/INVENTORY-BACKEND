@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.cost.domain.LoanFeeBasis;
 
 /**
@@ -30,8 +31,8 @@ public record LoanFeeRequest(
         @Schema(type = "string", example = "1") @Digits(integer = 12, fraction = 6)
         BigDecimal exchangeRate,
 
-        LocalDate exchangeRateDate,
+        @MinDate LocalDate exchangeRateDate,
         LoanFeeBasis attributionBasis,
-        LocalDate attributionDate,
+        @MinDate LocalDate attributionDate,
         Integer version,
         @Size(max = 1000) String reason) {}

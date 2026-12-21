@@ -148,6 +148,14 @@ class LedgerSerialEquipments implements SerialEquipments {
         Map<UUID, Equipment> byId = lockRows(equipmentIds);
         byId.values().forEach(e -> e.installFor(projectId, actorId));
         equipment.saveAllAndFlush(byId.values());
+        detachPassedOnWarranties(byId.values(), actorId);
+    }
+
+    /** 교체로 보증을 넘긴 장비가 다시 고객에게 가면 넘긴 보증을 끊는다({@link Warranties#detachPassedOn}). */
+    private void detachPassedOnWarranties(Collection<Equipment> sent, UUID actorId) {
+        sent.stream()
+                .filter(e -> e.replacedByEquipmentId() != null)
+                .forEach(e -> warranties.detachPassedOn(e.id(), actorId));
     }
 
     @Override
@@ -172,6 +180,7 @@ class LedgerSerialEquipments implements SerialEquipments {
         }
         equipment.saveAllAndFlush(byId.values());
         events.saveAllAndFlush(saved);
+        detachPassedOnWarranties(byId.values(), actorId);
     }
 
     @Override

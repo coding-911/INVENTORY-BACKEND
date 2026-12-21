@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
 
@@ -19,7 +20,7 @@ import kr.co.unipoint.asset.inventory.api.StockCondition;
  * @param reason 사유(필수)
  */
 public record AdjustmentRequest(
-        @NotNull LocalDate businessDate,
+        @NotNull @MinDate LocalDate businessDate,
         @NotNull UUID sourceTransactionId,
         @NotBlank String reason,
         String note,

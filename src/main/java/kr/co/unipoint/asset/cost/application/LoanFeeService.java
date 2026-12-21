@@ -65,7 +65,7 @@ public class LoanFeeService {
     /**
      * 대여료를 넣거나 고치거나 비운다(행 삭제, #92). 검사 순서: 없거나 삭제된 대차 404 → 대여가 아니거나 취소됨 {@code LOAN_STATE_INVALID} → version 409
      * → 값(통화·환율·소수 자리, 귀속일, 기한이 없는데 기한 기준) → 넣은 대여료를 바꾸거나 비우는데 사유 없음 → 귀속월 마감 {@code PERIOD_CLOSED}(있던 귀속월이
-     * 마감됐거나 마감된 달로 귀속). 마지막 정산일 기준인데 정산 전이면 귀속월이 없어 잠기지 않는다.
+     * 마감됐거나 마감된 달로 귀속을 옮김). 비어 있던 대여료를 처음 넣는 것은 마감된 달에도 된다. 마지막 정산일 기준인데 정산 전이면 귀속월이 없어 잠기지 않는다.
      *
      * @param amount null이면 비운다(다른 항목은 보지 않는다)
      * @param version 지금 대여료의 version. 없던 대여료는 null
@@ -121,7 +121,8 @@ public class LoanFeeService {
         if (closed(from)) {
             throw closedError("귀속월이 마감된 대여료는 바꾸거나 비울 수 없습니다", loanDocumentId);
         }
-        if (fee != null && !Objects.equals(from, to) && closed(to)) {
+        // 비어 있던 대여료를 처음 넣는 것은 마감된 달에도 된다(품목 단가와 같다).
+        if (old != null && fee != null && !Objects.equals(from, to) && closed(to)) {
             throw closedError("마감된 달로 귀속을 옮길 수 없습니다", loanDocumentId);
         }
         try {

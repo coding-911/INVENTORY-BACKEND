@@ -84,7 +84,8 @@ class CostChangeApiTest {
                         {"lines":[{"tradeLineId":"%s","unitPrice":"10"}]}
                         """.formatted(line)))
                 .hasStatus(HttpStatus.OK);
-        assertThat(fixtures.post(editor, "/api/v1/cost/extra-cost", """
+        assertThat(fixtures.post(
+                        editor, "/api/v1/cost/extra-cost", UUID.randomUUID(), """
                         {"projectId":"%s","costType":"SHIPPING","amount":"500","costDate":"2026-12-01",
                          "tradeDocumentId":"%s"}
                         """.formatted(project, document)))

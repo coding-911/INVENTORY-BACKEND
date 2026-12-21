@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 
 /** 기준일 이전 납품 장비 등록 요청 (API 목록 "기준일 이전 납품 장비 등록"). */
 public record PreCutoverDeliveryRequest(@NotEmpty List<@NotNull @Valid PreCutoverDeliveryItem> items) {
@@ -22,7 +23,7 @@ public record PreCutoverDeliveryRequest(@NotEmpty List<@NotNull @Valid PreCutove
             @Size(max = 100) String serialNo,
             @NotNull UUID deliveredPartnerId,
             @NotNull UUID projectId,
-            @NotNull LocalDate deliveredDate,
+            @NotNull @MinDate LocalDate deliveredDate,
             UUID salesDocumentId,
             String note) {}
 }

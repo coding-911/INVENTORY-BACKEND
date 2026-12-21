@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.delivery.web.request.ReceiptRequest.ReceiptLine;
 
 /**
@@ -17,7 +18,7 @@ import kr.co.unipoint.asset.delivery.web.request.ReceiptRequest.ReceiptLine;
  */
 public record ReceiptCorrectionRequest(
         @NotBlank String reason,
-        @NotNull LocalDate businessDate,
+        @NotNull @MinDate LocalDate businessDate,
         @NotNull UUID tradeDocumentId,
         @Size(max = 100) String referenceNo,
         String note,

@@ -25,6 +25,7 @@ import kr.co.unipoint.asset.equipment.api.DirectDeliveries.DirectSerial;
 import kr.co.unipoint.asset.inventory.api.BusinessDates;
 import kr.co.unipoint.asset.product.api.ProductLookup;
 import kr.co.unipoint.asset.product.api.ProductSnapshot;
+import kr.co.unipoint.asset.project.api.ProjectLookup;
 import kr.co.unipoint.asset.project.api.TradeFulfillments;
 import kr.co.unipoint.asset.project.api.TradeFulfillments.FulfillmentDocument;
 import kr.co.unipoint.asset.project.api.TradeFulfillments.FulfillmentLine;
@@ -49,6 +50,7 @@ public class DirectDeliveryService {
     private final DirectDeliveries equipment;
     private final DeliveryRepository deliveries;
     private final ObjectProvider<DirectLoanLines> loans;
+    private final ProjectLookup projects;
 
     DirectDeliveryService(
             TradeFulfillments documents,
@@ -56,18 +58,20 @@ public class DirectDeliveryService {
             ProductLookup products,
             DirectDeliveries equipment,
             DeliveryRepository deliveries,
-            ObjectProvider<DirectLoanLines> loans) {
+            ObjectProvider<DirectLoanLines> loans,
+            ProjectLookup projects) {
         this.documents = documents;
         this.dates = dates;
         this.products = products;
         this.equipment = equipment;
         this.deliveries = deliveries;
         this.loans = loans;
+        this.projects = projects;
     }
 
     /**
      * 검사 순서: 발주·대차 품목 중 하나만(둘 다·둘 다 없음 400) → 문서·품목(매출 문서 없음·품목이 그 문서에 없음·발주 품목 없음 400, 매출·매입이 아님·창고
-     * 경유·제품이 다름 {@code TRADE_LINE_MISMATCH}, 작성 중 {@code TRADE_DOCUMENT_STATE_INVALID}, 완료·취소 문서·마감 품목 {@code
+     * 경유·제품이 다름·다른 프로젝트(스탁 아님)의 발주 {@code TRADE_LINE_MISMATCH}, 작성 중 {@code TRADE_DOCUMENT_STATE_INVALID}, 완료·취소 문서·마감 품목 {@code
      * TRADE_LINE_CLOSED}) → 잔량(매출·발주 {@code DELIVERY_EXCEEDS_REMAINING}) → 대차 품목({@link DirectLoanLines#take}) → 제품(없음 400)·시리얼 수({@code SERIAL_COUNT_MISMATCH}) → 업무 날짜 → 시리얼 겹침({@code
      * SERIAL_DUPLICATE}).
      *
@@ -117,7 +121,7 @@ public class DirectDeliveryService {
             if (purchase == null) {
                 throw BusinessException.invalidField("lines[" + i + "].purchaseLineId", "NOT_FOUND", "없는 발주 품목입니다");
             }
-            checkPurchase(purchase);
+            checkPurchase(purchase, sales);
             FulfillmentLine purchaseLine = linesOf(purchase).get(line.purchaseLineId());
             checkLine(purchaseLine, "직납");
             if (!purchaseLine.productId().equals(salesLine.productId())) {
@@ -329,12 +333,25 @@ public class DirectDeliveryService {
         checkConfirmed(document);
     }
 
-    /** 확정된 매입·선발주 문서의 품목만 직납에 잇는다(INV-26). */
-    private static void checkPurchase(FulfillmentDocument document) {
+    /**
+     * 확정된 매입·선발주 문서의 품목만 직납에 잇는다(INV-26). 그 문서는 매출과 같은 프로젝트이거나 스탁 프로젝트여야 한다. 다른 프로젝트의 발주를 쓰면 그 프로젝트의 잔량과
+     * 마진이 어긋난다.
+     */
+    private void checkPurchase(FulfillmentDocument document, FulfillmentDocument sales) {
         if (!PURCHASE_TYPES.contains(document.tradeType())) {
             throw new BusinessException(
                     ErrorCode.TRADE_LINE_MISMATCH,
                     "발주서·선발주 품목만 직납에 연결할 수 있습니다",
+                    "INV-26",
+                    Map.of("tradeDocumentId", document.id()));
+        }
+        if (!document.projectId().equals(sales.projectId())
+                && !projects.lockState(document.projectId())
+                        .map(ProjectLookup.ProjectState::stock)
+                        .orElse(false)) {
+            throw new BusinessException(
+                    ErrorCode.TRADE_LINE_MISMATCH,
+                    "같은 프로젝트나 스탁 프로젝트의 발주만 직납에 연결할 수 있습니다",
                     "INV-26",
                     Map.of("tradeDocumentId", document.id()));
         }

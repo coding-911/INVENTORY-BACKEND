@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 
 /**
  * 교체해 주기 요청 (API 목록 "교체해 주기").
@@ -15,7 +16,7 @@ import java.util.UUID;
  * @param reason 교체 사유
  */
 public record ExchangeRequest(
-        @NotNull LocalDate businessDate,
+        @NotNull @MinDate LocalDate businessDate,
         @NotBlank String reason,
         String note,
         @NotEmpty List<@NotNull @Valid ExchangeItem> items) {
@@ -33,5 +34,6 @@ public record ExchangeRequest(
             @Valid ExchangeWarranty warranty) {}
 
     public record ExchangeWarranty(
-            @NotNull LocalDate startDate, @NotNull LocalDate endDate) {}
+            @NotNull @MinDate LocalDate startDate,
+            @NotNull @MinDate LocalDate endDate) {}
 }

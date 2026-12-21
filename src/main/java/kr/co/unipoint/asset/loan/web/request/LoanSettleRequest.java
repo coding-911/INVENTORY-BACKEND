@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
 
 /**
@@ -17,7 +18,7 @@ import kr.co.unipoint.asset.inventory.api.StockCondition;
  * @param reviewerId 동급 모델 줄이 있으면 필수: 승인할 {@code APPROVE} 권한자(본인 가능)
  */
 public record LoanSettleRequest(
-        @NotNull LocalDate businessDate,
+        @NotNull @MinDate LocalDate businessDate,
         UUID tradeDocumentId,
         UUID reviewerId,
         @Size(max = 1000) String note,

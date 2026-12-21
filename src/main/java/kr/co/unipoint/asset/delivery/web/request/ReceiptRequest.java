@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
 
 /**
@@ -17,7 +18,7 @@ import kr.co.unipoint.asset.inventory.api.StockCondition;
  * @param referenceNo 거래명세서 번호
  */
 public record ReceiptRequest(
-        @NotNull LocalDate businessDate,
+        @NotNull @MinDate LocalDate businessDate,
         @NotNull UUID tradeDocumentId,
         @Size(max = 100) String referenceNo,
         String note,

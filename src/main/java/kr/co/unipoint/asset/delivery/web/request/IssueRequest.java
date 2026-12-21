@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 
 /**
@@ -20,7 +21,7 @@ import kr.co.unipoint.asset.inventory.api.OwnerType;
  * @param bundle 구성 묶음 납품이면 묶음과 세트 수. 품목은 그 묶음의 구성품만, 구성품마다 세트당 수량 × 세트 수까지(줄일 수만 있음)
  */
 public record IssueRequest(
-        @NotNull LocalDate businessDate,
+        @NotNull @MinDate LocalDate businessDate,
         @NotNull UUID tradeDocumentId,
         @Size(max = 300) String place,
         @Size(max = 100) String referenceNo,

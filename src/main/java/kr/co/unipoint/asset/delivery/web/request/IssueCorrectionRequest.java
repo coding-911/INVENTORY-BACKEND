@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.delivery.web.request.IssueRequest.IssueBundle;
 import kr.co.unipoint.asset.delivery.web.request.IssueRequest.IssueLine;
 
@@ -19,7 +20,7 @@ import kr.co.unipoint.asset.delivery.web.request.IssueRequest.IssueLine;
  */
 public record IssueCorrectionRequest(
         @NotBlank String reason,
-        @NotNull LocalDate businessDate,
+        @NotNull @MinDate LocalDate businessDate,
         @NotNull UUID tradeDocumentId,
         @Size(max = 300) String place,
         @Size(max = 100) String referenceNo,

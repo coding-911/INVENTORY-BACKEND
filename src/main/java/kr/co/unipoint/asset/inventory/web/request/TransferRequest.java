@@ -7,12 +7,13 @@ import jakarta.validation.constraints.Positive;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
 
 /** 위치 옮기기 요청 (API 목록 "위치 옮기기"). 상태·소유는 바꾸지 않는다. */
 public record TransferRequest(
-        @NotNull LocalDate businessDate,
+        @NotNull @MinDate LocalDate businessDate,
         String note,
         @NotEmpty List<@NotNull @Valid TransferLine> lines) {
 

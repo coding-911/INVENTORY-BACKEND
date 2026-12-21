@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 
 /**
  * 실사 준비 요청 (API 목록 "실사 준비 (만들기)").
@@ -17,7 +18,7 @@ import java.util.UUID;
  */
 public record StockCountPrepareRequest(
         @NotEmpty List<@NotNull @Valid Scope> scopes,
-        @NotNull LocalDate baseDate,
+        @NotNull @MinDate LocalDate baseDate,
         @NotNull UUID assigneeId,
         String note) {
 

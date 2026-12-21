@@ -155,6 +155,13 @@ class LoanFeeApiTest {
                         {"amount":"100","attributionBasis":"MANUAL","attributionDate":"2001-06-30","version":0,
                          "reason":"옮김"}
                         """)).bodyJson().extractingPath("$.code").isEqualTo("PERIOD_CLOSED");
+        // 비어 있던 대여료를 처음 넣는 것은 마감된 달에도 된다(품목 단가와 같다).
+        UUID empty = loan("OUT", null);
+        settle(empty, LocalDate.of(2001, 6, 20));
+        assertThat(patch(editor, empty, "{\"amount\":\"100\"}"))
+                .bodyJson()
+                .extractingPath("$.data.locked")
+                .isEqualTo(true);
     }
 
     private MvcTestResult patch(Cookie session, UUID loan, String body) {

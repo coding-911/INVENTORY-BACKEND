@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Positive;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 
 /**
  * 빌려 온 장비 임시 설치 요청 (API 목록 "빌려 온 장비 임시 설치").
@@ -14,7 +15,7 @@ import java.util.UUID;
  * @param siteLocationId 고객사 현장 위치
  */
 public record TempInstallRequest(
-        @NotNull LocalDate businessDate,
+        @NotNull @MinDate LocalDate businessDate,
         @NotNull UUID projectId,
         @NotNull UUID siteLocationId,
         String note,
