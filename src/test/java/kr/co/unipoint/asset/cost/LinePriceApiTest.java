@@ -345,6 +345,30 @@ class LinePriceApiTest {
                 .isNull();
     }
 
+    @Test
+    void RL9_거래_문서_목록은_단가_빠진_문서만_볼_수_있고_COST_VIEW가_필요하다() {
+        UUID priced = document("CONFIRMED", LocalDate.of(2026, 11, 2));
+        UUID pricedLine = line(priced, 1, 1);
+        UUID partly = document("CONFIRMED", LocalDate.of(2026, 11, 2));
+        UUID partlyFirst = line(partly, 1, 1);
+        line(partly, 2, 1);
+        UUID canceled = document("CANCELLED", LocalDate.of(2026, 11, 2));
+        line(canceled, 1, 1);
+        assertThat(patch(editor, priced, price(pricedLine, "100", null))).hasStatus(HttpStatus.OK);
+        assertThat(patch(editor, partly, price(partlyFirst, "100", null))).hasStatus(HttpStatus.OK);
+        String list = "/api/v1/project/trade-document?projectId=" + project;
+
+        List<String> missing =
+                StockFixtures.read(fixtures.get(editor, list + "&priceMissing=true"), "$.data.items[*].id");
+        assertThat(missing).containsExactly(partly.toString());
+        List<String> all = StockFixtures.read(fixtures.get(editor, list), "$.data.items[*].id");
+        assertThat(all).containsExactlyInAnyOrder(priced.toString(), partly.toString(), canceled.toString());
+
+        Cookie noCost = logins.loginWithPermissions("DOCUMENT_MANAGE");
+        assertThat(fixtures.get(noCost, list + "&priceMissing=true")).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(fixtures.get(noCost, list)).hasStatus(HttpStatus.OK);
+    }
+
     private MvcTestResult patch(Cookie session, UUID document, String body) {
         return mvc.patch()
                 .uri(PRICE, document)

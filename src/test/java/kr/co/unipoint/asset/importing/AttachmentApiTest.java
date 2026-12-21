@@ -204,7 +204,7 @@ class AttachmentApiTest {
     }
 
     @Test
-    void 열기는_COST_VIEW만이고_파일을_보안_헤더와_함께_보낸다() throws Exception {
+    void 열기는_COST_VIEW나_올린_본인만이고_파일을_보안_헤더와_함께_보낸다() throws Exception {
         byte[] content = pdf();
         UUID id =
                 UUID.fromString(id(upload(editor, UUID.randomUUID(), file("견적 서.pdf", content), document, null, null)));
@@ -225,9 +225,17 @@ class AttachmentApiTest {
                 .startsWith("attachment;");
         assertThat(code(content(editor, id, "other"))).isEqualTo("VALIDATION_FAILED");
 
-        // 올린 사람이어도 COST_VIEW가 없으면 못 연다(INV-86).
+        // COST_VIEW가 없으면 자기가 올린 첨부만 연다(INV-86).
         Cookie uploaderWithoutCost = logins.loginWithPermissions("DOCUMENT_MANAGE");
         assertThat(content(uploaderWithoutCost, id, null)).hasStatus(HttpStatus.FORBIDDEN);
+        MvcTestResult own =
+                upload(uploaderWithoutCost, UUID.randomUUID(), file("내 것.pdf", pdf()), document, null, null);
+        assertThat(own).bodyJson().extractingPath("$.data.canOpen").isEqualTo(true);
+        assertThat(content(uploaderWithoutCost, UUID.fromString(id(own)), null)).hasStatus(HttpStatus.OK);
+        MvcTestResult list =
+                fixtures.get(uploaderWithoutCost, ATTACHMENTS + "?targetType=TRADE_DOCUMENT&targetId={id}", document);
+        assertThat(list).bodyJson().extractingPath("$.data.items[0].canOpen").isEqualTo(false);
+        assertThat(list).bodyJson().extractingPath("$.data.items[1].canOpen").isEqualTo(true);
         assertThat(content(editor, UUID.randomUUID(), null)).hasStatus(HttpStatus.NOT_FOUND);
     }
 

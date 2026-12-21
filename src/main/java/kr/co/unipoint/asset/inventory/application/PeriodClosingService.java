@@ -16,6 +16,7 @@ import kr.co.unipoint.asset.admin.api.IntegrityChecks;
 import kr.co.unipoint.asset.admin.api.IntegrityChecks.RunResult;
 import kr.co.unipoint.asset.common.api.BusinessException;
 import kr.co.unipoint.asset.common.api.ErrorCode;
+import kr.co.unipoint.asset.inventory.api.PeriodClosed;
 import kr.co.unipoint.asset.inventory.application.PeriodClosingQueries.Row;
 import kr.co.unipoint.asset.inventory.application.Refs.UserRef;
 import kr.co.unipoint.asset.inventory.domain.ClosingRecords;
@@ -24,6 +25,7 @@ import kr.co.unipoint.asset.inventory.domain.PeriodClosing;
 import kr.co.unipoint.asset.inventory.domain.PeriodClosingEvent;
 import kr.co.unipoint.asset.inventory.domain.PeriodClosingEventRepository;
 import kr.co.unipoint.asset.inventory.domain.PeriodClosingRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -46,6 +48,7 @@ public class PeriodClosingService {
     private final InventoryRecords inventoryRecords;
     private final PeriodClosingQueries queries;
     private final IntegrityChecks integrity;
+    private final ApplicationEventPublisher publisher;
 
     PeriodClosingService(
             Clock clock,
@@ -54,7 +57,8 @@ public class PeriodClosingService {
             ClosingRecords records,
             InventoryRecords inventoryRecords,
             PeriodClosingQueries queries,
-            IntegrityChecks integrity) {
+            IntegrityChecks integrity,
+            ApplicationEventPublisher publisher) {
         this.clock = clock;
         this.closings = closings;
         this.events = events;
@@ -62,6 +66,7 @@ public class PeriodClosingService {
         this.inventoryRecords = inventoryRecords;
         this.queries = queries;
         this.integrity = integrity;
+        this.publisher = publisher;
     }
 
     /**
@@ -158,7 +163,8 @@ public class PeriodClosingService {
             boolean reopenable) {}
 
     /**
-     * 그달 말일까지의 원장 합계를 스냅샷으로 남기고 그달 날짜의 처리·취소를 막는다(INV-46·47). 수량과 금액을 함께 잠근다(#103).
+     * 그달 말일까지의 원장 합계를 스냅샷으로 남기고 그달 날짜의 처리·취소를 막는다(INV-46·47). 수량과 금액을 함께 잠근다(#103). 스냅샷을 만든 뒤
+     * {@link PeriodClosed}를 알려 cost가 그달 말일 평가액을 저장한다.
      *
      * <p>검사 순서: 기준일(안 정함·기준일이 속한 달보다 앞) → 끝난 달인지 → 이미 마감됨({@code PERIOD_STATE_INVALID}, {@code details.reason}) → 앞 달이
      * 열림({@code PERIOD_ORDER}) → 끝나지 않은 실사({@code PERIOD_STOCK_COUNT_OPEN}, {@code details.countNos}) → 정합성 점검을 다시 돌려 해결 안 된
@@ -202,6 +208,7 @@ public class PeriodClosingService {
         int version = closing.close(actorId);
         closings.saveAndFlush(closing);
         records.saveSnapshot(period, version);
+        publisher.publishEvent(new PeriodClosed(period, version));
         events.saveAndFlush(PeriodClosingEvent.close(period, actorId));
     }
 

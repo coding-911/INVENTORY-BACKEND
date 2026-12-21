@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.ApiResponse;
+import kr.co.unipoint.asset.common.api.BusinessException;
+import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.common.api.IdempotencyExecutor;
 import kr.co.unipoint.asset.common.api.PageResponse;
 import kr.co.unipoint.asset.project.application.TradeDocumentFilter;
@@ -79,11 +81,13 @@ class TradeDocumentController {
      * @param route 이 경로의 품목이 있는 문서(입고·출고할 문서는 WAREHOUSE, 직납할 문서는 DIRECT)
      * @param hasRemaining true면 잔량이 남은 품목이 있는 문서, false면 없는 문서. productId·route를 함께 주면 그 제품·경로의 품목만
      *     본다
+     * @param priceMissing true면 단가가 빠진 품목이 있는 문서만(취소된 문서는 빼고). 금액 정보라 {@code COST_VIEW}가 없으면 403
      * @param deleted true면 삭제된 문서만(복구 화면), 아니면 삭제되지 않은 문서만
      * @param pageable 정렬할 수 있는 항목: documentDate, documentNo, createdAt, deletedAt. 기본 documentDate 내림차순
      */
     @GetMapping
     ApiResponse<PageResponse<TradeDocumentResponse>> list(
+            @AuthenticationPrincipal LoginUser user,
             @RequestParam(required = false) UUID projectId,
             @RequestParam(required = false) List<TradeType> tradeType,
             @RequestParam(required = false) UUID partnerId,
@@ -95,7 +99,11 @@ class TradeDocumentController {
             @RequestParam(required = false) TradeRoute route,
             @RequestParam(required = false) Boolean hasRemaining,
             @RequestParam(defaultValue = "false") boolean deleted,
+            @RequestParam(defaultValue = "false") boolean priceMissing,
             @ParameterObject @SortDefault(sort = "documentDate", direction = Sort.Direction.DESC) Pageable pageable) {
+        if (priceMissing && !user.permissions().contains("COST_VIEW")) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
         TradeDocumentFilter filter = new TradeDocumentFilter(
                 projectId,
                 tradeType,
@@ -107,9 +115,10 @@ class TradeDocumentController {
                 productId,
                 route,
                 hasRemaining,
-                deleted);
-        return ApiResponse.ok(
-                PageResponse.from(documentService.list(filter, pageable).map(mapper::toResponse)));
+                deleted,
+                null);
+        return ApiResponse.ok(PageResponse.from(
+                documentService.list(filter, priceMissing, pageable).map(mapper::toResponse)));
     }
 
     /**

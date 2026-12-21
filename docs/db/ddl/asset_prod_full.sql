@@ -935,13 +935,13 @@ CREATE TABLE cost.opening_costs (
     CONSTRAINT ck_opening_costs_1 CHECK (unit_cost >= 0),
     CONSTRAINT ck_opening_costs_2 CHECK (exchange_rate > 0),
     CONSTRAINT ck_opening_costs_3 CHECK (currency = 'KRW' OR exchange_rate_date IS NOT NULL),
-    CONSTRAINT ck_opening_costs_4 CHECK (attribution_basis IN ('CUTOVER_DATE', 'MANUAL')),
+    CONSTRAINT ck_opening_costs_4 CHECK (attribution_basis IN ('CUTOVER_DATE', 'RECEIPT_DATE', 'MANUAL')),
     CONSTRAINT ck_opening_costs_5 CHECK ((attribution_basis = 'MANUAL') = (attribution_date IS NOT NULL))
 );
 
 CREATE TABLE cost.cost_changes (
     id uuid NOT NULL DEFAULT uuidv7(),
-    target_type varchar(20) NOT NULL,
+    target_type varchar(30) NOT NULL,
     target_id uuid NOT NULL,
     field_name varchar(50) NOT NULL,
     old_value text,
@@ -950,7 +950,22 @@ CREATE TABLE cost.cost_changes (
     changed_by uuid NOT NULL,
     changed_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT pk_cost_changes PRIMARY KEY (id),
-    CONSTRAINT ck_cost_changes_1 CHECK (target_type IN ('LINE_PRICE', 'EXTRA_COST', 'LOAN_FEE', 'OPENING_COST'))
+    CONSTRAINT ck_cost_changes_1 CHECK (target_type IN ('LINE_PRICE', 'EXTRA_COST', 'LOAN_FEE', 'OPENING_COST', 'UNPLANNED_RECEIPT_COST'))
+);
+
+CREATE TABLE cost.closing_valuations (
+    id uuid NOT NULL DEFAULT uuidv7(),
+    period char(7) NOT NULL,
+    snapshot_version integer NOT NULL,
+    product_id uuid NOT NULL,
+    location_id uuid NOT NULL,
+    quantity integer NOT NULL,
+    unknown_quantity integer NOT NULL DEFAULT 0,
+    moving_average_krw numeric(29,10),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT pk_closing_valuations PRIMARY KEY (id),
+    CONSTRAINT uq_closing_valuations_key UNIQUE (period, snapshot_version, product_id, location_id),
+    CONSTRAINT ck_closing_valuations_1 CHECK (unknown_quantity >= 0)
 );
 
 CREATE TABLE importing.files (
@@ -1155,6 +1170,8 @@ ALTER TABLE cost.loan_fees ADD CONSTRAINT fk_loan_fees_loan_document_id FOREIGN 
 ALTER TABLE cost.loan_fees ADD CONSTRAINT fk_loan_fees_currency FOREIGN KEY (currency) REFERENCES cost.currencies (code);
 ALTER TABLE cost.opening_costs ADD CONSTRAINT fk_opening_costs_ledger_entry_id FOREIGN KEY (ledger_entry_id) REFERENCES inventory.ledger_entries (id);
 ALTER TABLE cost.opening_costs ADD CONSTRAINT fk_opening_costs_currency FOREIGN KEY (currency) REFERENCES cost.currencies (code);
+ALTER TABLE cost.closing_valuations ADD CONSTRAINT fk_closing_valuations_product_id FOREIGN KEY (product_id) REFERENCES product.products (id);
+ALTER TABLE cost.closing_valuations ADD CONSTRAINT fk_closing_valuations_location_id FOREIGN KEY (location_id) REFERENCES warehouse.locations (id);
 
 -- ---------------------------------------------------------------- 조회 인덱스
 CREATE INDEX ix_users_role_id ON auth.users (role_id);
@@ -1278,6 +1295,8 @@ CREATE INDEX ix_loan_fees_currency ON cost.loan_fees (currency);
 CREATE INDEX ix_opening_costs_ledger_entry_id ON cost.opening_costs (ledger_entry_id);
 CREATE INDEX ix_opening_costs_currency ON cost.opening_costs (currency);
 CREATE INDEX ix_cost_changes_target_type_target_id ON cost.cost_changes (target_type, target_id);
+CREATE INDEX ix_closing_valuations_product_id ON cost.closing_valuations (product_id);
+CREATE INDEX ix_closing_valuations_location_id ON cost.closing_valuations (location_id);
 CREATE INDEX ix_cost_changes_changed_at_id ON cost.cost_changes (changed_at, id);
 CREATE INDEX ix_files_target_type_target_id ON importing.files (target_type, target_id);
 CREATE INDEX ix_files_content_hash ON importing.files (content_hash);
@@ -2018,8 +2037,8 @@ COMMENT ON COLUMN cost.loan_fees.created_by IS '생성자';
 COMMENT ON COLUMN cost.loan_fees.updated_at IS '수정 시각';
 COMMENT ON COLUMN cost.loan_fees.updated_by IS '수정자';
 COMMENT ON COLUMN cost.loan_fees.version IS '버전(낙관적 잠금)';
-COMMENT ON TABLE cost.opening_costs IS '초기 재고 단가';
-COMMENT ON COLUMN cost.opening_costs.ledger_entry_id IS '초기 재고 원장 행';
+COMMENT ON TABLE cost.opening_costs IS '초기 재고·발주 없이 입고 단가';
+COMMENT ON COLUMN cost.opening_costs.ledger_entry_id IS '초기 재고 또는 발주 없이 입고 원장 행';
 COMMENT ON COLUMN cost.opening_costs.unit_cost IS '단가';
 COMMENT ON COLUMN cost.opening_costs.currency IS '통화';
 COMMENT ON COLUMN cost.opening_costs.exchange_rate IS '적용 환율';
@@ -2033,6 +2052,16 @@ COMMENT ON COLUMN cost.opening_costs.created_by IS '생성자';
 COMMENT ON COLUMN cost.opening_costs.updated_at IS '수정 시각';
 COMMENT ON COLUMN cost.opening_costs.updated_by IS '수정자';
 COMMENT ON COLUMN cost.opening_costs.version IS '버전(낙관적 잠금)';
+COMMENT ON TABLE cost.closing_valuations IS '월 마감 평가액';
+COMMENT ON COLUMN cost.closing_valuations.id IS 'ID';
+COMMENT ON COLUMN cost.closing_valuations.period IS '마감한 달(YYYY-MM)';
+COMMENT ON COLUMN cost.closing_valuations.snapshot_version IS '마감 스냅샷 버전(period_closings와 같음)';
+COMMENT ON COLUMN cost.closing_valuations.product_id IS '제품';
+COMMENT ON COLUMN cost.closing_valuations.location_id IS '위치';
+COMMENT ON COLUMN cost.closing_valuations.quantity IS '그달 말일의 자사 소유 수량';
+COMMENT ON COLUMN cost.closing_valuations.unknown_quantity IS '그중 단가 모르는 수량';
+COMMENT ON COLUMN cost.closing_valuations.moving_average_krw IS '제품의 원화 이동평균 단가(단가 아는 재고가 없으면 비움)';
+COMMENT ON COLUMN cost.closing_valuations.created_at IS '생성 시각';
 COMMENT ON TABLE cost.cost_changes IS '금액 변경 이력';
 COMMENT ON COLUMN cost.cost_changes.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN cost.cost_changes.target_type IS '대상 유형';

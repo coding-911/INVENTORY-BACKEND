@@ -4,7 +4,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * 초기 재고 단가 ({@code cost.opening_costs}, #81). 비우면 행을 지운다(#92).
+ * 초기 재고·발주 없이 입고 단가 ({@code cost.opening_costs}, #81·CO4). 비우면 행을 지운다(#92).
  *
  * @param note 평가 근거
  * @param attributionDate 귀속 기준이 {@code MANUAL}일 때만

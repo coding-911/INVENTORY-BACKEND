@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 import kr.co.unipoint.asset.cost.domain.OpeningCost;
 import kr.co.unipoint.asset.cost.domain.OpeningCostBasis;
+import kr.co.unipoint.asset.cost.domain.OpeningCostKind;
 import kr.co.unipoint.asset.cost.domain.OpeningCosts;
 import kr.co.unipoint.asset.cost.domain.PriceTerms;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -19,9 +20,9 @@ import org.springframework.stereotype.Repository;
 @Repository
 class JdbcOpeningCosts implements OpeningCosts {
 
-    /** 단가를 넣을 수 있는 초기 재고 원장 행 (cost 조회와 같이 쓴다). */
-    static final String OPENING_ENTRY = """
-            t.transaction_type = 'OPENING' AND t.status = 'POSTED'
+    /** 단가를 넣을 수 있는 원장 행 (cost 조회와 같이 쓴다). {@code :transactionType}은 {@link OpeningCostKind#transactionType()}. */
+    static final String COST_ENTRY = """
+            t.transaction_type = :transactionType AND t.status = 'POSTED'
             AND e.owner_type = 'OWN' AND e.quantity_delta > 0
             AND e.reversal_of_entry_id IS NULL
             AND NOT EXISTS (SELECT 1 FROM inventory.ledger_entries r WHERE r.reversal_of_entry_id = e.id)
@@ -34,7 +35,7 @@ class JdbcOpeningCosts implements OpeningCosts {
     }
 
     @Override
-    public Map<UUID, LocalDate> lockOpeningEntries(Collection<UUID> ledgerEntryIds) {
+    public Map<UUID, LocalDate> lockEntries(OpeningCostKind kind, Collection<UUID> ledgerEntryIds) {
         Map<UUID, LocalDate> entries = new HashMap<>();
         if (ledgerEntryIds.isEmpty()) {
             return entries;
@@ -44,11 +45,12 @@ class JdbcOpeningCosts implements OpeningCosts {
                         FROM inventory.ledger_entries e
                         JOIN inventory.stock_transactions t ON t.id = e.transaction_id
                         WHERE e.id IN (:ids) AND
-                        """ + OPENING_ENTRY + """
+                        """ + COST_ENTRY + """
                         ORDER BY t.id
                         FOR SHARE OF t
                         """)
                 .param("ids", ledgerEntryIds)
+                .param("transactionType", kind.transactionType())
                 .query((rs, n) ->
                         entries.put(rs.getObject("id", UUID.class), rs.getObject("business_date", LocalDate.class)))
                 .list();

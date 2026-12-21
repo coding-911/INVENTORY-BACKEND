@@ -41,8 +41,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * 증빙 첨부 (API 목록 "첨부 파일 목록·올리기", #104). 목록은 모두, 올리기는 {@code DOCUMENT_MANAGE}. 열기는 {@code COST_VIEW}만(INV-86)이라
- * 응답의 {@code canOpen}으로 알린다.
+ * 증빙 첨부 (API 목록 "첨부 파일 목록·올리기", #104). 목록은 모두, 올리기는 {@code DOCUMENT_MANAGE}. 열기는 {@code COST_VIEW}가 있거나 자기가
+ * 올린 첨부만(INV-86)이라 응답의 {@code canOpen}으로 알린다.
  */
 @RestController
 @RequestMapping("/api/v1/importing/attachment")
@@ -70,9 +70,9 @@ class AttachmentController {
             @RequestParam AttachmentTargetType targetType,
             @RequestParam UUID targetId,
             @ParameterObject Pageable pageable) {
-        boolean canOpen = user.permissions().contains(COST_VIEW);
-        return ApiResponse.ok(PageResponse.from(
-                service.list(targetType, targetId, pageable).map(a -> mapper.toResponse(a, canOpen))));
+        boolean costView = user.permissions().contains(COST_VIEW);
+        return ApiResponse.ok(PageResponse.from(service.list(targetType, targetId, pageable)
+                .map(a -> mapper.toResponse(a, costView || a.uploadedBy().id().equals(user.id())))));
     }
 
     /**
@@ -105,7 +105,8 @@ class AttachmentController {
                 sha256(content),
                 trimmedNote,
                 command.confirmedWarnings());
-        boolean canOpen = user.permissions().contains(COST_VIEW);
+        // 올린 본인은 자기 첨부를 연다(INV-86).
+        boolean canOpen = true;
         return (ResponseEntity<ApiResponse<AttachmentResponse>>) idempotency.execute(
                 key,
                 user.id(),
@@ -116,17 +117,18 @@ class AttachmentController {
     }
 
     /**
-     * 첨부 파일 내용(열기·내려받기, INV-86). 공통 응답 틀 대신 파일 자체를 보낸다(오류는 공통 틀). 올린 본인이라도 {@code COST_VIEW}가 없으면 403. 떼어
+     * 첨부 파일 내용(열기·내려받기, INV-86). 공통 응답 틀 대신 파일 자체를 보낸다(오류는 공통 틀). {@code COST_VIEW}가 있거나 자기가 올린 첨부여야 하고 아니면 403. 떼어
      * 냈거나 대상 문서가 없거나 삭제됐으면 404. 디스크에 파일이 없으면 500 {@code INTERNAL_ERROR}이고 감사 권한자에게 알림({@code
      * ATTACHMENT_MISSING})이 간다.
      *
      * @param disposition {@code inline}(기본, 브라우저에서 미리 보기) 또는 {@code attachment}(내려받기)
      */
     @GetMapping("/{id}/content")
-    @PreAuthorize("hasAuthority('COST_VIEW')")
     ResponseEntity<Resource> content(
-            @PathVariable UUID id, @RequestParam(defaultValue = "inline") Disposition disposition) {
-        OpenedAttachment opened = service.open(id);
+            @AuthenticationPrincipal LoginUser user,
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "inline") Disposition disposition) {
+        OpenedAttachment opened = service.open(id, user.id(), user.permissions().contains(COST_VIEW));
         ContentDisposition header = (disposition == Disposition.attachment
                         ? ContentDisposition.attachment()
                         : ContentDisposition.inline())

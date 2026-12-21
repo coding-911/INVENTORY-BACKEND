@@ -91,7 +91,7 @@ public record ProjectMarginResponse(
 
     /**
      * @param quantity 실제 납품 수량
-     * @param bases 원가 근거 {@code SERIAL_RECEIPT}·{@code OPENING}·{@code DIRECT}·{@code MOVING_AVERAGE}·{@code
+     * @param bases 원가 근거 {@code SERIAL_RECEIPT}·{@code OPENING}·{@code UNPLANNED_RECEIPT}·{@code DIRECT}·{@code MOVING_AVERAGE}·{@code
      *     LOAN_CONVERT}·{@code LOAN_REPAY}
      */
     public record MarginActualCost(int quantity, String amountKrw, List<String> bases, int unknownQuantity) {}

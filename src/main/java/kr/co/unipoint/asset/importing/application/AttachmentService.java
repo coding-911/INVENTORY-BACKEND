@@ -148,10 +148,15 @@ public class AttachmentService {
     /**
      * 첨부 파일 내용(열기·내려받기). 떼어 냈거나 대상 문서가 없거나 삭제됐으면 404. 디스크에 파일이 없으면 감사 권한자에게 알리고({@code ATTACHMENT_MISSING})
      * 500 {@code INTERNAL_ERROR}. 알림을 남기려고 트랜잭션 없이 읽는다(실패해도 알림은 저장된다).
+     *
+     * @param canViewCost 금액 보기 권한이 있는지. 없으면 자기가 올린 첨부만 연다(INV-86), 남의 것은 403
      */
-    public OpenedAttachment open(UUID id) {
+    public OpenedAttachment open(UUID id, UUID viewerId, boolean canViewCost) {
         StoredAttachment stored = queries.findStored(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         AttachmentView view = stored.view();
+        if (!canViewCost && !view.uploadedBy().id().equals(viewerId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
         requireTarget(view.target().type(), view.target().id(), false);
         return storage.open(stored.storageKey())
                 .map(resource -> new OpenedAttachment(view, resource))

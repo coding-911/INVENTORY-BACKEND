@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.http.Cookie;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.support.StockFixtures;
 import kr.co.unipoint.asset.support.TestLogins;
@@ -175,7 +176,119 @@ class StockValuationApiTest {
         assertThat(result).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("asOfDate");
     }
 
+    @Test
+    void CO4_발주_없이_입고한_재고에_단가를_넣으면_평가에_들어간다() {
+        openWithCost(4, "100");
+        String transaction = unplanned(1);
+        String cost = "/api/v1/cost/unplanned-receipt-cost";
+
+        assertThat(valuation("&unknownOnly=true"))
+                .bodyJson()
+                .extractingPath("$.data.items[0].unknownQuantity")
+                .isEqualTo(1);
+        MvcTestResult rows = fixtures.get(manager, cost + "?missing=true&transactionId=" + transaction);
+        assertThat(rows).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        String entry = read(rows, "$.data.items[0].ledgerEntryId");
+        assertThat(fixtures.get(manager, "/api/v1/cost/opening-cost?transactionId=" + transaction))
+                .bodyJson()
+                .extractingPath("$.data.totalCount")
+                .isEqualTo(0);
+
+        // 초기 재고 단가로는 넣을 수 없고, 귀속 기준은 입고일뿐이다
+        String line = "{\"lines\":[{\"ledgerEntryId\":\"%s\",\"unitCost\":\"600\"%s}]}";
+        assertThat(patch("/api/v1/cost/opening-cost", line.formatted(entry, "")))
+                .hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(patch(
+                        cost,
+                        line.formatted(
+                                entry, ",\"attributionBasis\":\"MANUAL\",\"attributionDate\":\"" + today() + "\"")))
+                .hasStatus(HttpStatus.BAD_REQUEST);
+        Cookie costOnly = logins.loginWithPermissions("COST_VIEW", "COST_EDIT");
+        assertThat(mvc.patch()
+                        .uri(cost)
+                        .cookie(costOnly)
+                        .with(xsrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(line.formatted(entry, ""))
+                        .exchange())
+                .hasStatus(HttpStatus.FORBIDDEN);
+
+        MvcTestResult added = patch(cost, line.formatted(entry, ""));
+        assertThat(added).hasStatus(HttpStatus.OK);
+        assertThat(added)
+                .bodyJson()
+                .extractingPath("$.data[0].attributionBasis")
+                .isEqualTo("RECEIPT_DATE");
+        assertThat(added).bodyJson().extractingPath("$.data[0].amountKrw").isEqualTo("600.00");
+
+        MvcTestResult valued = valuation("");
+        assertThat(valued)
+                .bodyJson()
+                .extractingPath("$.data.items[0].unknownQuantity")
+                .isEqualTo(0);
+        assertThat(valued)
+                .bodyJson()
+                .extractingPath("$.data.items[0].movingAverageKrw")
+                .isEqualTo("200.0000");
+        assertThat(valued)
+                .bodyJson()
+                .extractingPath("$.data.items[0].amountKrw")
+                .isEqualTo("1000.00");
+        MvcTestResult none = valuation("&unknownOnly=true");
+        assertThat(none).bodyJson().extractingPath("$.data.totalCount").isEqualTo(0);
+        assertThat(none).bodyJson().extractingPath("$.data.totalKrw").isEqualTo("0.00");
+
+        MvcTestResult changes =
+                fixtures.get(manager, "/api/v1/cost/change?targetType=UNPLANNED_RECEIPT_COST&targetId=" + entry);
+        assertThat(changes)
+                .bodyJson()
+                .extractingPath("$.data.items[0].link.type")
+                .isEqualTo("STOCK_TRANSACTION");
+        assertThat(changes).bodyJson().extractingPath("$.data.items[0].link.id").isEqualTo(transaction);
+        assertThat(changes)
+                .bodyJson()
+                .extractingPath("$.data.items[0].fields[0].field")
+                .isEqualTo("unitCost");
+    }
+
+    @Test
+    void CO3_평가액은_고른_항목으로_정렬한다() {
+        UUID place = fixtures.internalLocation();
+        UUID cheap = fixtures.product(false);
+        UUID dear = fixtures.product(false);
+        UUID unknown = fixtures.product(false);
+        open(cheap, place, 1, "100");
+        open(dear, place, 1, "900");
+        fixtures.open(manager, unknown, place, 3, null);
+        String byPlace = VALUATION + "?warehouseId=" + warehouseOf(place);
+
+        List<String> byAmount =
+                read(fixtures.get(manager, byPlace + "&sort=amountKrw,desc"), "$.data.items[*].product.id");
+        assertThat(byAmount).containsExactly(dear.toString(), cheap.toString(), unknown.toString());
+        // 단가 모름은 오름차순·내림차순 모두 뒤에 둔다
+        List<String> byAverage =
+                read(fixtures.get(manager, byPlace + "&sort=movingAverageKrw,asc"), "$.data.items[*].product.id");
+        assertThat(byAverage).containsExactly(cheap.toString(), dear.toString(), unknown.toString());
+        List<String> byUnknown =
+                read(fixtures.get(manager, byPlace + "&sort=unknownQuantity,desc"), "$.data.items[*].product.id");
+        assertThat(byUnknown.getFirst()).isEqualTo(unknown.toString());
+        List<String> unknownOnly =
+                read(fixtures.get(manager, byPlace + "&unknownOnly=true"), "$.data.items[*].product.id");
+        assertThat(unknownOnly).containsExactly(unknown.toString());
+        MvcTestResult wrong = fixtures.get(manager, byPlace + "&sort=wrong");
+        assertThat(wrong).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(wrong).bodyJson().extractingPath("$.data.errors[0].field").isEqualTo("sort");
+    }
+
     // ---- 도움 ----
+
+    private void open(UUID productId, UUID location, int quantity, String unitCost) {
+        String entry = read(fixtures.open(manager, productId, location, quantity, null), "$.data.lines[0].id");
+        assertThat(patch("/api/v1/cost/opening-cost", """
+                        {"lines":[{"ledgerEntryId":"%s","unitCost":"%s"}]}
+                        """.formatted(entry, unitCost)))
+                .hasStatus(HttpStatus.OK);
+    }
 
     private MvcTestResult valuation(String query) {
         return fixtures.get(manager, VALUATION + "?productId={id}" + query, product);

@@ -153,6 +153,13 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
             conditions.add((filter.hasRemaining() ? "" : "NOT ") + "EXISTS (SELECT 1 FROM project.trade_lines l WHERE "
                     + line + " AND " + REMAINING + " > 0)");
         }
+        if (filter.priceMissingIds() != null) {
+            // 배열 하나로 넘긴다(문서가 많아도 바인딩 개수 제한에 걸리지 않게).
+            conditions.add("d.id = ANY(CAST(:priceMissingIds AS uuid[]))");
+            params.put(
+                    "priceMissingIds",
+                    filter.priceMissingIds().stream().map(UUID::toString).toArray(String[]::new));
+        }
         String where = (filter.deleted() ? "d.deleted_at IS NOT NULL\n" : "d.deleted_at IS NULL\n")
                 + conditions.stream().map(c -> "AND " + c + "\n").reduce("", String::concat);
         String orderBy = SORT.orderBy(

@@ -3,6 +3,7 @@ package kr.co.unipoint.asset.inventory;
 import static kr.co.unipoint.asset.support.StockFixtures.newCode;
 import static kr.co.unipoint.asset.support.StockFixtures.read;
 import static kr.co.unipoint.asset.support.StockFixtures.today;
+import static kr.co.unipoint.asset.support.TestLogins.xsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.http.Cookie;
@@ -25,6 +26,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -119,6 +121,7 @@ class PeriodClosingApiTest {
 
     @AfterAll
     void cleanUp() {
+        jdbc.sql("DELETE FROM cost.closing_valuations").update();
         jdbc.sql("DELETE FROM inventory.period_closing_events").update();
         jdbc.sql("DELETE FROM inventory.monthly_stock_snapshots").update();
         jdbc.sql("DELETE FROM inventory.period_closings").update();
@@ -234,6 +237,37 @@ class PeriodClosingApiTest {
         assertThat(result).bodyJson().extractingPath("$.data.reopenable").isEqualTo(true);
         assertThat(result).bodyJson().extractingPath("$.data.events[0].action").isEqualTo("CLOSE");
         assertThat(snapshot(product, 1)).isEqualTo(10);
+
+        // CO7: 마감 때 평가액을 저장하고, 마감한 달의 말일 평가액은 뒤에 단가를 넣어도 그대로다.
+        Cookie cost = logins.loginWithPermissions("STOCK_ADJUST", "COST_VIEW", "COST_EDIT");
+        String valuation = "/api/v1/cost/stock-valuation?productId=" + product + "&asOfDate=";
+        UUID entry = jdbc.sql(
+                        "SELECT id FROM inventory.ledger_entries WHERE transaction_id = :id AND quantity_delta > 0")
+                .param("id", UUID.fromString(opening))
+                .query(UUID.class)
+                .single();
+        assertThat(mvc.patch()
+                        .uri("/api/v1/cost/opening-cost")
+                        .cookie(cost)
+                        .with(xsrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"lines\":[{\"ledgerEntryId\":\"%s\",\"unitCost\":\"100\"}]}".formatted(entry))
+                        .exchange())
+                .hasStatus(HttpStatus.OK);
+        MvcTestResult closedValue = fixtures.get(cost, valuation + first.atEndOfMonth());
+        assertThat(closedValue).bodyJson().extractingPath("$.data.closedPeriod").isEqualTo(first.toString());
+        assertThat(closedValue)
+                .bodyJson()
+                .extractingPath("$.data.items[0].quantity")
+                .isEqualTo(10);
+        assertThat(closedValue)
+                .bodyJson()
+                .extractingPath("$.data.items[0].unknownQuantity")
+                .isEqualTo(10);
+        assertThat(closedValue).bodyJson().extractingPath("$.data.totalKrw").isEqualTo("0.00");
+        MvcTestResult live = fixtures.get(cost, valuation + today());
+        assertThat(live).bodyJson().extractingPath("$.data.closedPeriod").isNull();
+        assertThat(live).bodyJson().extractingPath("$.data.totalKrw").isEqualTo("1000.00");
 
         MvcTestResult posting =
                 fixtures.opening(adjuster, cutover, fixtures.product(false), location, "AVAILABLE", 1, null);
@@ -371,6 +405,12 @@ class PeriodClosingApiTest {
         assertThat(again).bodyJson().extractingPath("$.data.snapshotVersion").isEqualTo(2);
         assertThat(snapshot(product, 1)).isEqualTo(10);
         assertThat(snapshot(product, 2)).isEqualTo(10);
+        // 다시 마감하면 평가액도 새 버전으로 저장한다(그사이 넣은 단가가 들어간다).
+        MvcTestResult value = fixtures.get(
+                logins.loginWithPermissions("COST_VIEW"),
+                "/api/v1/cost/stock-valuation?productId=" + product + "&asOfDate=" + first.atEndOfMonth());
+        assertThat(value).bodyJson().extractingPath("$.data.closedPeriod").isEqualTo(first.toString());
+        assertThat(value).bodyJson().extractingPath("$.data.totalKrw").isEqualTo("1000.00");
     }
 
     @Test

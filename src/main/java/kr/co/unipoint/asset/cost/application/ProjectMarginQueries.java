@@ -98,7 +98,7 @@ public interface ProjectMarginQueries {
 
     /**
      * 장비의 개별 원가 단서. 찾는 순서: 마지막으로 값이 매겨져 들어온 자사 원장 행(발주 입고 {@code SERIAL_RECEIPT}·초기 재고 {@code
-     * OPENING}·매입 전환 {@code LOAN_CONVERT}) → 직납 발주 품목({@code DIRECT}) → 빌려 온 대차 품목.
+     * OPENING}·발주 없이 입고 {@code UNPLANNED_RECEIPT}·매입 전환 {@code LOAN_CONVERT}) → 직납 발주 품목({@code DIRECT}) → 빌려 온 대차 품목.
      *
      * @param basis 앞의 두 단서를 찾았으면 그 근거, 아니면 null
      * @param priceKrw basis의 단가. 단가가 없으면 null
