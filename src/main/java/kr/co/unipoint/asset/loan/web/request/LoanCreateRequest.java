@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.loan.domain.LoanDirection;
 import kr.co.unipoint.asset.loan.domain.SettlementMethod;
 
@@ -22,7 +23,7 @@ public record LoanCreateRequest(
         @NotNull UUID partnerId,
         UUID projectId,
         @NotNull SettlementMethod settlementMethod,
-        LocalDate dueDate,
+        @MinDate LocalDate dueDate,
         Boolean preCutover,
         String note,
         @NotEmpty List<@Valid @NotNull LoanLineRequest> lines,

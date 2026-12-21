@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.cost.domain.LinePriceBasis;
 import kr.co.unipoint.asset.cost.domain.TaxType;
 
@@ -43,9 +44,9 @@ public record LinePriceRequest(@NotEmpty @Size(max = 200) List<@Valid @NotNull L
             @Schema(type = "string", example = "1") @Digits(integer = 12, fraction = 6)
             BigDecimal exchangeRate,
 
-            LocalDate exchangeRateDate,
+            @MinDate LocalDate exchangeRateDate,
             TaxType taxType,
             LinePriceBasis attributionBasis,
-            LocalDate attributionDate,
+            @MinDate LocalDate attributionDate,
             Integer version) {}
 }

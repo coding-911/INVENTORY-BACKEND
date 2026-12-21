@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Positive;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 
 /**
  * 고객 반품 받기 요청 (API 목록 "고객 반품 받기").
@@ -17,7 +18,7 @@ import java.util.UUID;
  * @param reason 반품 사유
  */
 public record CustomerReturnRequest(
-        @NotNull LocalDate businessDate,
+        @NotNull @MinDate LocalDate businessDate,
         @NotNull UUID locationId,
         @NotBlank String reason,
         String note,

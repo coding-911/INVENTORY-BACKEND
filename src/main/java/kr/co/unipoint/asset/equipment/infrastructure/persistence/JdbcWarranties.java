@@ -206,6 +206,29 @@ class JdbcWarranties implements Warranties {
     private record Restore(UUID warrantyId, LocalDate startDate, LocalDate endDate) {}
 
     @Override
+    public void detachPassedOn(UUID equipmentId, UUID actorId) {
+        Optional<WarrantyRecord> current = findForUpdate(equipmentId);
+        if (current.isEmpty()) {
+            UUID id = insert(equipmentId, "UNKNOWN", null, null, null, null, actorId);
+            recordChange(id, null, null, null, null, REDELIVER_REASON, actorId);
+            return;
+        }
+        WarrantyRecord before = current.get();
+        boolean detached = jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM equipment.warranty_changes WHERE warranty_id = :id AND reason = :reason)
+                        """)
+                .param("id", before.id())
+                .param("reason", REDELIVER_REASON)
+                .query(Boolean.class)
+                .single();
+        if (detached) {
+            return;
+        }
+        update(before.id(), "UNKNOWN", null, null, null, before.note(), actorId);
+        recordChange(before.id(), before.startDate(), before.endDate(), null, null, REDELIVER_REASON, actorId);
+    }
+
+    @Override
     public Optional<WarrantyRecord> findForUpdate(UUID equipmentId) {
         return jdbc.sql("""
                         SELECT id, status, start_date, end_date, basis, note, version

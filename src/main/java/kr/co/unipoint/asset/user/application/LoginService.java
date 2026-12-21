@@ -89,7 +89,8 @@ public class LoginService {
 
     /**
      * 지금 비밀번호가 맞으면 새 비밀번호로 바꾸고, 비밀번호 변경 필요 상태를 풀고, {@code tokens_valid_after}를 지금으로 기록해 이 사용자의 모든
-     * 세션(이 요청의 세션 포함)을 끊는다 (API 목록 "본인 비밀번호 변경", #100, INV-80). 비밀번호 규칙은 없다. 지금 비밀번호와 같아도 바꾼다.
+     * 세션(이 요청의 세션 포함)을 끊는다 (API 목록 "본인 비밀번호 변경", #100, INV-80). 비밀번호 규칙은 없다. 비밀번호를 바꿔야 하는 상태(처음 로그인·초기화
+     * 뒤)에서는 받은 비밀번호를 그대로 쓸 수 없어 {@code PASSWORD_UNCHANGED}다(MS11). 그 밖에는 지금 비밀번호와 같아도 바꾼다.
      *
      * <p>그사이 다른 요청이 비밀번호를 먼저 바꿨으면 지금 비밀번호가 맞지 않는 것과 같으므로 {@code PASSWORD_MISMATCH}다.
      */
@@ -99,6 +100,9 @@ public class LoginService {
                 accounts.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHENTICATED));
         if (!passwordEncoder.matches(currentPassword, account.passwordHash())) {
             throw new BusinessException(ErrorCode.PASSWORD_MISMATCH);
+        }
+        if (account.mustChangePassword() && passwordEncoder.matches(newPassword, account.passwordHash())) {
+            throw new BusinessException(ErrorCode.PASSWORD_UNCHANGED);
         }
         if (!accounts.changePassword(id, account.passwordHash(), passwordEncoder.encode(newPassword))) {
             throw new BusinessException(ErrorCode.PASSWORD_MISMATCH);

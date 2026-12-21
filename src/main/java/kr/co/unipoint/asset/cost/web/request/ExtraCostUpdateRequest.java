@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.cost.application.ExtraCostInput;
 import kr.co.unipoint.asset.cost.domain.ExtraCostBasis;
 import kr.co.unipoint.asset.cost.domain.ExtraCostType;
@@ -34,13 +35,13 @@ public record ExtraCostUpdateRequest(
         @Schema(type = "string", example = "1") @Digits(integer = 12, fraction = 6)
         BigDecimal exchangeRate,
 
-        LocalDate exchangeRateDate,
-        @NotNull LocalDate costDate,
+        @MinDate LocalDate exchangeRateDate,
+        @NotNull @MinDate LocalDate costDate,
         UUID tradeDocumentId,
         UUID loanDocumentId,
         @Size(max = 1000) String note,
         ExtraCostBasis attributionBasis,
-        LocalDate attributionDate,
+        @MinDate LocalDate attributionDate,
         @NotNull Integer version,
         @Size(max = 1000) String reason) {
 

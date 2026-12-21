@@ -338,6 +338,11 @@ public class Equipment {
         return projectId;
     }
 
+    /** 이 장비를 대신한 장비(교체). 없으면 null. */
+    public UUID replacedByEquipmentId() {
+        return replacedByEquipmentId;
+    }
+
     public UUID deliveredPartnerId() {
         return deliveredPartnerId;
     }

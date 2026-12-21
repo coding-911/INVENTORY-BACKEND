@@ -229,6 +229,32 @@ class DirectDeliveryApiTest {
     }
 
     @Test
+    void 직납은_같은_프로젝트나_스탁_프로젝트의_발주에만_잇는다() {
+        UUID product = fixtures.product(false);
+        UUID sales = document("SALES", "CONFIRMED");
+        UUID salesLine = line(sales, 1, product, 5, "DIRECT");
+        UUID other =
+                jdbc.sql("""
+                        INSERT INTO project.projects (project_code, project_name, created_by)
+                        VALUES (:code, '다른 현장', uuidv7()) RETURNING id
+                        """).param("code", newCode("DP-")).query(UUID.class).single();
+        UUID stock = jdbc.sql("SELECT id FROM project.projects WHERE project_code = 'STOCK'")
+                .query(UUID.class)
+                .single();
+        UUID otherLine = line(document(other, "PURCHASE", "CONFIRMED"), 1, product, 5, "DIRECT");
+        UUID stockLine = line(document(stock, "PRE_ORDER", "CONFIRMED"), 1, product, 5, "DIRECT");
+
+        MvcTestResult otherProject = direct(sales, salesLine, otherLine, 1, "");
+        assertThat(otherProject).bodyJson().extractingPath("$.code").isEqualTo("TRADE_LINE_MISMATCH");
+        assertThat(otherProject)
+                .bodyJson()
+                .extractingPath("$.message")
+                .isEqualTo("같은 프로젝트나 스탁 프로젝트의 발주만 직납에 연결할 수 있습니다");
+        assertThat(direct(sales, salesLine, stockLine, 1, "")).hasStatus(HttpStatus.CREATED);
+        assertThat(fulfilled(otherLine)).isZero();
+    }
+
+    @Test
     void 취소하면_처리_수량이_돌아가고_장비는_입고_취소가_되어_같은_시리얼로_다시_직납할_수_있다() {
         UUID product = fixtures.product(true);
         UUID sales = document("SALES", "CONFIRMED");
@@ -330,12 +356,16 @@ class DirectDeliveryApiTest {
     }
 
     private UUID document(String tradeType, String status) {
+        return document(project, tradeType, status);
+    }
+
+    private UUID document(UUID inProject, String tradeType, String status) {
         return jdbc.sql("""
                         INSERT INTO project.trade_documents
                             (project_id, trade_type, partner_id, document_no, document_date, status, created_by)
                         VALUES (:project, :type, :partner, :no, CURRENT_DATE, :status, uuidv7()) RETURNING id
                         """)
-                .param("project", project)
+                .param("project", inProject)
                 .param("type", tradeType)
                 .param("partner", fixtures.partner())
                 .param("no", newCode("DD-"))

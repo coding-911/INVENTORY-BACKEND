@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.util.List;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.inventory.web.request.InspectionRequest.InspectionLine;
 
 /**
@@ -15,7 +16,7 @@ import kr.co.unipoint.asset.inventory.web.request.InspectionRequest.InspectionLi
  */
 public record InspectionCorrectionRequest(
         @NotBlank String reason,
-        @NotNull LocalDate businessDate,
+        @NotNull @MinDate LocalDate businessDate,
         String note,
         @NotEmpty List<@NotNull @Valid InspectionLine> lines) {
 

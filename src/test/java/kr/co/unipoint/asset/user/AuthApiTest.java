@@ -402,16 +402,24 @@ class AuthApiTest {
     }
 
     @Test
-    void 지금_비밀번호와_같아도_바꿀_수_있다_비밀번호_규칙은_빈_값만_막는다() {
+    void MS11_처음_로그인에서는_받은_비밀번호를_그대로_쓸_수_없고_그_뒤에는_같아도_바꿀_수_있다() {
         String loginId = newLoginId();
         createUser(loginId, "OPERATOR_BASIC", true, true);
         Cookie session = login(loginId, PASSWORD).getResponse().getCookie("SESSION");
 
-        assertThat(changePassword(session, PASSWORD, PASSWORD)).hasStatus(HttpStatus.OK);
-        assertThat(login(loginId, PASSWORD))
+        MvcTestResult same = changePassword(session, PASSWORD, PASSWORD);
+        assertThat(same).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(same).bodyJson().extractingPath("$.code").isEqualTo("PASSWORD_UNCHANGED");
+        assertThat(mvc.get().uri("/api/v1/user/me").cookie(session).exchange())
                 .bodyJson()
                 .extractingPath("$.data.mustChangePassword")
-                .isEqualTo(false);
+                .isEqualTo(true);
+
+        String loginId2 = newLoginId();
+        createUser(loginId2, "OPERATOR_BASIC", true, false);
+        Cookie other = login(loginId2, PASSWORD).getResponse().getCookie("SESSION");
+        assertThat(changePassword(other, PASSWORD, PASSWORD)).hasStatus(HttpStatus.OK);
+        assertThat(login(loginId2, PASSWORD)).hasStatus(HttpStatus.OK);
     }
 
     @Test

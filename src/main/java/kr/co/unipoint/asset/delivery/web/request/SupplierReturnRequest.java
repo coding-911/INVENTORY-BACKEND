@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Positive;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
 
 /**
@@ -18,7 +19,7 @@ import kr.co.unipoint.asset.inventory.api.StockCondition;
  * @param reasonCode 교환 요청(다시 받음)·환불(주문 수량을 줄임)
  */
 public record SupplierReturnRequest(
-        @NotNull LocalDate businessDate,
+        @NotNull @MinDate LocalDate businessDate,
         UUID purchaseDocumentId,
         UUID unplannedReceiptId,
         @NotNull SupplierReturnReason reasonCode,

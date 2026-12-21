@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
 
 /**
@@ -17,7 +18,7 @@ import kr.co.unipoint.asset.inventory.api.StockCondition;
  * @param projectId 고객사 현장으로 받으면 필수. 장비에 적는다
  */
 public record LoanReceiveRequest(
-        @NotNull LocalDate businessDate,
+        @NotNull @MinDate LocalDate businessDate,
         @NotNull UUID locationId,
         UUID projectId,
         String note,

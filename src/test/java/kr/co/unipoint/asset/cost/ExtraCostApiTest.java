@@ -71,9 +71,9 @@ class ExtraCostApiTest {
         Cookie costOnly = logins.loginWithPermissions("COST_VIEW", "COST_EDIT");
         Cookie noView = logins.loginWithPermissions("DOCUMENT_MANAGE", "COST_EDIT");
 
-        assertThat(fixtures.post(manager, COSTS, shipping("1000", "2026-12-01")))
+        assertThat(fixtures.post(manager, COSTS, UUID.randomUUID(), shipping("1000", "2026-12-01")))
                 .hasStatus(HttpStatus.FORBIDDEN);
-        assertThat(fixtures.post(costOnly, COSTS, shipping("1000", "2026-12-01")))
+        assertThat(fixtures.post(costOnly, COSTS, UUID.randomUUID(), shipping("1000", "2026-12-01")))
                 .hasStatus(HttpStatus.FORBIDDEN);
         assertThat(fixtures.get(noView, COSTS)).hasStatus(HttpStatus.FORBIDDEN);
         assertThat(fixtures.get(editor, COST, UUID.randomUUID())).hasStatus(HttpStatus.NOT_FOUND);
@@ -81,7 +81,7 @@ class ExtraCostApiTest {
 
     @Test
     void 넣고_고치고_지우면_목록_합계와_변경_이력이_바뀐다() {
-        MvcTestResult created = fixtures.post(editor, COSTS, shipping("150000", "2026-12-01"));
+        MvcTestResult created = fixtures.post(editor, COSTS, UUID.randomUUID(), shipping("150000", "2026-12-01"));
         assertThat(created).hasStatus(HttpStatus.CREATED);
         assertThat(created).bodyJson().extractingPath("$.data.amount").isEqualTo("150000.0000");
         assertThat(created).bodyJson().extractingPath("$.data.amountKrw").isEqualTo("150000.00");
@@ -91,7 +91,7 @@ class ExtraCostApiTest {
                 .isEqualTo("2026-12");
         assertThat(created).bodyJson().extractingPath("$.data.project.id").isEqualTo(project.toString());
         UUID id = UUID.fromString(StockFixtures.read(created, "$.data.id"));
-        assertThat(fixtures.post(editor, COSTS, """
+        assertThat(fixtures.post(editor, COSTS, UUID.randomUUID(), """
                         {"projectId":"%s","costType":"OTHER","amount":"10.5","currency":"%s","exchangeRate":"1350",
                          "exchangeRateDate":"2026-12-01","costDate":"2026-12-02"}
                         """.formatted(project, currency("QQC"))))
@@ -143,16 +143,20 @@ class ExtraCostApiTest {
                 {"projectId":"%s","costType":"RENTAL","amount":"50000","costDate":"2026-12-01"%s}
                 """;
 
-        assertThat(fixtures.post(editor, COSTS, rental.formatted(project, "")))
+        assertThat(fixtures.post(editor, COSTS, UUID.randomUUID(), rental.formatted(project, "")))
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("RENTAL_LOAN_REQUIRED");
-        assertThat(fixtures.post(editor, COSTS, rental.formatted(project, ",\"loanDocumentId\":\"" + out + "\"")))
+        assertThat(fixtures.post(
+                        editor,
+                        COSTS,
+                        UUID.randomUUID(),
+                        rental.formatted(project, ",\"loanDocumentId\":\"" + out + "\"")))
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("RENTAL_LOAN_REQUIRED");
-        MvcTestResult ok =
-                fixtures.post(editor, COSTS, rental.formatted(project, ",\"loanDocumentId\":\"" + in + "\""));
+        MvcTestResult ok = fixtures.post(
+                editor, COSTS, UUID.randomUUID(), rental.formatted(project, ",\"loanDocumentId\":\"" + in + "\""));
         assertThat(ok).hasStatus(HttpStatus.CREATED);
         assertThat(ok)
                 .bodyJson()
@@ -169,7 +173,7 @@ class ExtraCostApiTest {
         UUID other = project();
         UUID otherDocument = document(other);
 
-        assertThat(fixtures.post(editor, COSTS, """
+        assertThat(fixtures.post(editor, COSTS, UUID.randomUUID(), """
                         {"projectId":"%s","costType":"OTHER","amount":"1","costDate":"2026-12-01","tradeDocumentId":"%s"}
                         """.formatted(project, otherDocument)))
                 .bodyJson()
@@ -178,7 +182,7 @@ class ExtraCostApiTest {
         jdbc.sql("UPDATE project.projects SET deleted_at = now() WHERE id = :id")
                 .param("id", other)
                 .update();
-        assertThat(fixtures.post(editor, COSTS, """
+        assertThat(fixtures.post(editor, COSTS, UUID.randomUUID(), """
                         {"projectId":"%s","costType":"OTHER","amount":"1","costDate":"2026-12-01"}
                         """.formatted(other)))
                 .bodyJson()
@@ -187,16 +191,19 @@ class ExtraCostApiTest {
         assertThat(fixtures.post(
                         editor,
                         COSTS,
+                        UUID.randomUUID(),
                         shipping("1", StockFixtures.today().plusDays(2).toString())))
                 .bodyJson()
                 .extractingPath("$.data.errors[0].field")
                 .isEqualTo("costDate");
-        assertThat(fixtures.post(editor, COSTS, shipping("1.5", "2026-12-01")))
+        assertThat(fixtures.post(editor, COSTS, UUID.randomUUID(), shipping("1.5", "2026-12-01")))
                 .bodyJson()
                 .extractingPath("$.data.errors[0].field")
                 .isEqualTo("amount");
-        assertThat(fixtures.post(editor, COSTS, shipping("0", "2026-12-01"))).hasStatus(HttpStatus.BAD_REQUEST);
-        MvcTestResult linked = fixtures.post(editor, COSTS, """
+        assertThat(fixtures.post(editor, COSTS, UUID.randomUUID(), shipping("0", "2026-12-01")))
+                .hasStatus(HttpStatus.BAD_REQUEST);
+        MvcTestResult linked =
+                fixtures.post(editor, COSTS, UUID.randomUUID(), """
                 {"projectId":"%s","costType":"OTHER","amount":"1","costDate":"2026-12-01","tradeDocumentId":"%s"}
                 """.formatted(project, document(project)));
         assertThat(linked).hasStatus(HttpStatus.CREATED);
@@ -207,14 +214,42 @@ class ExtraCostApiTest {
     }
 
     @Test
+    void 날짜는_2000년부터이고_넣기는_중복_요청_키로_한_번만_들어간다() {
+        assertThat(fixtures.post(editor, COSTS, UUID.randomUUID(), shipping("1", "0206-10-30")))
+                .bodyJson()
+                .extractingPath("$.data.errors[0].code")
+                .isEqualTo("MIN_DATE");
+        assertThat(mvc.post()
+                        .uri(COSTS)
+                        .cookie(editor)
+                        .with(xsrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(shipping("1", "2026-12-01"))
+                        .exchange())
+                .hasStatus(HttpStatus.BAD_REQUEST);
+
+        UUID key = UUID.randomUUID();
+        String first = StockFixtures.read(fixtures.post(editor, COSTS, key, shipping("7", "2026-12-01")), "$.data.id");
+        assertThat(fixtures.post(editor, COSTS, key, shipping("7", "2026-12-01")))
+                .bodyJson()
+                .extractingPath("$.data.id")
+                .isEqualTo(first);
+        assertThat(jdbc.sql("SELECT count(*) FROM cost.extra_costs WHERE project_id = :project AND amount = 7")
+                        .param("project", project)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+    }
+
+    @Test
     void INV85_귀속월이_마감되면_넣기_고치기_지우기_마감된_달로_옮기기가_안_된다() {
-        UUID locked = UUID.fromString(
-                StockFixtures.read(fixtures.post(editor, COSTS, shipping("100", "2001-05-10")), "$.data.id"));
-        UUID open = UUID.fromString(
-                StockFixtures.read(fixtures.post(editor, COSTS, shipping("100", "2026-12-01")), "$.data.id"));
+        UUID locked = UUID.fromString(StockFixtures.read(
+                fixtures.post(editor, COSTS, UUID.randomUUID(), shipping("100", "2001-05-10")), "$.data.id"));
+        UUID open = UUID.fromString(StockFixtures.read(
+                fixtures.post(editor, COSTS, UUID.randomUUID(), shipping("100", "2026-12-01")), "$.data.id"));
         close(CLOSED);
 
-        assertThat(fixtures.post(editor, COSTS, shipping("100", "2001-05-11")))
+        assertThat(fixtures.post(editor, COSTS, UUID.randomUUID(), shipping("100", "2001-05-11")))
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("PERIOD_CLOSED");

@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.ApiResponse;
+import kr.co.unipoint.asset.common.api.IdempotencyExecutor;
 import kr.co.unipoint.asset.cost.application.ExtraCostFilter;
 import kr.co.unipoint.asset.cost.application.ExtraCostQueries.ExtraCostPage;
 import kr.co.unipoint.asset.cost.application.ExtraCostService;
@@ -18,6 +19,7 @@ import kr.co.unipoint.asset.user.api.LoginUser;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -26,14 +28,14 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 부대비용 (API 목록 "부대비용 목록·넣기·상세·고치기·삭제", #91·#103). 보기는 {@code COST_VIEW}, 넣기·고치기·삭제는 {@code DOCUMENT_MANAGE}
- * 그리고 {@code COST_EDIT}.
+ * 그리고 {@code COST_EDIT}. 넣기는 {@code Idempotency-Key}가 필수다(고치기·삭제는 version이 겹침을 막는다).
  */
 @RestController
 @RequestMapping("/api/v1/cost/extra-cost")
@@ -41,10 +43,12 @@ class ExtraCostController {
 
     private final ExtraCostService service;
     private final CostResponseMapper mapper;
+    private final IdempotencyExecutor idempotency;
 
-    ExtraCostController(ExtraCostService service, CostResponseMapper mapper) {
+    ExtraCostController(ExtraCostService service, CostResponseMapper mapper, IdempotencyExecutor idempotency) {
         this.service = service;
         this.mapper = mapper;
+        this.idempotency = idempotency;
     }
 
     /**
@@ -86,12 +90,20 @@ class ExtraCostController {
      * 마감됐으면 400 {@code PERIOD_CLOSED}.
      */
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('DOCUMENT_MANAGE') and hasAuthority('COST_EDIT')")
-    ApiResponse<ExtraCostResponse> create(
-            @AuthenticationPrincipal LoginUser user, @Valid @RequestBody ExtraCostRequest request) {
-        return ApiResponse.created(
-                mapper.toResponse(service.create(request.projectId(), request.toInput(), user.id())));
+    @SuppressWarnings("unchecked")
+    ResponseEntity<ApiResponse<ExtraCostResponse>> create(
+            @AuthenticationPrincipal LoginUser user,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @Valid @RequestBody ExtraCostRequest request) {
+        return (ResponseEntity<ApiResponse<ExtraCostResponse>>) idempotency.execute(
+                key,
+                user.id(),
+                "extraCost.create",
+                request,
+                () -> ResponseEntity.status(HttpStatus.CREATED)
+                        .body(ApiResponse.created(
+                                mapper.toResponse(service.create(request.projectId(), request.toInput(), user.id())))));
     }
 
     /** 값 전체를 바꾼다({@link ExtraCostService#update}). 바뀐 것이 있으면 사유가 필요하다. */

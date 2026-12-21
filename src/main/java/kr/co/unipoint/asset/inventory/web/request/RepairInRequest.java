@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
 
 /**
@@ -18,7 +19,7 @@ import kr.co.unipoint.asset.inventory.api.OwnerType;
  * @param sourceTransactionId 원래 수리 보낸 처리(또는 수리처 초기 재고). 선택. 처리 묶음 출처로 남는다
  */
 public record RepairInRequest(
-        @NotNull LocalDate businessDate,
+        @NotNull @MinDate LocalDate businessDate,
         @NotNull UUID repairLocationId,
         @NotNull UUID toLocationId,
         UUID sourceTransactionId,

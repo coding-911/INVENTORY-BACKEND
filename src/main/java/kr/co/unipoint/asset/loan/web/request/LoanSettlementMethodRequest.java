@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Positive;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.loan.domain.SettlementMethod;
 
 /**
@@ -22,7 +23,7 @@ public record LoanSettlementMethodRequest(
         @NotNull SettlementMethod settlementMethod,
         @NotBlank String reason,
         @NotNull Integer version,
-        LocalDate businessDate,
+        @MinDate LocalDate businessDate,
         UUID tradeDocumentId,
         String place,
         String note,

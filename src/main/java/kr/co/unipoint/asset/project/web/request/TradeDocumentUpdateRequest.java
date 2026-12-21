@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 
 /**
  * 거래 문서 수정 요청 (API 목록 "거래 문서 수정"). 보낸 항목만 바꾼다. 작성 중은 모두, 확정은 재고 원장 처리 규칙 11.2 안에서, 완료는 메모만 고칠 수
@@ -21,6 +22,6 @@ public record TradeDocumentUpdateRequest(
         UUID projectId,
         UUID partnerId,
         @Size(max = 50) String documentNo,
-        LocalDate documentDate,
+        @MinDate LocalDate documentDate,
         String note,
         List<@Valid @NotNull TradeLineUpdateRequest> lines) {}

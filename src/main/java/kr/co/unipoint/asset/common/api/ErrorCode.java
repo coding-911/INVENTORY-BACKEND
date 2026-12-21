@@ -22,6 +22,7 @@ public enum ErrorCode {
     REQUEST_IN_PROGRESS(HttpStatus.CONFLICT, "같은 요청을 처리하고 있습니다"),
     REQUEST_KEY_REUSED(HttpStatus.BAD_REQUEST, "이미 다른 요청에 쓴 키입니다"),
     PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "현재 비밀번호가 맞지 않습니다"),
+    PASSWORD_UNCHANGED(HttpStatus.BAD_REQUEST, "받은 비밀번호와 다른 비밀번호로 바꿔 주세요"),
     CURRENCY_CODE_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 있는 통화입니다"),
     CATEGORY_CODE_DUPLICATE(HttpStatus.BAD_REQUEST, "이미 있는 품목군 코드입니다"),
     CATEGORY_IN_USE(HttpStatus.BAD_REQUEST, "이 품목군의 제품이 있어 삭제할 수 없습니다"),

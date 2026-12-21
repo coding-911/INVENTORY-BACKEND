@@ -1,6 +1,7 @@
 package kr.co.unipoint.asset.equipment.web.request;
 
 import java.time.LocalDate;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.equipment.domain.WarrantyBasis;
 
 /**
@@ -13,4 +14,9 @@ import kr.co.unipoint.asset.equipment.domain.WarrantyBasis;
  * @param version 받은 보증의 version. 보증 기록이 없던 장비면 null
  */
 public record WarrantyUpdateRequest(
-        LocalDate startDate, LocalDate endDate, WarrantyBasis basis, String note, String reason, Integer version) {}
+        @MinDate LocalDate startDate,
+        @MinDate LocalDate endDate,
+        WarrantyBasis basis,
+        String note,
+        String reason,
+        Integer version) {}

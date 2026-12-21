@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import kr.co.unipoint.asset.common.api.MinDate;
 import kr.co.unipoint.asset.inventory.application.UnplannedReason;
 
 /**
@@ -21,7 +22,7 @@ import kr.co.unipoint.asset.inventory.application.UnplannedReason;
  * @param reviewerId 확인 요청을 받을 승인자(필수). {@code APPROVE} 권한이 있는 사용 중인 계정, 본인도 된다
  */
 public record UnplannedReceiptRequest(
-        @NotNull LocalDate businessDate,
+        @NotNull @MinDate LocalDate businessDate,
         @NotNull UUID counterpartyPartnerId,
         UUID tradeDocumentId,
         @Size(max = 100) String referenceNo,
