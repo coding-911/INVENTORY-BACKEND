@@ -53,7 +53,7 @@ class JdbcEquipmentQueries implements EquipmentQueries {
                    q.owner_type, q.owner_partner_id, op.partner_name AS op_name,
                    q.project_id, pj.project_code, pj.project_name,
                    q.delivered_partner_id, dp.partner_name AS dp_name,
-                   q.replaced_by_equipment_id, rp.id AS replaces_id, q.origin_type, q.last_event_date, q.note,
+                   q.replaced_by_equipment_id, rb.serial_no AS rb_serial_no, rp.id AS replaces_id, q.origin_type, q.last_event_date, q.note,
                    w.status AS w_status, w.start_date AS w_start, w.end_date AS w_end, q.version
             """;
 
@@ -65,6 +65,7 @@ class JdbcEquipmentQueries implements EquipmentQueries {
             LEFT JOIN project.projects pj ON pj.id = q.project_id
             LEFT JOIN partner.partners dp ON dp.id = q.delivered_partner_id
             LEFT JOIN equipment.warranties w ON w.equipment_id = q.id
+            LEFT JOIN equipment.equipment rb ON rb.id = q.replaced_by_equipment_id
             LEFT JOIN LATERAL (
                 SELECT r.id FROM equipment.equipment r WHERE r.replaced_by_equipment_id = q.id ORDER BY r.id LIMIT 1
             ) rp ON TRUE
@@ -335,6 +336,7 @@ class JdbcEquipmentQueries implements EquipmentQueries {
                         : new ProjectRef(projectId, rs.getString("project_code"), rs.getString("project_name")),
                 partner(rs, "delivered_partner_id", "dp_name"),
                 rs.getObject("replaced_by_equipment_id", UUID.class),
+                rs.getString("rb_serial_no"),
                 rs.getObject("replaces_id", UUID.class),
                 OriginType.valueOf(rs.getString("origin_type")),
                 rs.getObject("last_event_date", LocalDate.class),
