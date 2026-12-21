@@ -111,8 +111,7 @@ public class StockCountService {
             throw BusinessException.invalidField("baseDate", "PAST", "지난 날짜로는 실사를 준비할 수 없습니다");
         }
         if (!operators.isStockOperator(command.assigneeId())) {
-            throw BusinessException.invalidField(
-                    "assigneeId", "NOT_STOCK_OPERATOR", "재고 처리 권한(STOCK_OPERATE)이 있는 사용 중인 계정이 아닙니다");
+            throw BusinessException.invalidField("assigneeId", "NOT_STOCK_OPERATOR", "재고 처리 권한이 있는 사용 중인 계정이 아닙니다");
         }
         checkNotCounting(scopes, null);
         String countNo = "SC-%s-%06d".formatted(command.baseDate().format(NUMBER_DATE), counts.nextNumber());

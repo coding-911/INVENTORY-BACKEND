@@ -353,8 +353,7 @@ public class TradeDocumentService {
         TradeDocument source =
                 documents.findById(sourceId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         if (source.tradeType() == TradeType.SALES) {
-            throw new BusinessException(
-                    ErrorCode.TRADE_DOCUMENT_STATE_INVALID, "매입·선발주 문서만 매출로 복사할 수 있습니다", null, null);
+            throw new BusinessException(ErrorCode.TRADE_DOCUMENT_STATE_INVALID, "발주서·선발주만 매출서로 복사할 수 있습니다", null, null);
         }
         if (source.status() == TradeDocumentStatus.CANCELLED) {
             throw new BusinessException(ErrorCode.TRADE_DOCUMENT_STATE_INVALID, "취소된 문서는 복사할 수 없습니다", null, null);
@@ -402,7 +401,7 @@ public class TradeDocumentService {
         ProjectStatus projectStatus = projects.lockStatus(deleted.projectId()).orElse(null);
         if (projectStatus != ProjectStatus.ACTIVE) {
             throw new BusinessException(
-                    ErrorCode.TRADE_DOCUMENT_STATE_INVALID, "진행 중인 프로젝트의 문서만 복구할 수 있습니다", "INV-66", null);
+                    ErrorCode.TRADE_DOCUMENT_STATE_INVALID, "진행 중인 프로젝트의 문서만 되살릴 수 있습니다", "INV-66", null);
         }
         documents.restore(id, actorId);
         changes.saveAll(List.of(TradeDocumentChange.of(id, null, "deleted", "true", "false", actorId)));

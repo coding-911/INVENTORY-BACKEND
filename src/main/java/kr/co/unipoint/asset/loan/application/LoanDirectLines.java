@@ -47,7 +47,7 @@ class LoanDirectLines implements DirectLoanLines {
             if (document.settlementMethod() == SettlementMethod.RETURN_ORIGINAL) {
                 throw new BusinessException(
                         ErrorCode.LOAN_NO_PERMANENT_DELIVERY,
-                        "원물 반환(③) 방식 차입은 직납할 수 없습니다. 고객사 현장으로 받아 임시 설치합니다",
+                        "원물 반환 방식 차입은 직납할 수 없습니다. 고객사 현장으로 받아 임시 설치합니다",
                         "INV-40",
                         Map.of("loanLineId", line.id()));
             }

@@ -105,6 +105,105 @@ class CorrectionApiTest {
     }
 
     @Test
+    void 정정한_원래_묶음과_그때_생긴_취소_묶음은_다시_기록한_처리를_가리킨다() {
+        UUID product = fixtures.product(false);
+        fixtures.open(adjuster, product, location, 10, null);
+        String transfer = read(fixtures.transfer(operator, today(), product, location, other, 4, null), "$.data.id");
+        MvcTestResult corrected =
+                fixtures.post(operator, "/api/v1/inventory/transfer/%s/correction".formatted(transfer), """
+                {"reason":"수량 잘못 넣음","businessDate":"%s","lines":[{"productId":"%s","fromLocationId":"%s",
+                 "toLocationId":"%s","stockCondition":"AVAILABLE","quantity":3}]}
+                """.formatted(
+                                today(), product, location, other));
+        assertThat(corrected).hasStatus(HttpStatus.CREATED);
+        String correction = read(corrected, "$.data.correction.id");
+        String correctionNo = read(corrected, "$.data.correction.transactionNo");
+        String reversal = read(corrected, "$.data.reversal.id");
+
+        MvcTestResult original = fixtures.get(operator, "/api/v1/inventory/stock-transaction/{id}", transfer);
+        assertThat(original)
+                .bodyJson()
+                .extractingPath("$.data.correctedBy.transactionId")
+                .isEqualTo(correction);
+        assertThat(original)
+                .bodyJson()
+                .extractingPath("$.data.correctedBy.transactionNo")
+                .isEqualTo(correctionNo);
+        assertThat(fixtures.get(operator, "/api/v1/inventory/stock-transaction/{id}", reversal))
+                .bodyJson()
+                .extractingPath("$.data.correctedBy.transactionId")
+                .isEqualTo(correction);
+        assertThat(fixtures.get(operator, "/api/v1/inventory/stock-transaction/{id}", correction))
+                .bodyJson()
+                .extractingPath("$.data.correctedBy")
+                .isNull();
+
+        // 목록은 원래 묶음에만 싣는다
+        MvcTestResult list =
+                fixtures.get(operator, "/api/v1/inventory/stock-transaction?productId={p}&size=200", product);
+        assertThat(list)
+                .bodyJson()
+                .extractingPath("$.data.items[?(@.id=='%s')].correctedBy.transactionId".formatted(transfer))
+                .asArray()
+                .containsExactly(correction);
+        assertThat(list)
+                .bodyJson()
+                .extractingPath("$.data.items[?(@.correctedBy != null)].id")
+                .asArray()
+                .containsExactly(transfer);
+        MvcTestResult lines =
+                fixtures.get(operator, "/api/v1/inventory/stock-transaction/line?productId={p}&size=200", product);
+        assertThat(lines)
+                .bodyJson()
+                .extractingPath("$.data.items[?(@.correctedByTransactionId != null)].transaction.id")
+                .asArray()
+                .containsOnly(transfer);
+        assertThat(lines)
+                .bodyJson()
+                .extractingPath("$.data.items[?(@.transaction.id=='%s')].correctedByTransactionId".formatted(transfer))
+                .asArray()
+                .containsOnly(correction);
+    }
+
+    @Test
+    void 그냥_취소한_묶음과_정정_전에_일부만_취소한_묶음은_정정한_처리를_가리키지_않는다() {
+        UUID product = fixtures.product(true);
+        String first = newCode("SN");
+        String second = newCode("SN");
+        MvcTestResult opened = fixtures.open(adjuster, product, location, 2, """
+                [{"serialNo":"%s"},{"serialNo":"%s"}]""".formatted(first, second));
+        String opening = read(opened, "$.data.id");
+        MvcTestResult partial = fixtures.post(
+                adjuster,
+                "/api/v1/inventory/stock-transaction/%s/reversal".formatted(opening),
+                "{\"reason\":\"잘못 넣음\",\"lineIds\":[\"%s\"]}".formatted((String) read(opened, "$.data.lines[1].id")));
+        assertThat(partial).hasStatus(HttpStatus.CREATED);
+        String partialReversal = read(partial, "$.data.id");
+
+        assertThat(fixtures.get(adjuster, "/api/v1/inventory/stock-transaction/{id}", opening))
+                .bodyJson()
+                .extractingPath("$.data.correctedBy")
+                .isNull();
+
+        MvcTestResult corrected =
+                fixtures.post(adjuster, "/api/v1/inventory/opening/%s/correction".formatted(opening), """
+                {"reason":"위치 잘못 넣음","businessDate":"%s","lines":[{"productId":"%s","locationId":"%s",
+                 "stockCondition":"AVAILABLE","quantity":1,"serials":[{"serialNo":"%s"}]}]}
+                """.formatted(
+                                fixtures.cutover(), product, other, first));
+        assertThat(corrected).hasStatus(HttpStatus.CREATED);
+
+        assertThat(fixtures.get(adjuster, "/api/v1/inventory/stock-transaction/{id}", partialReversal))
+                .bodyJson()
+                .extractingPath("$.data.correctedBy")
+                .isNull();
+        assertThat(fixtures.get(adjuster, "/api/v1/inventory/stock-transaction/{id}", opening))
+                .bodyJson()
+                .extractingPath("$.data.correctedBy.transactionId")
+                .isEqualTo(read(corrected, "$.data.correction.id"));
+    }
+
+    @Test
     void 다시_기록이_막히면_취소도_저장하지_않는다() {
         UUID product = fixtures.product(false);
         fixtures.open(adjuster, product, location, 5, null);

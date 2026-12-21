@@ -98,7 +98,7 @@ public enum ErrorCode {
     LOAN_STATE_INVALID(HttpStatus.BAD_REQUEST, "대차 문서 상태에 맞지 않아 처리할 수 없습니다"),
     LOAN_HAS_HISTORY(HttpStatus.BAD_REQUEST, "받거나 내보내거나 정산한 대차 문서는 삭제할 수 없습니다"),
     LOAN_EXCEEDS_REMAINING(HttpStatus.BAD_REQUEST, "대차 품목의 남은 수량을 넘습니다"),
-    LOAN_NO_PERMANENT_DELIVERY(HttpStatus.BAD_REQUEST, "원물 반환(③) 방식으로 빌린 장비는 납품할 수 없습니다. 임시 설치만 할 수 있습니다"),
+    LOAN_NO_PERMANENT_DELIVERY(HttpStatus.BAD_REQUEST, "원물 반환 방식으로 빌린 장비는 납품할 수 없습니다. 임시 설치만 할 수 있습니다"),
     REVIEW_ALREADY_DECIDED(HttpStatus.BAD_REQUEST, "이미 처리된 승인·확인 요청입니다"),
     REVIEW_KIND_MISMATCH(HttpStatus.BAD_REQUEST, "승인 요청은 승인·반려로, 확인 요청은 확인으로 처리합니다"),
     FILE_EMPTY(HttpStatus.BAD_REQUEST, "빈 파일은 올릴 수 없습니다"),

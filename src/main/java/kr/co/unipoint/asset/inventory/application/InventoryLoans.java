@@ -635,7 +635,7 @@ class InventoryLoans {
             if (!receipt.toSiteAllowed()) {
                 throw new BusinessException(
                         ErrorCode.LOAN_NO_PERMANENT_DELIVERY,
-                        "고객사 현장으로 바로 받는 것은 원물 반환(③) 방식 차입만 됩니다. ①② 방식은 차입 직납으로 기록합니다",
+                        "고객사 현장으로 바로 받는 것은 원물 반환 방식 차입만 됩니다. 현물·거래 전환 방식은 차입 직납으로 기록합니다",
                         "INV-40",
                         Map.of("locationId", location.id()));
             }

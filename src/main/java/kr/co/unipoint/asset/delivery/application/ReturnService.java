@@ -280,7 +280,7 @@ public class ReturnService {
                 .lock(command.purchaseDocumentId())
                 .orElseThrow(() -> BusinessException.invalidField("purchaseDocumentId", "NOT_FOUND", "없는 문서입니다"));
         if (!"PURCHASE".equals(document.tradeType()) && !"PRE_ORDER".equals(document.tradeType())) {
-            throw new BusinessException(ErrorCode.TRADE_LINE_MISMATCH, "매입·선발주 문서만 공급사에 반품합니다", null, null);
+            throw new BusinessException(ErrorCode.TRADE_LINE_MISMATCH, "발주서·선발주만 공급사에 반품합니다", null, null);
         }
         if (!"CONFIRMED".equals(document.status()) && !"COMPLETED".equals(document.status())) {
             throw new BusinessException(ErrorCode.TRADE_DOCUMENT_STATE_INVALID, "확정·완료된 문서에서만 반품합니다", null, null);

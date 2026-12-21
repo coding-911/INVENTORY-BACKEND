@@ -39,7 +39,7 @@ class JdbcReviewRequests implements ReviewRequests {
             throw BusinessException.invalidField("reviewerId", "REQUIRED", "승인자를 골라 주세요");
         }
         if (!approvers.isApprover(reviewerId)) {
-            throw BusinessException.invalidField("reviewerId", "NOT_APPROVER", "승인 권한(APPROVE)이 있는 사용 중인 계정을 골라 주세요");
+            throw BusinessException.invalidField("reviewerId", "NOT_APPROVER", "승인 권한이 있는 사용 중인 계정을 골라 주세요");
         }
     }
 

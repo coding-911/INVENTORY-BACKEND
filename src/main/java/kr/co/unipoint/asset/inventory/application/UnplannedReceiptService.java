@@ -95,7 +95,7 @@ public class UnplannedReceiptService {
                 ReviewRequests.UNPLANNED_RECEIPT,
                 ReviewRequests.TARGET_STOCK_TRANSACTION,
                 transactionId,
-                "발주 외 입고 · " + partnerName + " · " + command.reason().strip(),
+                "발주 없이 입고 · " + partnerName + " · " + command.reason().strip(),
                 command.reviewerId(),
                 actorId);
         return new Result(transactionId, reviewRequestId);

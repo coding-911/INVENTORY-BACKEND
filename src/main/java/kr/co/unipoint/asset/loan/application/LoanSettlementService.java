@@ -275,7 +275,7 @@ public class LoanSettlementService {
         if (document.settlementMethod() == SettlementMethod.CONVERT) {
             checkTrade(document, trade, lines, requested);
         } else if (trade != null) {
-            throw BusinessException.invalidField("tradeDocumentId", "NOT_ALLOWED", "② 전환 방식에서만 거래 문서를 고릅니다");
+            throw BusinessException.invalidField("tradeDocumentId", "NOT_ALLOWED", "거래 전환 방식에서만 거래 문서를 고릅니다");
         }
         return lines;
     }
@@ -333,7 +333,7 @@ public class LoanSettlementService {
                     .findFirst()
                     .orElseThrow();
             throw BusinessException.invalidField(
-                    "lines[" + i + "].settledProductId", "NOT_ALLOWED", "동급 모델은 ① 현물 정산에서만 고릅니다");
+                    "lines[" + i + "].settledProductId", "NOT_ALLOWED", "동급 모델은 현물 정산에서만 고릅니다");
         }
         if (document.pendingSettlement() != null) {
             throw LoanMovementService.stateInvalid("승인 대기 중인 동급 모델 정산이 있습니다. 승인·반려된 뒤에 요청합니다", document);
@@ -549,14 +549,14 @@ public class LoanSettlementService {
             throw BusinessException.invalidField(
                     "tradeDocumentId",
                     "REQUIRED",
-                    document.direction() == LoanDirection.IN ? "사들일 매입 문서를 골라 주세요" : "팔 매출 문서를 골라 주세요");
+                    document.direction() == LoanDirection.IN ? "사들일 발주서를 골라 주세요" : "팔 매출서를 골라 주세요");
         }
         String expectedType = document.direction() == LoanDirection.IN ? "PURCHASE" : "SALES";
         if (!expectedType.equals(trade.tradeType())) {
             throw BusinessException.invalidField(
                     "tradeDocumentId",
                     "NOT_ALLOWED",
-                    document.direction() == LoanDirection.IN ? "차입 전환은 매입 문서로 합니다" : "대여 전환은 매출 문서로 합니다");
+                    document.direction() == LoanDirection.IN ? "차입 전환은 발주서로 합니다" : "대여 전환은 매출서로 합니다");
         }
         if (!"CONFIRMED".equals(trade.status())) {
             throw new BusinessException(

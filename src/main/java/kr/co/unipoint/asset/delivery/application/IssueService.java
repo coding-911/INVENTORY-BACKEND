@@ -307,7 +307,7 @@ public class IssueService implements SiteDeliveries {
         if (!"SALES".equals(document.tradeType())) {
             throw new BusinessException(
                     ErrorCode.TRADE_LINE_MISMATCH,
-                    "매출 문서에서만 출고할 수 있습니다",
+                    "매출서에서만 출고할 수 있습니다",
                     "INV-27",
                     Map.of("tradeDocumentId", document.id()));
         }

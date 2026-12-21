@@ -190,7 +190,7 @@ public class ReversalService {
         }
         boolean opening = type == TransactionType.OPENING;
         if (opening && !canAdjust) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "초기 재고 취소는 재고 조정 권한(STOCK_ADJUST)이 있어야 합니다", null, null);
+            throw new BusinessException(ErrorCode.FORBIDDEN, "초기 재고 취소는 재고 조정 권한이 있어야 합니다", null, null);
         }
         ledger.checkDate(original.businessDate(), canCorrectRecords || opening);
         if (type == TransactionType.REVERSAL) {

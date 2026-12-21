@@ -162,8 +162,7 @@ public class AllocationService {
                 .orElseThrow(() -> BusinessException.invalidField("sourceTradeLineId", "NOT_FOUND", "없는 품목입니다"));
         Map<String, Object> lineRef = Map.of("tradeLineId", tradeLineId, "lineNo", line.lineNo());
         if ("SALES".equals(document.tradeType())) {
-            throw new BusinessException(
-                    ErrorCode.TRADE_LINE_MISMATCH, "매입·선발주 문서의 품목만 예정 배정할 수 있습니다", "INV-38", lineRef);
+            throw new BusinessException(ErrorCode.TRADE_LINE_MISMATCH, "발주서·선발주의 품목만 예정 배정할 수 있습니다", "INV-38", lineRef);
         }
         if (!"CONFIRMED".equals(document.status())) {
             throw new BusinessException(

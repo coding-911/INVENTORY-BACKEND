@@ -148,10 +148,7 @@ public class EquipmentService {
             reviews.checkReviewer(update.reviewerId());
             if (!canCorrectRecords && events.everDelivered(target.id())) {
                 throw new BusinessException(
-                        ErrorCode.FORBIDDEN,
-                        "고객에게 납품한 적이 있는 장비의 시리얼은 기록 정정 권한(RECORD_CORRECT)이 있어야 고칠 수 있습니다",
-                        "INV-61",
-                        null);
+                        ErrorCode.FORBIDDEN, "고객에게 납품한 적이 있는 장비의 시리얼은 기록 정정 권한이 있어야 고칠 수 있습니다", "INV-61", null);
             }
         }
         serials.check(List.of(new ProductSerial(target.productId(), value)));
@@ -243,7 +240,7 @@ public class EquipmentService {
         DocumentRef document = projects.findDocument(item.salesDocumentId())
                 .orElseThrow(() -> BusinessException.invalidField(field, "NOT_FOUND", "없는 문서입니다"));
         if (!SALES.equals(document.tradeType()) || !document.projectId().equals(item.projectId())) {
-            throw BusinessException.invalidField(field, "NOT_PROJECT_SALES", "이 프로젝트의 매출 문서가 아닙니다");
+            throw BusinessException.invalidField(field, "NOT_PROJECT_SALES", "이 프로젝트의 매출서가 아닙니다");
         }
     }
 

@@ -126,7 +126,7 @@ class LoanStockChecks implements LoanStock {
             boolean site = CUSTOMER_SITE.equals(link.locationType());
             boolean warehouse = INTERNAL.equals(link.locationType()) || REPAIR.equals(link.locationType());
             if (!warehouse && !(site && document.settlementMethod() == SettlementMethod.RETURN_ORIGINAL)) {
-                throw mismatch(link, "빌려 온 재고는 자사 창고·수리처, 원물 반환(③) 방식이면 고객사 현장에 넣습니다");
+                throw mismatch(link, "빌려 온 재고는 자사 창고·수리처, 원물 반환 방식이면 고객사 현장에 넣습니다");
             }
         } else {
             if (link.ownerType() != OwnerType.OWN) {

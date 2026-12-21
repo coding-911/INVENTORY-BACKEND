@@ -104,7 +104,7 @@ public class ReceiptService {
         for (int i = 0; i < lines.size(); i++) {
             String reason = lines.get(i).closeReason();
             if (reason != null && !canClose) {
-                throw new BusinessException(ErrorCode.FORBIDDEN, "잔량 마감은 마감 권한(CLOSING)이 있어야 합니다", null, null);
+                throw new BusinessException(ErrorCode.FORBIDDEN, "잔량 마감은 마감 권한이 있어야 합니다", null, null);
             }
         }
         FulfillmentDocument document = documents
@@ -186,7 +186,7 @@ public class ReceiptService {
         if ("SALES".equals(document.tradeType())) {
             throw new BusinessException(
                     ErrorCode.TRADE_LINE_MISMATCH,
-                    "매입·선발주 문서에만 입고할 수 있습니다",
+                    "발주서·선발주에만 입고할 수 있습니다",
                     "INV-27",
                     Map.of("tradeDocumentId", document.id()));
         }

@@ -126,7 +126,7 @@ public class LoanMovementService {
             throw stateInvalid("진행 중인 대여 문서만 내보낼 수 있습니다", document);
         }
         if (!document.preCutover() && document.approvalStatus() != LoanApprovalStatus.APPROVED) {
-            throw stateInvalid("승인된 대여만 내보낼 수 있습니다(INV-41)", document);
+            throw stateInvalid("승인된 대여만 내보낼 수 있습니다", document);
         }
         List<LoanLine> lines = lines(
                 document, request.lines().stream().map(IssueLine::loanLineId).toList());
@@ -170,7 +170,7 @@ public class LoanMovementService {
         if (document.direction() != LoanDirection.IN
                 || document.status() != LoanStatus.OPEN
                 || document.settlementMethod() != SettlementMethod.RETURN_ORIGINAL) {
-            throw stateInvalid("원물 반환(③) 방식의 진행 중인 차입만 임시 설치합니다. ①② 방식은 창고 출고를 씁니다", document);
+            throw stateInvalid("원물 반환 방식의 진행 중인 차입만 임시 설치합니다. 현물·거래 전환 방식은 창고 출고를 씁니다", document);
         }
         Set<UUID> products = document.lines().stream().map(LoanLine::productId).collect(Collectors.toSet());
         for (int i = 0; i < request.lines().size(); i++) {

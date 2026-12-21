@@ -32,7 +32,7 @@ class LoanRepayChecks implements LoanRepayTargets {
         if (document.direction() != LoanDirection.IN
                 || document.status() != LoanStatus.OPEN
                 || document.settlementMethod() != SettlementMethod.IN_KIND) {
-            throw LoanMovementService.stateInvalid("같은 장비로 갚는(①) 진행 중인 차입에만 상환 배정합니다", document);
+            throw LoanMovementService.stateInvalid("현물 정산 방식의 진행 중인 차입에만 상환 배정합니다", document);
         }
     }
 

@@ -178,7 +178,7 @@ public class PurchaseSalesComparisonService {
                 .isPresent();
         if (!ok) {
             throw BusinessException.invalidField(
-                    field, "NOT_IN_PROJECT", purchase ? "이 프로젝트의 매입·선발주 문서가 아닙니다" : "이 프로젝트의 매출 문서가 아닙니다");
+                    field, "NOT_IN_PROJECT", purchase ? "이 프로젝트의 발주서·선발주가 아닙니다" : "이 프로젝트의 매출서가 아닙니다");
         }
     }
 

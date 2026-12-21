@@ -390,7 +390,7 @@ public class ProjectMarginService {
         private UnitCost equipmentCost(UUID equipmentId) {
             EquipmentCost c = equipment.get(equipmentId);
             if (c == null) {
-                return UnitCost.unknown("장비의 입고 단가를 모름(발주 외 입고 등)");
+                return UnitCost.unknown("장비의 입고 단가를 모름(발주 없이 입고 등)");
             }
             if (c.basis() != null) {
                 return c.priceKrw() == null
@@ -400,7 +400,7 @@ public class ProjectMarginService {
             if (c.loanLineId() != null) {
                 return loanCost(c.loanLineId());
             }
-            return UnitCost.unknown("장비의 입고 단가를 모름(발주 외 입고 등)");
+            return UnitCost.unknown("장비의 입고 단가를 모름(발주 없이 입고 등)");
         }
 
         private ProjectMarginView view(BigDecimal extraCost) {

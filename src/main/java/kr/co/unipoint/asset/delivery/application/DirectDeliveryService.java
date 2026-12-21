@@ -322,7 +322,7 @@ public class DirectDeliveryService {
         if (!"SALES".equals(document.tradeType())) {
             throw new BusinessException(
                     ErrorCode.TRADE_LINE_MISMATCH,
-                    "매출 문서에만 직납할 수 있습니다",
+                    "매출서에만 직납할 수 있습니다",
                     "INV-27",
                     Map.of("tradeDocumentId", document.id()));
         }
@@ -334,7 +334,7 @@ public class DirectDeliveryService {
         if (!PURCHASE_TYPES.contains(document.tradeType())) {
             throw new BusinessException(
                     ErrorCode.TRADE_LINE_MISMATCH,
-                    "매입·선발주 품목만 직납에 연결할 수 있습니다",
+                    "발주서·선발주 품목만 직납에 연결할 수 있습니다",
                     "INV-26",
                     Map.of("tradeDocumentId", document.id()));
         }
