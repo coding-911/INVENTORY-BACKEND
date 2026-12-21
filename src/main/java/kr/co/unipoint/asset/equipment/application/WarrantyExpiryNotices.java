@@ -44,8 +44,11 @@ public class WarrantyExpiryNotices {
         this.notifications = notifications;
     }
 
-    /** 매일 아침. 정합성 점검(4시)이 끝난 뒤 돈다. */
-    @Scheduled(cron = "0 0 5 * * *", zone = "Asia/Seoul")
+    /**
+     * 매일 아침. 정합성 점검(4시)이 끝난 뒤 돈다. 개발 PC(local)는 밤에 꺼져 있어 10분마다 돈다(같은 보증은 다시 알리지 않으므로 여러 번 돌아도
+     * 같다).
+     */
+    @Scheduled(cron = "${asset.warranty.notice-cron:0 0 5 * * *}", zone = "Asia/Seoul")
     void daily() {
         run();
     }

@@ -10,6 +10,8 @@ asset:
   first-admin: # 개발 편의 기본값 admin/1234 (2026-11-25). 개발 PC(local 프로필)에서만 쓸 수 있다
     login-id: ${ADMIN_LOGIN_ID:admin}
     password: ${ADMIN_PASSWORD:1234}
+  warranty:
+    notice-cron: "0 */10 * * * *" # 보증 만료 알림. 개발 PC는 새벽에 꺼져 있어 10분마다 본다(운영은 매일 5시)
 
 springdoc: # 개발 PC에서만 문서와 화면(/swagger-ui.html)을 켠다. 로그인한 세션으로 호출하고, 쓰기 요청에는 XSRF-TOKEN을 붙인다
   api-docs:
