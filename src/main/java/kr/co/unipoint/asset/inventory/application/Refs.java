@@ -34,8 +34,26 @@ public final class Refs {
     public record TransactionRef(
             UUID id, String transactionNo, TransactionType transactionType, LocalDate businessDate, String status) {}
 
-    /** 처리를 만든 업무 기록(예: 거래 문서). */
-    public record SourceRef(String type, UUID id) {}
+    /**
+     * 처리를 만든 업무 기록(예: 거래 문서).
+     *
+     * @param type {@code TRADE_DOCUMENT}·{@code PROJECT}·{@code LOAN_DOCUMENT}·{@code STOCK_TRANSACTION}·{@code STOCK_COUNT}
+     * @param label 사람이 읽는 이름: 문서 번호·"프로젝트 코드 이름"·대차 번호·원래 처리 번호·실사 번호. 거래 문서에 번호가 없거나 기록을 못 찾으면 null
+     */
+    public record TransactionSourceRef(String type, UUID id, String label) {
+
+        public TransactionSourceRef withLabel(String value) {
+            return new TransactionSourceRef(type, id, value);
+        }
+    }
+
+    /**
+     * 묶음의 줄 수와 수량(목록의 "수량" 열).
+     *
+     * @param increase 늘어난(양수) 줄의 수량 합
+     * @param decrease 줄어든(음수) 줄의 수량 합(양수로)
+     */
+    public record TransactionQuantity(int lineCount, int increase, int decrease) {}
 
     /**
      * 이 처리의 줄을 취소한 처리.
@@ -49,10 +67,26 @@ public final class Refs {
 
     public record ProjectRef(UUID id, String projectCode, String projectName) {}
 
+    /** 차입 상환 배정의 대상 차입 문서. */
+    public record LoanDocumentRef(UUID id, String loanNo) {}
+
     /**
-     * 처리가 자동으로 푼 배정(#88, INV-81).
+     * 이 처리가 소진·전환하거나 자동으로 푼 배정(#88, INV-81). 처리 취소로 되돌린 만큼은 뺀다(다 되돌렸으면 없다).
      *
-     * @param quantity 풀린 수량
+     * @param id 배정. 전환이면 전환 뒤 배정
+     * @param action {@code CONSUME}(출고 소진)·{@code CONVERT}(입고·검수 전환)·{@code RELEASE}(자동 해제)
+     * @param targetType {@code PROJECT}면 {@code project}, {@code LOAN_REPAY}(차입 상환)면 {@code loanDocument}
+     * @param sourceType 배정의 출처({@code STOCK}·{@code RECEIVED}·{@code PLANNED})
+     * @param fromSourceType 전환만: 전환 전 배정의 출처
      */
-    public record ReleasedAllocationRef(UUID id, ProjectRef project, ProductRef product, int quantity) {}
+    public record TransactionAllocationRef(
+            UUID id,
+            String action,
+            String targetType,
+            ProjectRef project,
+            LoanDocumentRef loanDocument,
+            String sourceType,
+            String fromSourceType,
+            ProductRef product,
+            int quantity) {}
 }

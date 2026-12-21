@@ -10,6 +10,7 @@ import kr.co.unipoint.asset.project.application.Refs.ProjectRef;
 import kr.co.unipoint.asset.project.application.Refs.ReleasedAllocationRef;
 import kr.co.unipoint.asset.project.application.Refs.TradeDocumentRef;
 import kr.co.unipoint.asset.project.application.Refs.UserRef;
+import kr.co.unipoint.asset.project.application.TradeDocumentView.TradeDocumentProgress;
 import kr.co.unipoint.asset.project.domain.TradeDocumentStatus;
 import kr.co.unipoint.asset.project.domain.TradeType;
 
@@ -21,6 +22,7 @@ import kr.co.unipoint.asset.project.domain.TradeType;
  * @param copiedFromDocument 매입·선발주를 복사한 매출 문서만(PRJ-04)
  * @param deletedAt 삭제된 문서만
  * @param deletedBy 삭제된 문서만
+ * @param progress 품목 수량 합과 처리·마감한 수량 합(목록의 "처리 n/m")
  * @param releasedAllocations 잔량 마감 응답에만: 마감으로 풀린 예정 배정(#88)
  */
 public record TradeDocumentResponse(
@@ -39,4 +41,5 @@ public record TradeDocumentResponse(
         @JsonInclude(JsonInclude.Include.NON_NULL) OffsetDateTime deletedAt,
         @JsonInclude(JsonInclude.Include.NON_NULL) UserRef deletedBy,
         int version,
+        TradeDocumentProgress progress,
         @JsonInclude(JsonInclude.Include.NON_NULL) List<ReleasedAllocationRef> releasedAllocations) {}

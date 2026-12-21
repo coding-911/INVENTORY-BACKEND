@@ -69,6 +69,7 @@ class JdbcProductQueries implements ProductQueries {
             conditions.add("(p.item_code ILIKE :pattern ESCAPE '\\' OR p.product_name ILIKE :pattern ESCAPE '\\'"
                     + " OR p.model_name ILIKE :pattern ESCAPE '\\')");
             params.put("pattern", "%" + escapeLike(filter.keyword()) + "%");
+            params.put("exact", filter.keyword());
         }
         if (!filter.categoryIds().isEmpty()) {
             conditions.add("p.category_id IN (:categoryIds)");
@@ -83,7 +84,12 @@ class JdbcProductQueries implements ProductQueries {
             params.put("serialManaged", filter.serialManaged());
         }
         String where = conditions.stream().map(c -> "AND " + c + "\n").reduce("", String::concat);
-        String orderBy = SORT.orderBy(pageable.getSort());
+        String orderBy = SORT.orderBy(
+                pageable.getSort(),
+                filter.keyword() == null
+                        ? null
+                        : "(lower(p.item_code) = lower(:exact) OR lower(p.product_name) = lower(:exact)"
+                                + " OR lower(p.model_name) = lower(:exact))");
 
         long total = jdbc.sql("SELECT count(*) " + FROM + where)
                 .params(params)

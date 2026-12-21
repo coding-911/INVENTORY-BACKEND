@@ -122,10 +122,12 @@ class JdbcLoanQueries implements LoanQueries {
         if (filter.loanNo() != null) {
             conditions.add("d.loan_no ILIKE :loanNo ESCAPE '\\'");
             params.put("loanNo", "%" + escapeLike(filter.loanNo()) + "%");
+            params.put("exact", filter.loanNo());
         }
         String where = (filter.deleted() ? "d.deleted_at IS NOT NULL\n" : "d.deleted_at IS NULL\n")
                 + conditions.stream().map(c -> "AND " + c + "\n").reduce("", String::concat);
-        String orderBy = SORT.orderBy(pageable.getSort());
+        String orderBy =
+                SORT.orderBy(pageable.getSort(), filter.loanNo() == null ? null : "lower(d.loan_no) = lower(:exact)");
 
         long total = jdbc.sql("SELECT count(*) FROM loan.loan_documents d WHERE " + where)
                 .params(params)

@@ -517,6 +517,35 @@ class TradeDocumentApiTest {
     }
 
     @Test
+    void 목록은_문서번호가_똑같은_것을_먼저_주고_품목의_처리_수량_합을_준다() {
+        String tag = ProjectFixtures.newTag("E");
+        UUID longer = fixtures.document(project, partner, "CONFIRMED", tag + "-1");
+        UUID exact = fixtures.document(project, partner, "CONFIRMED", tag);
+        fixtures.line(exact, 1, product, 3);
+        fixtures.set("trade_lines", fixtures.line(exact, 2, fixtures.product(true), 2), "closed_quantity = 2");
+
+        MvcTestResult list = fixtures.get(manager, BASE + "?documentNo=" + tag.toLowerCase() + "&sort=documentNo,desc");
+
+        assertThat(ids(list)).containsExactly(exact, longer);
+        assertThat(list)
+                .bodyJson()
+                .extractingPath("$.data.items[0].progress.quantity")
+                .isEqualTo(5);
+        assertThat(list)
+                .bodyJson()
+                .extractingPath("$.data.items[0].progress.fulfilledQuantity")
+                .isEqualTo(0);
+        assertThat(list)
+                .bodyJson()
+                .extractingPath("$.data.items[0].progress.closedQuantity")
+                .isEqualTo(2);
+        assertThat(list)
+                .bodyJson()
+                .extractingPath("$.data.items[1].progress.quantity")
+                .isEqualTo(0);
+    }
+
+    @Test
     void 목록의_구분은_여러_개를_함께_찾는다() {
         String tag = ProjectFixtures.newTag("T");
         UUID purchase = fixtures.document(project, "PURCHASE", partner, "CONFIRMED", tag + "-PO");

@@ -19,6 +19,7 @@ import kr.co.unipoint.asset.project.domain.TradeType;
  * @param copiedFromDocument 매입·선발주를 복사한 매출 문서만(PRJ-04)
  * @param deletedAt 삭제된 문서만
  * @param deletedBy 삭제된 문서만
+ * @param progress 품목 수량 합과 처리·마감한 수량 합(목록의 "처리 n/m")
  */
 public record TradeDocumentView(
         UUID id,
@@ -35,7 +36,8 @@ public record TradeDocumentView(
         OffsetDateTime updatedAt,
         OffsetDateTime deletedAt,
         UserRef deletedBy,
-        int version) {
+        int version,
+        TradeDocumentProgress progress) {
 
     public TradeDocumentView withLines(List<TradeLineView> value) {
         return new TradeDocumentView(
@@ -53,6 +55,15 @@ public record TradeDocumentView(
                 updatedAt,
                 deletedAt,
                 deletedBy,
-                version);
+                version,
+                progress);
     }
+
+    /**
+     * 지우지 않은 품목의 수량 합.
+     *
+     * @param fulfilledQuantity 처리한 수량 합(기준일 전 처리 포함)
+     * @param closedQuantity 잔량 마감한 수량 합
+     */
+    public record TradeDocumentProgress(int quantity, int fulfilledQuantity, int closedQuantity) {}
 }

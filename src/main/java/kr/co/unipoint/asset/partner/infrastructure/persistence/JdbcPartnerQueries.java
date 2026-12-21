@@ -86,6 +86,8 @@ class JdbcPartnerQueries implements PartnerQueries {
                             : "(p.partner_name ILIKE :pattern ESCAPE '\\' OR p.business_reg_no LIKE :digits ESCAPE '\\')");
             params.put("pattern", "%" + escapeLike(filter.keyword()) + "%");
             params.put("digits", "%" + escapeLike(digits) + "%");
+            params.put("exact", filter.keyword());
+            params.put("exactDigits", digits);
         }
         if (!filter.roles().isEmpty()) {
             conditions.add(
@@ -97,7 +99,11 @@ class JdbcPartnerQueries implements PartnerQueries {
             params.put("active", filter.active());
         }
         String where = conditions.stream().map(c -> "AND " + c + "\n").reduce("", String::concat);
-        String orderBy = SORT.orderBy(pageable.getSort());
+        String orderBy = SORT.orderBy(
+                pageable.getSort(),
+                filter.keyword() == null
+                        ? null
+                        : "(lower(p.partner_name) = lower(:exact) OR p.business_reg_no = :exactDigits)");
 
         long total = jdbc.sql("SELECT count(*) FROM partner.partners p WHERE p.deleted_at IS NULL\n" + where)
                 .params(params)

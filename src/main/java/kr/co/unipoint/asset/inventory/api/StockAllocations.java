@@ -60,8 +60,11 @@ public interface StockAllocations {
      */
     void revertForReversal(UUID transactionId, List<ReversedStock> reversed, UUID actorId);
 
-    /** 그 처리 묶음이 자동으로 푼 배정(검수 불량·불량 입고·잔량 마감). 처리 상세에 보인다. 오래된 것부터. */
-    List<ReleasedAllocation> releasedBy(UUID transactionId);
+    /**
+     * 그 처리 묶음이 소진(출고)·전환(입고·검수)하거나 자동으로 푼(검수 불량·불량 입고·잔량 마감) 배정. 처리 상세에 보인다. 배정·동작마다 처리 취소로 되돌린 만큼을 빼고,
+     * 남은 것이 없으면 뺀다. 전환은 전환 뒤 배정 쪽 한 줄. 오래된 것부터.
+     */
+    List<TransactionAllocation> allocationsOf(UUID transactionId);
 
     /**
      * 재고 행을 잠그고 수량을 바꾼 뒤 부른다. 자사 창고 정상 재고가 준 제품·소유마다 바뀐 뒤 수량이 활성 보유 배정의 남은 수량 합보다 적으면 400 {@code
@@ -88,19 +91,48 @@ public interface StockAllocations {
     record ReversedStock(UUID productId, StockCondition condition, int quantity) {}
 
     /**
-     * 자동으로 풀린 배정.
+     * 처리 묶음이 건드린 배정.
      *
-     * @param quantity 풀린 수량
+     * @param action {@code CONSUME}·{@code CONVERT}·{@code RELEASE}
+     * @param targetType {@code PROJECT}·{@code LOAN_REPAY}
+     * @param loanNo 차입 상환 배정만
+     * @param fromSourceType 전환만: 전환 전 배정의 출처
+     * @param quantity 되돌린 만큼을 뺀 수량
      */
-    record ReleasedAllocation(
+    record TransactionAllocation(
             UUID id,
+            String action,
+            String targetType,
             UUID projectId,
             String projectCode,
             String projectName,
+            UUID loanDocumentId,
+            String loanNo,
+            String sourceType,
+            String fromSourceType,
             UUID productId,
             String itemCode,
             String productName,
-            int quantity) {}
+            int quantity) {
+
+        public TransactionAllocation withLoanNo(String value) {
+            return new TransactionAllocation(
+                    id,
+                    action,
+                    targetType,
+                    projectId,
+                    projectCode,
+                    projectName,
+                    loanDocumentId,
+                    value,
+                    sourceType,
+                    fromSourceType,
+                    productId,
+                    itemCode,
+                    productName,
+                    quantity);
+        }
+    }
 
     /** @param equipmentIds 시리얼 제품이면 내보내는 장비. 아니면 비운다 */
     record IssuedStock(OwnedProduct owned, int quantity, List<UUID> equipmentIds) {

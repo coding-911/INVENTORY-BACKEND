@@ -94,6 +94,7 @@ class JdbcEquipmentQueries implements EquipmentQueries {
         if (filter.serialNo() != null) {
             conditions.add("q.serial_no ILIKE :serialNo");
             params.put("serialNo", "%" + escapeLike(filter.serialNo()) + "%");
+            params.put("exact", filter.serialNo());
         }
         if (filter.productId() != null) {
             conditions.add("q.product_id = :productId");
@@ -141,7 +142,10 @@ class JdbcEquipmentQueries implements EquipmentQueries {
         Sort sort = pageable.getSort().isSorted() ? pageable.getSort() : Sort.by("itemCode", "serialNo");
         List<EquipmentView> items = total == 0
                 ? List.of()
-                : jdbc.sql(COLUMNS + FROM + where + SORT.orderBy(sort) + " LIMIT :limit OFFSET :offset")
+                : jdbc.sql(COLUMNS + FROM + where
+                                + SORT.orderBy(
+                                        sort, filter.serialNo() == null ? null : "lower(q.serial_no) = lower(:exact)")
+                                + " LIMIT :limit OFFSET :offset")
                         .params(params)
                         .param("limit", pageable.getPageSize())
                         .param("offset", pageable.getOffset())

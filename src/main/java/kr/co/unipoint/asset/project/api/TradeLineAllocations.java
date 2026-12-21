@@ -28,12 +28,17 @@ public interface TradeLineAllocations {
     /** 그 프로젝트에 활성 배정이 있는지. 있으면 완료·취소할 수 없다. */
     boolean anyActiveInProject(UUID projectId);
 
-    /** @param quantity 풀린 수량 */
+    /**
+     * @param loanDocumentId 차입 상환 배정만
+     * @param quantity 풀린 수량
+     */
     record ReleasedAllocation(
             UUID id,
             UUID projectId,
             String projectCode,
             String projectName,
+            UUID loanDocumentId,
+            String loanNo,
             UUID productId,
             String itemCode,
             String productName,

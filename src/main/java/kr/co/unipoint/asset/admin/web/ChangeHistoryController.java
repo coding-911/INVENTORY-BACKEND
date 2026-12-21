@@ -37,6 +37,7 @@ class ChangeHistoryController {
      *
      * @param targetType 대상 종류(여러 개). 비우면 모두
      * @param targetId 대상 id. 장비·보증은 장비 id
+     * @param projectId 그 프로젝트의 거래 문서·대차 문서·배정의 변경만(프로젝트 상세의 변경 이력)
      * @param keyword 대상 이름(문서 번호·대차 번호·Item Code·제품명·시리얼·달)에 들어간 글자
      * @param changedBy 바꾼 사람
      * @param changedFrom 바꾼 날(서울 기준)부터
@@ -47,6 +48,7 @@ class ChangeHistoryController {
     ApiResponse<PageResponse<ChangeHistoryResponse>> list(
             @RequestParam(required = false) List<ChangeTargetType> targetType,
             @RequestParam(required = false) UUID targetId,
+            @RequestParam(required = false) UUID projectId,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) UUID changedBy,
             @RequestParam(required = false) LocalDate changedFrom,
@@ -55,6 +57,7 @@ class ChangeHistoryController {
         ChangeHistoryFilter filter = new ChangeHistoryFilter(
                 targetType,
                 targetId,
+                projectId,
                 keyword == null || keyword.isBlank() ? null : keyword.strip(),
                 changedBy,
                 changedFrom,

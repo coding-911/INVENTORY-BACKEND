@@ -24,8 +24,9 @@ import kr.co.unipoint.asset.inventory.application.Refs.LocationRef;
 import kr.co.unipoint.asset.inventory.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.inventory.application.Refs.ProductRef;
 import kr.co.unipoint.asset.inventory.application.Refs.ReversedBy;
-import kr.co.unipoint.asset.inventory.application.Refs.SourceRef;
+import kr.co.unipoint.asset.inventory.application.Refs.TransactionQuantity;
 import kr.co.unipoint.asset.inventory.application.Refs.TransactionRef;
+import kr.co.unipoint.asset.inventory.application.Refs.TransactionSourceRef;
 import kr.co.unipoint.asset.inventory.application.Refs.UserRef;
 import kr.co.unipoint.asset.inventory.application.Refs.WarehouseRef;
 import kr.co.unipoint.asset.inventory.application.StockBalanceView;
@@ -95,7 +96,17 @@ class JdbcInventoryQueries implements InventoryQueries {
             SELECT t.id, t.transaction_no, t.transaction_type, t.business_date, t.status, t.reason_code, t.reason,
                    t.reference_no, t.counterparty_partner_id, cp.partner_name AS cp_name, t.source_type, t.source_id,
                    t.related_transaction_id, t.approved_by, au.name AS approved_by_name, t.approved_at, t.note,
-                   t.created_by, cu.name AS created_by_name, t.created_at, t.request_id
+                   t.created_by, cu.name AS created_by_name, t.created_at, t.request_id,
+                   (SELECT count(*) FROM inventory.ledger_entries x WHERE x.transaction_id = t.id) AS line_count,
+                   (SELECT coalesce(sum(x.quantity_delta), 0) FROM inventory.ledger_entries x
+                    WHERE x.transaction_id = t.id AND x.quantity_delta > 0) AS increase,
+                   (SELECT coalesce(-sum(x.quantity_delta), 0) FROM inventory.ledger_entries x
+                    WHERE x.transaction_id = t.id AND x.quantity_delta < 0) AS decrease,
+                   CASE t.source_type
+                       WHEN 'STOCK_TRANSACTION' THEN (SELECT s.transaction_no FROM inventory.stock_transactions s
+                                                      WHERE s.id = t.source_id)
+                       WHEN 'STOCK_COUNT' THEN (SELECT c.count_no FROM inventory.stock_counts c WHERE c.id = t.source_id)
+                   END AS source_label
             """;
 
     /** 정정 때 생긴 취소 묶음의 중복 요청 키 끝. 앞부분이 다시 기록한 묶음의 키다({@code ReversalService#correct}). */
@@ -365,7 +376,9 @@ class JdbcInventoryQueries implements InventoryQueries {
         if (filter.transactionNo() != null) {
             conditions.add("t.transaction_no ILIKE :transactionNo ESCAPE '\\'");
             params.put("transactionNo", "%" + escapeLike(filter.transactionNo()) + "%");
+            params.put("exact", filter.transactionNo());
         }
+        String exact = filter.transactionNo() == null ? null : "lower(t.transaction_no) = lower(:exact)";
         String where = and(conditions);
         long total = jdbc.sql("SELECT count(*) " + TRANSACTION_FROM + where)
                 .params(params)
@@ -375,7 +388,7 @@ class JdbcInventoryQueries implements InventoryQueries {
             return new PageImpl<>(List.of(), pageable, 0);
         }
         List<StockTransactionView> items = jdbc.sql(TRANSACTION_COLUMNS + TRANSACTION_FROM + where
-                        + TRANSACTION_SORT.orderBy(sameDayByCreatedAt(sortOr(pageable, "businessDate")))
+                        + TRANSACTION_SORT.orderBy(sameDayByCreatedAt(sortOr(pageable, "businessDate")), exact)
                         + " LIMIT :limit OFFSET :offset")
                 .params(params)
                 .param("limit", pageable.getPageSize())
@@ -386,7 +399,7 @@ class JdbcInventoryQueries implements InventoryQueries {
         Map<UUID, List<ReversedBy>> reversed = reversedBy(ids);
         Map<UUID, CorrectedBy> corrected = correctedBy(ids);
         items = items.stream()
-                .map(t -> withReversed(t, reversed.getOrDefault(t.id(), List.of()), corrected.get(t.id())))
+                .map(t -> t.withReversed(reversed.getOrDefault(t.id(), List.of()), corrected.get(t.id())))
                 .toList();
         return new PageImpl<>(items, pageable, total);
     }
@@ -403,7 +416,7 @@ class JdbcInventoryQueries implements InventoryQueries {
                     CorrectedBy corrected = t.transactionType() == TransactionType.REVERSAL
                             ? correctionWith(t.relatedTransactionId(), found.requestId())
                             : correctedBy(List.of(id)).get(id);
-                    return withReversed(t, reversedBy(List.of(id)).getOrDefault(id, List.of()), corrected);
+                    return t.withReversed(reversedBy(List.of(id)).getOrDefault(id, List.of()), corrected);
                 });
     }
 
@@ -446,7 +459,9 @@ class JdbcInventoryQueries implements InventoryQueries {
         if (filter.transactionNo() != null) {
             conditions.add("t.transaction_no ILIKE :transactionNo ESCAPE '\\'");
             params.put("transactionNo", "%" + escapeLike(filter.transactionNo()) + "%");
+            params.put("exact", filter.transactionNo());
         }
+        String exact = filter.transactionNo() == null ? null : "lower(t.transaction_no) = lower(:exact)";
         String where = and(conditions);
         long total = jdbc.sql("""
                         SELECT count(*) FROM inventory.ledger_entries e
@@ -606,32 +621,6 @@ class JdbcInventoryQueries implements InventoryQueries {
                 .orElse(null);
     }
 
-    private static StockTransactionView withReversed(
-            StockTransactionView t, List<ReversedBy> reversed, CorrectedBy corrected) {
-        return new StockTransactionView(
-                t.id(),
-                t.transactionNo(),
-                t.transactionType(),
-                t.businessDate(),
-                t.status(),
-                t.reasonCode(),
-                t.reason(),
-                t.referenceNo(),
-                t.counterpartyPartner(),
-                t.source(),
-                t.relatedTransactionId(),
-                t.approvedBy(),
-                t.approvedAt(),
-                t.note(),
-                t.createdBy(),
-                t.createdAt(),
-                t.lines(),
-                List.copyOf(reversed),
-                corrected,
-                null,
-                null);
-    }
-
     private static StockTransactionView transaction(ResultSet rs, List<LedgerLineView> lines, List<ReversedBy> reversed)
             throws SQLException {
         String sourceType = rs.getString("source_type");
@@ -645,13 +634,17 @@ class JdbcInventoryQueries implements InventoryQueries {
                 rs.getString("reason"),
                 rs.getString("reference_no"),
                 partner(rs, "counterparty_partner_id", "cp_name"),
-                sourceType == null ? null : new SourceRef(sourceType, rs.getObject("source_id", UUID.class)),
+                sourceType == null
+                        ? null
+                        : new TransactionSourceRef(
+                                sourceType, rs.getObject("source_id", UUID.class), rs.getString("source_label")),
                 rs.getObject("related_transaction_id", UUID.class),
                 user(rs, "approved_by", "approved_by_name"),
                 seoul(rs.getObject("approved_at", OffsetDateTime.class)),
                 rs.getString("note"),
                 user(rs, "created_by", "created_by_name"),
                 seoul(rs.getObject("created_at", OffsetDateTime.class)),
+                new TransactionQuantity(rs.getInt("line_count"), rs.getInt("increase"), rs.getInt("decrease")),
                 lines,
                 reversed,
                 null,

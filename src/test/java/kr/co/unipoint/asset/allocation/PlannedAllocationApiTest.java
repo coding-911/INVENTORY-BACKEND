@@ -231,11 +231,15 @@ class PlannedAllocationApiTest {
                 operator, "/api/v1/inventory/stock-transaction/{id}", (String) read(defective, "$.data.id"));
         assertThat(detail)
                 .bodyJson()
-                .extractingPath("$.data.releasedAllocations[0].quantity")
+                .extractingPath("$.data.allocations[0].action")
+                .isEqualTo("RELEASE");
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.allocations[0].quantity")
                 .isEqualTo(1);
         assertThat(detail)
                 .bodyJson()
-                .extractingPath("$.data.releasedAllocations[0].project.id")
+                .extractingPath("$.data.allocations[0].project.id")
                 .isEqualTo(project.toString());
         assertThat(jdbc.sql("""
                         SELECT count(*) FROM admin.notifications n
@@ -270,11 +274,29 @@ class PlannedAllocationApiTest {
         assertThat(received).hasStatus(HttpStatus.CREATED);
         assertThat(remaining(project, "STOCK")).isEqualTo(3);
         assertThat(remaining(project, "PLANNED")).isZero();
-        assertThat(fixtures.get(
-                        operator, "/api/v1/inventory/stock-transaction/{id}", (String) read(received, "$.data.id")))
+        MvcTestResult detail = fixtures.get(
+                operator, "/api/v1/inventory/stock-transaction/{id}", (String) read(received, "$.data.id"));
+        assertThat(detail)
                 .bodyJson()
-                .extractingPath("$.data.releasedAllocations[0].quantity")
-                .isEqualTo(2);
+                .extractingPath("$.data.allocations[?(@.action == 'RELEASE')].quantity")
+                .asArray()
+                .containsExactly(2);
+        // 입고한 3개는 예정 배정에서 보유 배정으로 전환됐다
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.allocations[?(@.action == 'CONVERT')].quantity")
+                .asArray()
+                .containsExactly(3);
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.allocations[?(@.action == 'CONVERT')].fromSourceType")
+                .asArray()
+                .containsExactly("PLANNED");
+        assertThat(detail)
+                .bodyJson()
+                .extractingPath("$.data.allocations[?(@.action == 'CONVERT')].sourceType")
+                .asArray()
+                .containsExactly("STOCK");
     }
 
     @Test

@@ -22,7 +22,19 @@ public record SortColumns(Map<String, String> columns, String tieBreaker) {
 
     /** {@code ORDER BY …}. 정렬을 주지 않았으면 기본 키 순이다(컨트롤러가 기본 정렬을 준다). */
     public String orderBy(Sort sort) {
+        return orderBy(sort, null);
+    }
+
+    /**
+     * 검색어와 똑같은 행을 먼저 두는 {@code ORDER BY …} (api-spec 1.7). 부분 일치가 많아도 첫 쪽에 똑같은 것이 빠지지 않는다.
+     *
+     * @param exact 똑같으면 참인 SQL 조건(파라미터만 쓴다). null이면 {@link #orderBy(Sort)}와 같다
+     */
+    public String orderBy(Sort sort, String exact) {
         List<String> terms = new ArrayList<>();
+        if (exact != null) {
+            terms.add("CASE WHEN " + exact + " THEN 0 ELSE 1 END");
+        }
         for (Sort.Order order : sort) {
             String column = columns.get(order.getProperty());
             if (column == null) {
