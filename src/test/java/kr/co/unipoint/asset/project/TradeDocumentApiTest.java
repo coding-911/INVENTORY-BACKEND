@@ -488,6 +488,23 @@ class TradeDocumentApiTest {
     }
 
     @Test
+    void 목록은_입고_납품한_품목이_있는지로_찾고_기준일_이전_처리는_보지_않는다() {
+        String tag = ProjectFixtures.newTag("F");
+        UUID fresh = fixtures.document(project, partner, "CONFIRMED", tag + "-1");
+        UUID opening = fixtures.document(project, partner, "CONFIRMED", tag + "-2");
+        UUID done = fixtures.document(project, partner, "CONFIRMED", tag + "-3");
+        fixtures.line(fresh, 1, product, 3);
+        fixtures.set("trade_lines", fixtures.line(opening, 1, product, 3), "opening_fulfilled_quantity = 1");
+        fixtures.line(done, 1, product, 3);
+        fixtures.set("trade_lines", fixtures.line(done, 2, product, 3), "fulfilled_quantity = 1");
+        String base = BASE + "?projectId=" + project + "&documentNo=" + tag;
+
+        assertThat(ids(fixtures.get(manager, base + "&fulfilled=false")))
+                .containsExactlyInAnyOrder(fresh, opening);
+        assertThat(ids(fixtures.get(manager, base + "&fulfilled=true"))).containsExactly(done);
+    }
+
+    @Test
     void 잔량_조건은_경로와_제품을_함께_주면_그_품목만_본다() {
         String tag = ProjectFixtures.newTag("R");
         UUID other = fixtures.product(true);

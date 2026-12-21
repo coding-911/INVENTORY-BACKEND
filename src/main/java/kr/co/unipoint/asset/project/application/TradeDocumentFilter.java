@@ -18,6 +18,7 @@ import kr.co.unipoint.asset.project.domain.TradeType;
  * @param productId 이 제품의 품목이 있는 문서
  * @param route 이 경로의 품목이 있는 문서
  * @param hasRemaining true면 잔량이 남은 품목이 있는 문서, false면 없는 문서. productId·route를 함께 주면 그 품목만 본다
+ * @param fulfilled true면 입고·납품한 품목이 있는 문서, false면 없는 문서(기준일 이전 처리는 보지 않는다, 대차 거래 전환에 쓸 문서)
  * @param deleted true면 삭제된 문서만, 아니면 삭제되지 않은 문서만(PRJ-05)
  * @param priceMissingIds 단가 빠진 문서만 볼 때 그 문서들({@link kr.co.unipoint.asset.project.api.TradeDocumentPriceGaps}). 보지
  *     않으면 null
@@ -33,6 +34,7 @@ public record TradeDocumentFilter(
         UUID productId,
         TradeRoute route,
         Boolean hasRemaining,
+        Boolean fulfilled,
         boolean deleted,
         List<UUID> priceMissingIds) {
 
@@ -54,6 +56,7 @@ public record TradeDocumentFilter(
                 productId,
                 route,
                 hasRemaining,
+                fulfilled,
                 deleted,
                 List.copyOf(ids));
     }
