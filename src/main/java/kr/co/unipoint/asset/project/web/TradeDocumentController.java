@@ -81,6 +81,8 @@ class TradeDocumentController {
      * @param route 이 경로의 품목이 있는 문서(입고·출고할 문서는 WAREHOUSE, 직납할 문서는 DIRECT)
      * @param hasRemaining true면 잔량이 남은 품목이 있는 문서, false면 없는 문서. productId·route를 함께 주면 그 제품·경로의 품목만
      *     본다
+     * @param fulfilled true면 입고·납품한 품목이 있는 문서, false면 없는 문서(기준일 이전 처리는 보지 않는다). 대차 거래 전환에 쓸 문서를 고를 때
+     *     false
      * @param priceMissing true면 단가가 빠진 품목이 있는 문서만(취소된 문서는 빼고). 금액 정보라 {@code COST_VIEW}가 없으면 403
      * @param deleted true면 삭제된 문서만(복구 화면), 아니면 삭제되지 않은 문서만
      * @param pageable 정렬할 수 있는 항목: documentDate, documentNo, createdAt, deletedAt. 기본 documentDate 내림차순
@@ -98,6 +100,7 @@ class TradeDocumentController {
             @RequestParam(required = false) UUID productId,
             @RequestParam(required = false) TradeRoute route,
             @RequestParam(required = false) Boolean hasRemaining,
+            @RequestParam(required = false) Boolean fulfilled,
             @RequestParam(defaultValue = "false") boolean deleted,
             @RequestParam(defaultValue = "false") boolean priceMissing,
             @ParameterObject @SortDefault(sort = "documentDate", direction = Sort.Direction.DESC) Pageable pageable) {
@@ -115,6 +118,7 @@ class TradeDocumentController {
                 productId,
                 route,
                 hasRemaining,
+                fulfilled,
                 deleted,
                 null);
         return ApiResponse.ok(PageResponse.from(

@@ -488,6 +488,29 @@ class TradeDocumentApiTest {
     }
 
     @Test
+    void 목록은_입고_납품한_품목이_있는지로_찾고_기준일_이전_처리는_보지_않는다() {
+        String tag = ProjectFixtures.newTag("F");
+        UUID fresh = fixtures.document(project, partner, "CONFIRMED", tag + "-1");
+        UUID opening = fixtures.document(project, partner, "CONFIRMED", tag + "-2");
+        UUID done = fixtures.document(project, partner, "CONFIRMED", tag + "-3");
+        fixtures.line(fresh, 1, product, 3);
+        UUID openingLine = fixtures.line(opening, 1, product, 3);
+        fixtures.line(done, 1, product, 3);
+        UUID doneLine = fixtures.line(done, 2, product, 3);
+        // 처리 수량을 SQL로 넣으면 원장과 어긋나 정합성 점검(마감 테스트)에 걸리므로 확인한 뒤 되돌린다.
+        fixtures.set("trade_lines", openingLine, "opening_fulfilled_quantity = 1");
+        fixtures.set("trade_lines", doneLine, "fulfilled_quantity = 1");
+        String base = BASE + "?projectId=" + project + "&documentNo=" + tag;
+        try {
+            assertThat(ids(fixtures.get(manager, base + "&fulfilled=false"))).containsExactlyInAnyOrder(fresh, opening);
+            assertThat(ids(fixtures.get(manager, base + "&fulfilled=true"))).containsExactly(done);
+        } finally {
+            fixtures.set("trade_lines", openingLine, "opening_fulfilled_quantity = 0");
+            fixtures.set("trade_lines", doneLine, "fulfilled_quantity = 0");
+        }
+    }
+
+    @Test
     void 잔량_조건은_경로와_제품을_함께_주면_그_품목만_본다() {
         String tag = ProjectFixtures.newTag("R");
         UUID other = fixtures.product(true);
