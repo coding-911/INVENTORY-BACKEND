@@ -84,7 +84,7 @@ public record ProjectMarginView(
 
     /**
      * @param quantity 실제 납품 수량(기준일 이전 처리 포함)
-     * @param bases 원가 근거: {@code SERIAL_RECEIPT}·{@code OPENING}·{@code DIRECT}·{@code MOVING_AVERAGE}·{@code
+     * @param bases 원가 근거: {@code SERIAL_RECEIPT}·{@code OPENING}·{@code UNPLANNED_RECEIPT}·{@code DIRECT}·{@code MOVING_AVERAGE}·{@code
      *     LOAN_CONVERT}·{@code LOAN_REPAY}
      */
     public record ActualCost(int quantity, BigDecimal amountKrw, List<String> bases, int unknownQuantity) {}

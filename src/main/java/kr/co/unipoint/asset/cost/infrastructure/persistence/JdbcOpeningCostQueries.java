@@ -18,6 +18,7 @@ import kr.co.unipoint.asset.cost.application.OpeningCostView.EquipmentRef;
 import kr.co.unipoint.asset.cost.application.OpeningCostView.LocationRef;
 import kr.co.unipoint.asset.cost.application.OpeningCostView.ProductRef;
 import kr.co.unipoint.asset.cost.domain.OpeningCostBasis;
+import kr.co.unipoint.asset.cost.domain.OpeningCostKind;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -35,7 +36,7 @@ class JdbcOpeningCostQueries implements OpeningCostQueries {
             LEFT JOIN equipment.equipment q ON q.id = e.equipment_id
             LEFT JOIN cost.opening_costs c ON c.ledger_entry_id = e.id
             WHERE
-            """ + JdbcOpeningCosts.OPENING_ENTRY;
+            """ + JdbcOpeningCosts.COST_ENTRY;
 
     private static final String SELECT = """
             SELECT e.id, e.transaction_id, t.transaction_no, e.business_date, e.product_id, e.item_code_snapshot,
@@ -53,9 +54,14 @@ class JdbcOpeningCostQueries implements OpeningCostQueries {
     }
 
     @Override
-    public Page<OpeningCostView> findPage(OpeningCostFilter filter, Pageable pageable) {
+    public Page<OpeningCostView> findPage(OpeningCostKind kind, OpeningCostFilter filter, Pageable pageable) {
         List<String> conditions = new ArrayList<>();
         Map<String, Object> params = new HashMap<>();
+        params.put("transactionType", kind.transactionType());
+        if (filter.transactionId() != null) {
+            conditions.add("e.transaction_id = :transactionId");
+            params.put("transactionId", filter.transactionId());
+        }
         if (Boolean.TRUE.equals(filter.missing())) {
             conditions.add("c.ledger_entry_id IS NULL");
         }
@@ -83,13 +89,14 @@ class JdbcOpeningCostQueries implements OpeningCostQueries {
     }
 
     @Override
-    public List<OpeningCostView> findByIds(Collection<UUID> ledgerEntryIds) {
+    public List<OpeningCostView> findByIds(OpeningCostKind kind, Collection<UUID> ledgerEntryIds) {
         if (ledgerEntryIds.isEmpty()) {
             return List.of();
         }
         ClosedPeriods closed = ClosedPeriods.read(jdbc);
         return jdbc.sql(SELECT + FROM + " AND e.id IN (:ids)" + ORDER)
                 .param("ids", ledgerEntryIds)
+                .param("transactionType", kind.transactionType())
                 .query((rs, n) -> view(rs, closed))
                 .list();
     }

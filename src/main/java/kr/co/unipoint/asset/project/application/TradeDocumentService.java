@@ -22,6 +22,7 @@ import kr.co.unipoint.asset.partner.api.PartnerLookup;
 import kr.co.unipoint.asset.product.api.ProductLookup;
 import kr.co.unipoint.asset.product.api.ProductSnapshot;
 import kr.co.unipoint.asset.project.api.LinePriceLocks;
+import kr.co.unipoint.asset.project.api.TradeDocumentPriceGaps;
 import kr.co.unipoint.asset.project.api.TradeLineAllocations;
 import kr.co.unipoint.asset.project.api.TradeLineAllocations.ReleasedAllocation;
 import kr.co.unipoint.asset.project.application.TradeDocumentUpdate.LineUpdate;
@@ -64,6 +65,7 @@ public class TradeDocumentService {
     private final PeriodClosings periodClosings;
     private final ObjectProvider<TradeLineAllocations> allocations;
     private final ObjectProvider<LinePriceLocks> priceLocks;
+    private final ObjectProvider<TradeDocumentPriceGaps> priceGaps;
     private final Clock clock;
 
     TradeDocumentService(
@@ -76,6 +78,7 @@ public class TradeDocumentService {
             PeriodClosings periodClosings,
             ObjectProvider<TradeLineAllocations> allocations,
             ObjectProvider<LinePriceLocks> priceLocks,
+            ObjectProvider<TradeDocumentPriceGaps> priceGaps,
             Clock clock) {
         this.documents = documents;
         this.changes = changes;
@@ -86,12 +89,19 @@ public class TradeDocumentService {
         this.periodClosings = periodClosings;
         this.allocations = allocations;
         this.priceLocks = priceLocks;
+        this.priceGaps = priceGaps;
         this.clock = clock;
     }
 
+    /** @param priceMissing true면 단가가 빠진 품목이 있는 문서만(RL9). 권한({@code COST_VIEW})은 컨트롤러가 본다 */
     @Transactional(readOnly = true)
-    public Page<TradeDocumentView> list(TradeDocumentFilter filter, Pageable pageable) {
-        return queries.findPage(filter, pageable);
+    public Page<TradeDocumentView> list(TradeDocumentFilter filter, boolean priceMissing, Pageable pageable) {
+        if (!priceMissing) {
+            return queries.findPage(filter, pageable);
+        }
+        TradeDocumentPriceGaps gaps = priceGaps.getIfAvailable();
+        return queries.findPage(
+                filter.withPriceMissing(gaps == null ? List.of() : gaps.documentsMissingPrice()), pageable);
     }
 
     /** 품목·잔량을 넣는다. 삭제된 문서도 준다. 없으면 404. */

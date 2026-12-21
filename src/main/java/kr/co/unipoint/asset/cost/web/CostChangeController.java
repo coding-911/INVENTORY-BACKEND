@@ -30,9 +30,10 @@ class CostChangeController {
     }
 
     /**
-     * 단가·부대비용·대여료·초기 재고 단가가 바뀐 기록. 바꾼 시각이 늦은 것부터.
+     * 단가·부대비용·대여료·초기 재고 단가·발주 없이 입고 단가가 바뀐 기록. 한 번에 한 대상을 바꾼 항목들이 한 건이다. 바꾼 시각이 늦은 것부터.
      *
-     * @param targetType {@code LINE_PRICE}·{@code EXTRA_COST}·{@code LOAN_FEE}·{@code OPENING_COST}
+     * @param targetType {@code LINE_PRICE}·{@code EXTRA_COST}·{@code LOAN_FEE}·{@code OPENING_COST}·{@code
+     *     UNPLANNED_RECEIPT_COST}
      * @param tradeDocumentId 그 문서 품목의 단가와 그 문서에 연결한 부대비용
      * @param projectId 그 프로젝트 문서 품목의 단가, 그 프로젝트의 부대비용, 그 프로젝트를 가리키는 대차의 대여료
      * @param changedFrom 바꾼 날 부터(한국 시간, 포함)
@@ -68,6 +69,7 @@ class CostChangeController {
         LINE_PRICE,
         EXTRA_COST,
         LOAN_FEE,
-        OPENING_COST
+        OPENING_COST,
+        UNPLANNED_RECEIPT_COST
     }
 }

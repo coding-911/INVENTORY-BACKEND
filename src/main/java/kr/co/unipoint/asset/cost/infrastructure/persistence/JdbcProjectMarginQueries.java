@@ -173,7 +173,7 @@ class JdbcProjectMarginQueries implements ProjectMarginQueries {
     }
 
     /**
-     * 값이 매겨져 들어온 자사 행은 마지막 것(업무 날짜 → 확정 순). 단가는 이동평균 장부와 같은 곳에서 읽는다: 발주 입고 = 발주 품목, 초기 재고 = 초기 재고 단가,
+     * 값이 매겨져 들어온 자사 행은 마지막 것(업무 날짜 → 확정 순). 단가는 이동평균 장부와 같은 곳에서 읽는다: 발주 입고 = 발주 품목, 초기 재고·발주 없이 입고 = 그 원장 행에 넣은 단가,
      * 매입 전환 = 전환 매입 문서의 같은 제품 품목(수량 가중 평균). 빌려 온 대차 품목은 그 장비를 받은 원장 행(차입 입고·임시 설치)이나 차입 직납 회차에서 찾는다.
      */
     @Override
@@ -188,12 +188,14 @@ class JdbcProjectMarginQueries implements ProjectMarginQueries {
                                    CASE t.transaction_type
                                        WHEN 'RECEIPT' THEN lp.unit_price_krw
                                        WHEN 'OPENING' THEN oc.unit_cost_krw
+                                       WHEN 'UNPLANNED_RECEIPT' THEN oc.unit_cost_krw
                                        ELSE cv.unit_price_krw
                                    END AS price
                             FROM inventory.ledger_entries e
                             JOIN inventory.stock_transactions t ON t.id = e.transaction_id
                             LEFT JOIN cost.line_prices lp ON t.transaction_type = 'RECEIPT' AND lp.trade_line_id = e.trade_line_id
-                            LEFT JOIN cost.opening_costs oc ON t.transaction_type = 'OPENING' AND oc.ledger_entry_id = e.id
+                            LEFT JOIN cost.opening_costs oc
+                              ON t.transaction_type IN ('OPENING', 'UNPLANNED_RECEIPT') AND oc.ledger_entry_id = e.id
                             LEFT JOIN LATERAL (
                                 SELECT sum(p.unit_price_krw * l.quantity) / nullif(sum(l.quantity), 0) AS unit_price_krw
                                 FROM project.trade_lines l
@@ -204,7 +206,7 @@ class JdbcProjectMarginQueries implements ProjectMarginQueries {
                                                         WHERE s.transaction_id = t.id AND s.method = 'CONVERT')
                             ) cv ON true
                             WHERE e.equipment_id = ids.id AND e.owner_type = 'OWN' AND e.quantity_delta > 0
-                              AND t.transaction_type IN ('RECEIPT', 'OPENING', 'OWNERSHIP_TRANSFER') AND
+                              AND t.transaction_type IN ('RECEIPT', 'OPENING', 'UNPLANNED_RECEIPT', 'OWNERSHIP_TRANSFER') AND
                         """ + VALID_ENTRY + """
                             ORDER BY e.business_date DESC, t.posted_at DESC
                             LIMIT 1
@@ -256,6 +258,7 @@ class JdbcProjectMarginQueries implements ProjectMarginQueries {
         return switch (transactionType) {
             case "RECEIPT" -> "SERIAL_RECEIPT";
             case "OPENING" -> "OPENING";
+            case "UNPLANNED_RECEIPT" -> "UNPLANNED_RECEIPT";
             default -> "LOAN_CONVERT";
         };
     }

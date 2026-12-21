@@ -125,6 +125,43 @@ class CostChangeApiTest {
                 .extractingPath("$.data.items[0].targetLabel")
                 .isEqualTo(code + " 1번 · " + productLabel);
         assertThat(lines).bodyJson().extractingPath("$.data.items[0].link.id").isEqualTo(document.toString());
+        assertThat(lines)
+                .bodyJson()
+                .extractingPath("$.data.items[0].fields[0].field")
+                .isEqualTo("unitPrice");
+        assertThat(lines)
+                .bodyJson()
+                .extractingPath("$.data.items[0].currencyAfter")
+                .isEqualTo("KRW");
+
+        // 한 번에 바꾼 항목들은 한 건이고, 금액이 어느 통화인지 함께 준다(CO10).
+        String usd = "QQA";
+        jdbc.sql("""
+                        INSERT INTO cost.currencies (code, name, minor_unit, is_active) VALUES (:code, '시험 통화', 2, true)
+                        ON CONFLICT (code) DO UPDATE SET is_active = true
+                        """).param("code", usd).update();
+        assertThat(patch(editor, "/api/v1/cost/trade-document/{id}/line-price", document, """
+                        {"lines":[{"tradeLineId":"%s","unitPrice":"3","currency":"%s","exchangeRate":"1400",
+                         "exchangeRateDate":"2026-12-01","version":0}],"reason":"외화로 정정"}
+                        """.formatted(line, usd)))
+                .hasStatus(HttpStatus.OK);
+        MvcTestResult grouped = fixtures.get(editor, CHANGES + "?targetType=LINE_PRICE&targetId=" + line);
+        assertThat(grouped).bodyJson().extractingPath("$.data.totalCount").isEqualTo(2);
+        List<String> fields = StockFixtures.read(grouped, "$.data.items[0].fields[*].field");
+        assertThat(fields).contains("unitPrice", "currency", "exchangeRate", "exchangeRateDate");
+        assertThat(grouped).bodyJson().extractingPath("$.data.items[0].reason").isEqualTo("외화로 정정");
+        assertThat(grouped)
+                .bodyJson()
+                .extractingPath("$.data.items[0].currencyBefore")
+                .isEqualTo("KRW");
+        assertThat(grouped)
+                .bodyJson()
+                .extractingPath("$.data.items[0].currencyAfter")
+                .isEqualTo(usd);
+        assertThat(grouped)
+                .bodyJson()
+                .extractingPath("$.data.items[1].currencyAfter")
+                .isEqualTo("KRW");
         assertThat(fixtures.get(editor, CHANGES + "?targetType=WRONG")).hasStatus(HttpStatus.BAD_REQUEST);
     }
 

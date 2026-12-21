@@ -18,7 +18,7 @@ import java.util.function.Predicate;
  * <ul>
  *   <li>나가는 물건은 그때 평균으로 나간다. 시리얼 장비는 그 장비가 단가를 아는 것인지로 고르고, 수량 제품은 나가는 자리의 단가 모르는 것부터 뺀다(원가를 지어내지
  *       않는다).
- *   <li>들어오는 물건의 단가: 발주 입고는 발주 품목 단가, 초기 재고는 초기 재고 단가, 매입 전환은 전환한 매입 품목 단가, 발주 외 입고는 모름, 재고 조정 증가는
+ *   <li>들어오는 물건의 단가: 발주 입고는 발주 품목 단가, 초기 재고·발주 없이 입고는 그 원장 행에 넣은 단가(없으면 모름), 매입 전환은 전환한 매입 품목 단가, 재고 조정 증가는
  *       그때 평균, 고객 반품·교체 회수는 나갈 때의 원가(장비는 그 장비, 수량은 그 매출 품목으로 나간 평균. 출고 기록이 없으면 직납 발주 단가).
  *   <li>그 밖의 처리(이동·검수 판정·수리·대여 출고·회수·현물 회수 등)는 같은 처리 묶음에서 나간 물건의 원가를 그대로 옮긴다. 같은 장비 → 같은 제품 → 다른 제품
  *       (승인된 동급 모델) 순으로 짝짓는다.
@@ -39,7 +39,7 @@ public final class MovingAverageBook {
      *
      * @param quantity 들어오면 +, 나가면 −
      * @param tradeLineId 원장 행의 거래 품목(출고·반품은 매출 품목, 차입 상환은 대차 품목)
-     * @param price 원화 단가. 발주 입고·초기 재고·매입 전환은 그 단가(없으면 모름), 고객 반품·교체 회수는 출고 기록이 없을 때 쓸 직납 발주 단가. 그 밖에는 쓰지
+     * @param price 원화 단가. 발주 입고·초기 재고·발주 없이 입고·매입 전환은 그 단가(없으면 모름), 고객 반품·교체 회수는 출고 기록이 없을 때 쓸 직납 발주 단가. 그 밖에는 쓰지
      *     않는다
      */
     public record Movement(
@@ -133,8 +133,8 @@ public final class MovingAverageBook {
 
     private void bringIn(Movement in, List<Unit> carried) {
         List<Part> parts = switch (in.transactionType()) {
-            case "OPENING", "RECEIPT", "OWNERSHIP_TRANSFER" -> List.of(new Part(in.quantity(), in.price()));
-            case "UNPLANNED_RECEIPT" -> List.of(new Part(in.quantity(), null));
+            case "OPENING", "RECEIPT", "OWNERSHIP_TRANSFER", "UNPLANNED_RECEIPT" ->
+                List.of(new Part(in.quantity(), in.price()));
             case "ADJUSTMENT" -> List.of(new Part(in.quantity(), average(in.productId())));
             case "CUSTOMER_RETURN", "EXCHANGE" -> List.of(new Part(in.quantity(), returnedCost(in)));
             default -> fromCarried(in, carried);

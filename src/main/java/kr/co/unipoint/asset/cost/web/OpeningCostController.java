@@ -2,11 +2,12 @@ package kr.co.unipoint.asset.cost.web;
 
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.UUID;
 import kr.co.unipoint.asset.common.api.ApiResponse;
 import kr.co.unipoint.asset.common.api.PageResponse;
-import kr.co.unipoint.asset.cost.application.OpeningCostChange;
 import kr.co.unipoint.asset.cost.application.OpeningCostFilter;
 import kr.co.unipoint.asset.cost.application.OpeningCostService;
+import kr.co.unipoint.asset.cost.domain.OpeningCostKind;
 import kr.co.unipoint.asset.cost.web.request.OpeningCostRequest;
 import kr.co.unipoint.asset.cost.web.response.CostResponseMapper;
 import kr.co.unipoint.asset.cost.web.response.OpeningCostResponse;
@@ -43,6 +44,7 @@ class OpeningCostController {
      *
      * @param keyword Item Code·제품명·시리얼에 들어간 글자
      * @param missing true면 단가가 없는 행만
+     * @param transactionId 이 처리 묶음의 행만
      * @param pageable 정렬은 받지 않는다
      */
     @GetMapping
@@ -50,9 +52,11 @@ class OpeningCostController {
     ApiResponse<PageResponse<OpeningCostResponse>> list(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Boolean missing,
+            @RequestParam(required = false) UUID transactionId,
             @ParameterObject Pageable pageable) {
         return ApiResponse.ok(PageResponse.from(
-                service.list(new OpeningCostFilter(keyword, missing), pageable).map(mapper::toResponse)));
+                service.list(OpeningCostKind.OPENING, new OpeningCostFilter(keyword, missing, transactionId), pageable)
+                        .map(mapper::toResponse)));
     }
 
     /**
@@ -63,20 +67,7 @@ class OpeningCostController {
     @PreAuthorize("hasAuthority('STOCK_ADJUST') and hasAuthority('COST_EDIT')")
     ApiResponse<List<OpeningCostResponse>> change(
             @AuthenticationPrincipal LoginUser user, @Valid @RequestBody OpeningCostRequest request) {
-        return ApiResponse.ok(mapper.toOpeningResponses(service.change(
-                request.lines().stream()
-                        .map(line -> new OpeningCostChange(
-                                line.ledgerEntryId(),
-                                line.unitCost(),
-                                line.currency(),
-                                line.exchangeRate(),
-                                line.exchangeRateDate(),
-                                line.note(),
-                                line.attributionBasis(),
-                                line.attributionDate(),
-                                line.version()))
-                        .toList(),
-                request.reason(),
-                user.id())));
+        return ApiResponse.ok(mapper.toOpeningResponses(
+                service.change(OpeningCostKind.OPENING, request.changes(), request.reason(), user.id())));
     }
 }
