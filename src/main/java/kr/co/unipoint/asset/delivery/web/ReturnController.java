@@ -141,8 +141,7 @@ class ReturnController {
             CustomerReturnRequest.CustomerReturnLine line = request.lines().get(i);
             String field = "lines[" + i + "]";
             if ((line.equipmentId() == null) == (line.deliveryLineId() == null)) {
-                throw BusinessException.invalidField(
-                        field, "ONE_OF", "장비(equipmentId) 또는 납품 품목(deliveryLineId) 중 하나를 고릅니다");
+                throw BusinessException.invalidField(field, "ONE_OF", "장비 또는 납품 품목 중 하나를 고릅니다");
             }
             if (line.equipmentId() != null) {
                 if (line.quantity() != null && line.quantity() != 1) {
@@ -163,10 +162,7 @@ class ReturnController {
     private static SupplierReturnCommand command(SupplierReturnRequest request) {
         boolean document = request.purchaseDocumentId() != null;
         if (document == (request.unplannedReceiptId() != null)) {
-            throw BusinessException.invalidField(
-                    "purchaseDocumentId",
-                    "ONE_OF",
-                    "매입 문서(purchaseDocumentId) 또는 발주 외 입고(unplannedReceiptId) 중 하나를 고릅니다");
+            throw BusinessException.invalidField("purchaseDocumentId", "ONE_OF", "발주서·선발주 또는 발주 없이 입고한 처리 중 하나를 고릅니다");
         }
         List<SupplierReturnCommand.Line> lines = new ArrayList<>();
         for (int i = 0; i < request.lines().size(); i++) {

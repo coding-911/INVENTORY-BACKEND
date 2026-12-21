@@ -376,7 +376,7 @@ class InventoryReturns {
                     .findForUpdate(request.sourceId())
                     .filter(t -> t.transactionType() == TransactionType.UNPLANNED_RECEIPT && t.posted())
                     .orElseThrow(() ->
-                            BusinessException.invalidField("unplannedReceiptId", "NOT_FOUND", "발주 외 입고 처리가 아닙니다"));
+                            BusinessException.invalidField("unplannedReceiptId", "NOT_FOUND", "발주 없이 입고한 처리가 아닙니다"));
             supplierId = source.counterpartyPartnerId();
             referenceNo = source.transactionNo();
         }

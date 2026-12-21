@@ -230,7 +230,7 @@
 | source_type | varchar(30) | Y |  | 요청한 업무 출처. TRADE_LINE, DELIVERY, LOAN, STOCK_COUNT 등. 재고 조정은 STOCK_COUNT(실사 건) 또는 STOCK_TRANSACTION(마감된 달의 원래 처리 묶음) 중 하나 (확정 사항 #63). 수리 입고는 STOCK_TRANSACTION(원래 수리 출고 또는 수리처 초기 재고 묶음, 선택). inventory는 출처 모듈을 직접 참조하지 않는다 |
 | source_id | uuid | Y |  | 출처 행 ID. 인덱스(업무 기록이 만든 처리 찾기, V35) |
 | counterparty_partner_id | uuid | Y | FK partners | 기존 counterparty(텍스트)를 거래처 참조로 변경 |
-| reason_code | varchar(30) | Y |  | 해당 유형에서 필수. 발주 외 입고: OVER_RECEIPT, MIS_SHIPMENT, FREE_REPLACEMENT, SAMPLE, PRE_CUTOVER_RETURN, OTHER. 재고 조정: COUNT_DIFF(실사 차이), ERROR_CORRECTION(마감된 달 오류 조정). 그 밖: DISPOSAL 등 |
+| reason_code | varchar(30) | Y |  | 해당 유형에서 필수. 발주 없이 입고: OVER_RECEIPT, MIS_SHIPMENT, FREE_REPLACEMENT, SAMPLE, PRE_CUTOVER_RETURN, OTHER. 재고 조정: COUNT_DIFF(실사 차이), ERROR_CORRECTION(마감된 달 오류 조정). 그 밖: DISPOSAL 등 |
 | reason | text | Y |  | 상세 사유 |
 | reference_no | varchar(100) | Y |  | 외부 문서번호 |
 | approved_by / approved_at | uuid / timestamptz | Y |  | 승인(`APPROVE`)이 필요한 유형(폐기, 대여 출고, 실사 조정, 마감 예외) |
@@ -259,7 +259,7 @@
 | equipment_id | uuid | Y | FK equipment | 시리얼 장비 처리 시 필수. 기존 serial_no 대체 |
 | pair_id | uuid | Y |  | 이동·상태 변경·소유 전환처럼 한 쌍인 행 묶음 (기존 movement_pair_id) |
 | reversal_of_entry_id | uuid | Y | FK 자기 자신, UNIQUE | 한 행은 한 번만 취소. 취소 행 자체는 취소 불가 (트랜잭션 검증) |
-| trade_line_id | uuid | Y |  | 입고·출고가 연결된 거래 품목 (조회용 참조). 발주 처리 수량에는 입고·공급사 반품·오류 조정(과 그 취소·정정) 행만 들어간다. 발주 외 입고와 그 공급사 반품 행에는 적지 않고, 원 발주 참조는 처리 묶음의 source로 남긴다 (#82) |
+| trade_line_id | uuid | Y |  | 입고·출고가 연결된 거래 품목 (조회용 참조). 발주 처리 수량에는 입고·공급사 반품·오류 조정(과 그 취소·정정) 행만 들어간다. 발주 없이 입고와 그 공급사 반품 행에는 적지 않고, 원 발주 참조는 처리 묶음의 source로 남긴다 (#82) |
 | loan_line_id | uuid | Y |  | 차입 받기·대여 출고·대차에 연결한 초기 재고 행이 가리키는 대차 품목 (참조). 처리 취소가 그 품목의 받은·내보낸 수량(moved_quantity)을 되돌린다 (#89) |
 | lot_no | varchar(50) | Y |  |  |
 | item_code_snapshot | varchar(50) | N |  | 처리 당시 Item Code |
@@ -395,7 +395,7 @@ CHECK (opening_fulfilled_quantity + fulfilled_quantity + closed_quantity \<= qua
 
 | 컬럼 | 설명 |
 |---|---|
-| id, document_id, line_id Y, field_name, old_value text, new_value text, reason Y, changed_by, changed_at | 확정 문서의 모든 수정 기록 (누가·언제·무엇을·이전 값→새 값). 대체품 수락 시 품목 변경, 발주 증액, 문서 삭제·복구도 여기 남음 |
+| id, document_id, line_id Y, field_name, old_value text, new_value text, reason Y, changed_by, changed_at | 확정 문서의 모든 수정 기록 (누가·언제·무엇을·이전 값→새 값). 대체품 수락 시 품목 변경, 발주 증액, 문서 삭제·되살리기도 여기 남음 |
 
 ### 5.7 allocation.allocations / allocation_events — 배정
 
@@ -451,7 +451,7 @@ CHECK (opening_fulfilled_quantity + fulfilled_quantity + closed_quantity \<= qua
 |---|---|---|
 | loan_lines | id, loan_id FK, line_no, product_id, quantity CHECK > 0, moved_quantity 기본 0 (받은(차입)·내보낸(대여) 수량, CHECK 0 ≤ moved ≤ quantity, #89, 2026-11-23 추가), settled_quantity 기본 0, equipment_id Y, note, deleted_at·deleted_by Y(문서 수정으로 뺀 줄, 변경 이력이 가리켜 지우지 않음). UNIQUE (loan_id, line_no). CHECK (settled_quantity \<= quantity), CHECK (settled_quantity \<= moved_quantity) | 차입 잔량·대여 잔량 = quantity − settled_quantity. settled_quantity = 확정된 정산 기록 합계(점검 C13). 받거나 내보낸 것만 정산한다(점검 C15). 정산한 실제 제품 칸(settled_product_id)은 2026-11-23 loan_settlements로 옮김 |
 | loan_settlements (2026-11-23 추가) | id, loan_line_id FK, settled_date, method CHECK IN ('IN_KIND','CONVERT','RETURN_ORIGINAL'), quantity CHECK > 0, settled_product_id FK products, equipment_id Y FK, status CHECK IN ('PENDING_APPROVAL','POSTED','REJECTED','CANCELLED') 기본 POSTED, transaction_id Y FK stock_transactions, trade_document_id Y FK trade_documents, note, cancel_reason Y, [AUD]. CHECK (CONVERT면 trade_document_id 필수, 장비가 있으면 수량 1) | 대차 정산 기록. 정산할 때마다 한 줄이라 나눠서 정산할 수 있다. settled_product_id는 실제로 주고받은 제품(같은 모델이면 대차 품목과 같음). 동급 모델이면 PENDING_APPROVAL로 만들고 `APPROVE` 권한자가 승인하면 POSTED, 반려하면 REJECTED (#40, review_requests). 재고가 움직이면 그 처리 묶음, 전환이면 그 거래 문서를 연결(이미 내보낸 것의 전환은 처리 묶음 없음). 그 처리 묶음을 취소하거나, 처리 묶음 없는 정산을 정산 취소로 취소하면(cancel_reason) CANCELLED. 원장 줄은 대차 품목을 가리키지 않는다(받은·내보낸 수량과 섞이지 않게) |
-| loan_document_changes | id, loan_id FK, line_id FK Y, field_name, old_value Y, new_value Y, reason, changed_by, changed_at | 대차 문서 변경 이력. trade_document_changes와 같은 일반형. 정산 방식(#42)·기한(#72) 등 바뀐 항목마다 한 줄. 문서 삭제·복구도 여기 남음. 2026-11-03 loan_method_changes에서 바꿈 |
+| loan_document_changes | id, loan_id FK, line_id FK Y, field_name, old_value Y, new_value Y, reason, changed_by, changed_at | 대차 문서 변경 이력. trade_document_changes와 같은 일반형. 정산 방식(#42)·기한(#72) 등 바뀐 항목마다 한 줄. 문서 삭제·되살리기도 여기 남음. 2026-11-03 loan_method_changes에서 바꿈 |
 
 ### 5.10 cost — 금액 (권한 분리 스키마)
 
@@ -478,7 +478,7 @@ CHECK (opening_fulfilled_quantity + fulfilled_quantity + closed_quantity \<= qua
 
 | 테이블 | 컬럼 | 설명 |
 |---|---|---|
-| files | id, target_type CHECK IN ('TRADE_DOCUMENT'), target_id, original_name, content_type CHECK IN ('application/pdf','image/jpeg','image/png'), storage_key UNIQUE, content_hash varchar(64), size_bytes CHECK (0 \< size_bytes ≤ 20971520), uploaded_by, uploaded_at, note Y, [DEL]. INDEX (target_type, target_id), INDEX (content_hash) | 거래 문서에 붙이는 증빙 파일(#104). 문서 내용은 사람이 직접 입력하고, 파일은 증빙으로만 남는다. 문서 하나에 여러 개. 첨부 대상은 종류+ID(다형 참조, FK 없음)라 나중에 납품·대차 등에 붙일 때는 CHECK 목록만 늘린다. 올릴 때마다 별도 행·별도 파일로 저장하고(내용이 같아도 공유하지 않음), content_hash는 같은 내용 경고(#77)에만 쓴다. 떼면 소프트 삭제, 디스크 파일은 영구 보관. storage_key는 최상위 폴더 기준 상대 경로 `trade-document/2026/11/{id}.pdf` |
+| files | id, target_type CHECK IN ('TRADE_DOCUMENT'), target_id, original_name, content_type CHECK IN ('application/pdf','image/jpeg','image/png'), storage_key UNIQUE, content_hash varchar(64), size_bytes CHECK (0 \< size_bytes ≤ 20971520), uploaded_by, uploaded_at, note Y, [DEL]. INDEX (target_type, target_id), INDEX (content_hash) | 거래 문서에 붙이는 증빙 파일(#104). 문서 내용은 사람이 직접 입력하고, 파일은 증빙으로만 남는다. 문서 하나에 여러 개. 첨부 대상은 종류+ID(다형 참조, FK 없음)라 나중에 납품·대차 등에 붙일 때는 CHECK 목록만 늘린다. 올릴 때마다 별도 행·별도 파일로 저장하고(내용이 같아도 공유하지 않음), content_hash는 같은 내용 경고(#77)에만 쓴다. 삭제하면 소프트 삭제, 디스크 파일은 영구 보관. storage_key는 최상위 폴더 기준 상대 경로 `trade-document/2026/11/{id}.pdf` |
 
 PDF 읽기(import_jobs: 추출 결과 확인 후 작성 중 문서로 저장)는 보류했다(2026-11-24). 다시 하게 되면 이 테이블에 파일을 올리고 작업 테이블을 더한다.
 
@@ -502,7 +502,7 @@ PDF 읽기(import_jobs: 추출 결과 확인 후 작성 중 문서로 저장)는
 | notifications | id, recipient_user_id, notification_type CHECK IN ('REVIEW_REQUESTED','REVIEW_REJECTED','REVIEW_APPROVED','INTEGRITY_ALERT','ALLOCATION_RELEASED','WARRANTY_EXPIRING','ATTACHMENT_MISSING')(REVIEW_APPROVED는 V42), title, message Y, target_type Y, target_id Y, created_at, read_at Y. INDEX (recipient_user_id, read_at), INDEX target_id(V42) | 알림. 승인·확인 요청이 생기면 고른 승인자에게(REVIEW_REQUESTED, 요청이 처리되거나 닫히면 읽음으로 바뀜), 승인하면(REVIEW_APPROVED)·반려하면(REVIEW_REJECTED) 요청자에게(실사 차이는 실사 담당자에게도, #61), 정합성 점검에서 어긋난 것이 나오거나 첨부 파일이 디스크에 없으면 `AUDIT_VIEW` 권한자마다 한 줄(INTEGRITY_ALERT, O5), 보증 만료 30일 전이면 `STOCK_OPERATE` 권한자마다 한 줄(WARRANTY_EXPIRING, #95) |
 | integrity_check_results | id, check_code (C1~C16), target_type, target_key varchar(200), detail jsonb, first_found_at, last_found_at, resolved_at Y. 부분 유니크 (check_code, target_type, target_key) WHERE resolved_at IS NULL | 정합성 점검 결과. 어긋남을 찾으면 행을 만들고(이미 열린 행이 있으면 last_found_at만 갱신), 다음 점검에서 다시 나오지 않으면 resolved_at을 채운다. 열린 행이 있으면 월 마감 차단 (O5). 대상 키는 재고 키처럼 여러 값일 수 있어 문자열로 둔다 |
 
-- review_requests의 대상(느슨한 참조, 외래 키 없음): 폐기 → stock_transactions(DRAFT), 대여 출고 → loan_documents, 동급 정산 → loan_documents(문서마다 대기 하나, 요청은 `pending_settlement`, 기록은 승인 대기 정산 기록), 실사 차이 → stock_counts, 발주 외 입고 → stock_transactions, 시리얼 수정 → equipment_events, 기한 변경 → loan_document_changes.
+- review_requests의 대상(느슨한 참조, 외래 키 없음): 폐기 → stock_transactions(DRAFT), 대여 출고 → loan_documents, 동급 정산 → loan_documents(문서마다 대기 하나, 요청은 `pending_settlement`, 기록은 승인 대기 정산 기록), 실사 차이 → stock_counts, 발주 없이 입고 → stock_transactions, 시리얼 수정 → equipment_events, 기한 변경 → loan_document_changes.
 - 반려하면 대상은 바꾸지 않는다(#61). 실사 차이를 반려하면 실사가 세기 단계(IN_PROGRESS)로 돌아간다.
 - 대상 테이블의 approved_by·approved_at(stock_transactions, loan_documents, stock_counts)은 그대로 두고 승인 결과를 빨리 보는 용도로 쓴다. 승인·반려의 원본 기록은 review_requests다.
 - 미확인 시리얼 장비(#60)는 요청을 만들지 않고 equipment.serial_status로 목록을 만든다. 번호를 채우면 저절로 빠진다.

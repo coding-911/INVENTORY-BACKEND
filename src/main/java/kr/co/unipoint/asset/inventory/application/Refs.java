@@ -44,6 +44,9 @@ public final class Refs {
      */
     public record ReversedBy(UUID transactionId, int lineNo) {}
 
+    /** 이 처리를 정정해 다시 기록한 처리. */
+    public record CorrectedBy(UUID transactionId, String transactionNo) {}
+
     public record ProjectRef(UUID id, String projectCode, String projectName) {}
 
     /**

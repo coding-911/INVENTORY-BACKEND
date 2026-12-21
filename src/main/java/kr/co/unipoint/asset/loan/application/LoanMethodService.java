@@ -91,7 +91,7 @@ public class LoanMethodService {
         boolean borrowed = document.direction() == LoanDirection.IN;
         boolean installedOut = borrowed && from == SettlementMethod.RETURN_ORIGINAL;
         if (!change.lines().isEmpty() && !installedOut) {
-            throw BusinessException.invalidField("lines", "NOT_ALLOWED", "임시 설치 납품 전환은 ③ 차입을 ①②로 바꿀 때만 합니다");
+            throw BusinessException.invalidField("lines", "NOT_ALLOWED", "임시 설치 납품 전환은 원물 반환 차입을 현물·거래 전환으로 바꿀 때만 합니다");
         }
         if (borrowed && from == SettlementMethod.IN_KIND) {
             int allocations = movements.activeRepayAllocations(id);
@@ -160,7 +160,7 @@ public class LoanMethodService {
         if (movements.hasDirectDelivery(document.id())) {
             throw new BusinessException(
                     ErrorCode.LOAN_NO_PERMANENT_DELIVERY,
-                    "차입 직납한 대차는 원물 반환(③)으로 바꿀 수 없습니다",
+                    "차입 직납한 대차는 원물 반환으로 바꿀 수 없습니다",
                     "INV-40",
                     Map.of("loanId", document.id()));
         }
@@ -197,7 +197,7 @@ public class LoanMethodService {
                 throw BusinessException.invalidField("businessDate", "REQUIRED", "납품 날짜를 넣습니다");
             }
             if (change.tradeDocumentId() == null) {
-                throw BusinessException.invalidField("tradeDocumentId", "REQUIRED", "매출 문서를 고릅니다");
+                throw BusinessException.invalidField("tradeDocumentId", "REQUIRED", "매출서를 고릅니다");
             }
         }
     }

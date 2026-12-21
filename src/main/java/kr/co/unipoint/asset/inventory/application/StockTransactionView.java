@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import kr.co.unipoint.asset.admin.api.ReviewSummary;
+import kr.co.unipoint.asset.inventory.application.Refs.CorrectedBy;
 import kr.co.unipoint.asset.inventory.application.Refs.PartnerRef;
 import kr.co.unipoint.asset.inventory.application.Refs.ReleasedAllocationRef;
 import kr.co.unipoint.asset.inventory.application.Refs.ReversedBy;
@@ -20,6 +21,7 @@ import kr.co.unipoint.asset.inventory.domain.TransactionType;
  * @param source 업무 기록에서 만든 처리면 그 기록. 아니면 null
  * @param lines 상세 조회에서만. 목록에서는 null
  * @param reversedBy 이 묶음의 줄을 취소한 처리. 없으면 빈 목록
+ * @param correctedBy 이 묶음을 정정해 다시 기록한 처리. 정정하지 않았으면 null. 정정 때 생긴 취소 묶음에는 상세 조회에서만 넣는다
  * @param releasedAllocations 이 처리가 자동으로 푼 배정(#88, INV-81). 상세 조회에서만. 목록에서는 null
  * @param reviews 이 묶음의 승인·확인 요청(폐기 승인·발주 외 입고 확인, 종류마다 가장 최근 것). 상세 조회에서만. 목록에서는 null
  */
@@ -42,6 +44,7 @@ public record StockTransactionView(
         OffsetDateTime createdAt,
         List<LedgerLineView> lines,
         List<ReversedBy> reversedBy,
+        CorrectedBy correctedBy,
         List<ReleasedAllocationRef> releasedAllocations,
         List<ReviewSummary> reviews) {
 
@@ -66,6 +69,7 @@ public record StockTransactionView(
                 createdAt,
                 value.stream().map(line -> line.withSerial(serials)).toList(),
                 reversedBy,
+                correctedBy,
                 releasedAllocations,
                 reviews);
     }
@@ -91,6 +95,7 @@ public record StockTransactionView(
                 createdAt,
                 lines,
                 reversedBy,
+                correctedBy,
                 List.copyOf(value),
                 reviews);
     }
@@ -116,6 +121,7 @@ public record StockTransactionView(
                 createdAt,
                 lines,
                 reversedBy,
+                correctedBy,
                 releasedAllocations,
                 List.copyOf(value));
     }

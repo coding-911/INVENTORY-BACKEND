@@ -18,6 +18,7 @@ import kr.co.unipoint.asset.inventory.api.StockCondition;
 import kr.co.unipoint.asset.inventory.application.CutoverView;
 import kr.co.unipoint.asset.inventory.application.InventoryQueries;
 import kr.co.unipoint.asset.inventory.application.LedgerLineView;
+import kr.co.unipoint.asset.inventory.application.Refs.CorrectedBy;
 import kr.co.unipoint.asset.inventory.application.Refs.EquipmentRef;
 import kr.co.unipoint.asset.inventory.application.Refs.LocationRef;
 import kr.co.unipoint.asset.inventory.application.Refs.PartnerRef;
@@ -94,8 +95,11 @@ class JdbcInventoryQueries implements InventoryQueries {
             SELECT t.id, t.transaction_no, t.transaction_type, t.business_date, t.status, t.reason_code, t.reason,
                    t.reference_no, t.counterparty_partner_id, cp.partner_name AS cp_name, t.source_type, t.source_id,
                    t.related_transaction_id, t.approved_by, au.name AS approved_by_name, t.approved_at, t.note,
-                   t.created_by, cu.name AS created_by_name, t.created_at
+                   t.created_by, cu.name AS created_by_name, t.created_at, t.request_id
             """;
+
+    /** 정정 때 생긴 취소 묶음의 중복 요청 키 끝. 앞부분이 다시 기록한 묶음의 키다({@code ReversalService#correct}). */
+    private static final String CORRECTION_REVERSAL_SUFFIX = ":reversal";
 
     private static final String TRANSACTION_FROM = """
             FROM inventory.stock_transactions t
@@ -378,21 +382,29 @@ class JdbcInventoryQueries implements InventoryQueries {
                 .param("offset", pageable.getOffset())
                 .query((rs, n) -> transaction(rs, null, List.of()))
                 .list();
-        Map<UUID, List<ReversedBy>> reversed =
-                reversedBy(items.stream().map(StockTransactionView::id).toList());
+        List<UUID> ids = items.stream().map(StockTransactionView::id).toList();
+        Map<UUID, List<ReversedBy>> reversed = reversedBy(ids);
+        Map<UUID, CorrectedBy> corrected = correctedBy(ids);
         items = items.stream()
-                .map(t -> withReversed(t, reversed.getOrDefault(t.id(), List.of())))
+                .map(t -> withReversed(t, reversed.getOrDefault(t.id(), List.of()), corrected.get(t.id())))
                 .toList();
         return new PageImpl<>(items, pageable, total);
     }
 
     @Override
     public Optional<StockTransactionView> findTransaction(UUID id) {
+        record Found(StockTransactionView transaction, String requestId) {}
         return jdbc.sql(TRANSACTION_COLUMNS + TRANSACTION_FROM + "AND t.id = :id")
                 .param("id", id)
-                .query((rs, n) -> transaction(rs, List.of(), List.of()))
+                .query((rs, n) -> new Found(transaction(rs, List.of(), List.of()), rs.getString("request_id")))
                 .optional()
-                .map(t -> withReversed(t, reversedBy(List.of(id)).getOrDefault(id, List.of())));
+                .map(found -> {
+                    StockTransactionView t = found.transaction();
+                    CorrectedBy corrected = t.transactionType() == TransactionType.REVERSAL
+                            ? correctionWith(t.relatedTransactionId(), found.requestId())
+                            : correctedBy(List.of(id)).get(id);
+                    return withReversed(t, reversedBy(List.of(id)).getOrDefault(id, List.of()), corrected);
+                });
     }
 
     @Override
@@ -448,7 +460,10 @@ class JdbcInventoryQueries implements InventoryQueries {
                         + """
                         , t.transaction_no, t.transaction_type, t.business_date AS t_business_date, t.status,
                           (SELECT r.transaction_id FROM inventory.ledger_entries r WHERE r.reversal_of_entry_id = e.id
-                           ORDER BY r.id LIMIT 1) AS reversed_by
+                           ORDER BY r.id LIMIT 1) AS reversed_by,
+                          (SELECT c.id FROM inventory.stock_transactions c
+                           WHERE c.related_transaction_id = t.id AND c.transaction_type <> 'REVERSAL'
+                           ORDER BY c.id DESC LIMIT 1) AS corrected_by
                         """
                         + LINE_FROM
                         + "JOIN inventory.stock_transactions t ON t.id = e.transaction_id\nWHERE TRUE\n"
@@ -466,7 +481,8 @@ class JdbcInventoryQueries implements InventoryQueries {
                                 rs.getObject("t_business_date", LocalDate.class),
                                 rs.getString("status")),
                         line(rs),
-                        rs.getObject("reversed_by", UUID.class)))
+                        rs.getObject("reversed_by", UUID.class),
+                        rs.getObject("corrected_by", UUID.class)))
                 .list();
         return new PageImpl<>(items, pageable, total);
     }
@@ -544,7 +560,54 @@ class JdbcInventoryQueries implements InventoryQueries {
         return result;
     }
 
-    private static StockTransactionView withReversed(StockTransactionView t, List<ReversedBy> reversed) {
+    /**
+     * 묶음 id → 그 묶음을 정정해 다시 기록한 처리. 원래 묶음을 가리키는 묶음은 취소 묶음(REVERSAL)과 정정으로 다시 기록한 묶음뿐이다({@code
+     * StockTransaction#correctionOf}).
+     */
+    private Map<UUID, CorrectedBy> correctedBy(List<UUID> transactionIds) {
+        Map<UUID, CorrectedBy> result = new HashMap<>();
+        if (transactionIds.isEmpty()) {
+            return result;
+        }
+        jdbc.sql("""
+                        SELECT c.related_transaction_id, c.id, c.transaction_no
+                        FROM inventory.stock_transactions c
+                        WHERE c.related_transaction_id IN (:ids) AND c.transaction_type <> 'REVERSAL'
+                        ORDER BY c.id
+                        """)
+                .param("ids", transactionIds)
+                .query((rs, n) -> {
+                    result.put(
+                            rs.getObject("related_transaction_id", UUID.class),
+                            new CorrectedBy(rs.getObject("id", UUID.class), rs.getString("transaction_no")));
+                    return null;
+                })
+                .list();
+        return result;
+    }
+
+    /** 취소 묶음이 정정 때 생긴 것이면 같은 요청으로 다시 기록한 처리. 그냥 취소한 묶음이면 null. */
+    private CorrectedBy correctionWith(UUID originalId, String reversalRequestId) {
+        if (originalId == null || !reversalRequestId.endsWith(CORRECTION_REVERSAL_SUFFIX)) {
+            return null;
+        }
+        String requestId =
+                reversalRequestId.substring(0, reversalRequestId.length() - CORRECTION_REVERSAL_SUFFIX.length());
+        return jdbc.sql("""
+                        SELECT c.id, c.transaction_no
+                        FROM inventory.stock_transactions c
+                        WHERE c.request_id = :requestId AND c.related_transaction_id = :originalId
+                          AND c.transaction_type <> 'REVERSAL'
+                        """)
+                .param("requestId", requestId)
+                .param("originalId", originalId)
+                .query((rs, n) -> new CorrectedBy(rs.getObject("id", UUID.class), rs.getString("transaction_no")))
+                .optional()
+                .orElse(null);
+    }
+
+    private static StockTransactionView withReversed(
+            StockTransactionView t, List<ReversedBy> reversed, CorrectedBy corrected) {
         return new StockTransactionView(
                 t.id(),
                 t.transactionNo(),
@@ -564,6 +627,7 @@ class JdbcInventoryQueries implements InventoryQueries {
                 t.createdAt(),
                 t.lines(),
                 List.copyOf(reversed),
+                corrected,
                 null,
                 null);
     }
@@ -590,6 +654,7 @@ class JdbcInventoryQueries implements InventoryQueries {
                 seoul(rs.getObject("created_at", OffsetDateTime.class)),
                 lines,
                 reversed,
+                null,
                 null,
                 null);
     }

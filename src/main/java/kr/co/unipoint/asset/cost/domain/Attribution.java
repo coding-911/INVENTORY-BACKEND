@@ -18,8 +18,7 @@ public final class Attribution {
             throw BusinessException.invalidField(field + "attributionDate", "REQUIRED", "직접 정하면 귀속일을 넣어 주세요");
         }
         if (!manual && attributionDate != null) {
-            throw BusinessException.invalidField(
-                    field + "attributionDate", "NOT_ALLOWED", "귀속일은 귀속 기준이 직접(MANUAL)일 때만 넣습니다");
+            throw BusinessException.invalidField(field + "attributionDate", "NOT_ALLOWED", "귀속일은 귀속 기준이 직접일 때만 넣습니다");
         }
     }
 }
