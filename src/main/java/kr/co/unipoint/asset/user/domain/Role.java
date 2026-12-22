@@ -128,6 +128,11 @@ public class Role {
         return code;
     }
 
+    /** 권한 코드를 코드 순으로 쉼표로 잇는다(변경 이력 값). 권한이 없으면 빈 문자열. */
+    public String permissionList() {
+        return String.join(",", new java.util.TreeSet<>(permissions));
+    }
+
     /** R3: 금액 수정에는 금액 보기가 함께 있어야 한다. */
     private static Set<String> codes(Collection<Permission> permissions) {
         Set<String> codes = new HashSet<>();

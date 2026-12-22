@@ -69,7 +69,7 @@
 
 | 스키마 | 테이블 | 모듈 | 단계 |
 |---|---|---|---|
-| auth | users, permissions, roles, role_permissions, spring_session, spring_session_attributes | user | 1 |
+| auth | users, permissions, roles, role_permissions, user_changes, role_changes, spring_session, spring_session_attributes | user | 1 |
 | product | product_categories, products, product_changes, bundles, bundle_components | product | 1 |
 | warehouse | warehouses, locations | warehouse | 1 |
 | partner | partners, partner_roles, contacts | partner | 1 |
@@ -117,6 +117,13 @@
 - 역할 삭제는 소프트 삭제다(#102). 그 역할인 계정(삭제된 계정 제외)이 있으면 지울 수 없다.
 - 관리자 역할 판별은 code `ADMIN`으로 한다(따로 표시 컬럼을 두지 않는다. 잠그는 역할이 하나뿐이다).
 - V5 마이그레이션(2026-11-26)이 예전 계정을 옮긴다: 관리자 → ADMIN, 입력자 → 금액 권한에 따라 OPERATOR_BASIC·OPERATOR_COST_VIEW·OPERATOR_COST_EDIT, 조회자 → USER_BASIC 또는 금액 권한이 있으면 USER_COST_VIEW, 역할 없음 → USER_BASIC. 역할이 여럿이면 가장 큰 것.
+
+### 3.2.0 auth.user_changes / role_changes — 계정·역할 변경 이력 (V46)
+
+| 테이블 | 컬럼 | 설명 |
+|---|---|---|
+| user_changes | id uuid PK, user_id FK users, field_name varchar(50), old_value Y, new_value Y, changed_by uuid, changed_at timestamptz | 계정의 역할 배정(`roleId`, 값은 역할 id)·사용 여부(`isActive`). 인덱스 `ix_user_changes_user_id` |
+| role_changes | id uuid PK, role_id FK roles, field_name varchar(50), old_value Y, new_value Y, changed_by uuid, changed_at timestamptz | 역할의 권한(`permissions`, 권한 코드를 정렬해 쉼표로 이은 목록). 인덱스 `ix_role_changes_role_id` |
 
 ### 3.2.1 auth.spring_session / spring_session_attributes — 로그인 세션 (2026-11-25, `oauth2_authorization`을 바꿈)
 

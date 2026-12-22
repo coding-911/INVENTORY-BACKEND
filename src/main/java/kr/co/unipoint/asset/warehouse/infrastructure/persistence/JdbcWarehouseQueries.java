@@ -40,7 +40,9 @@ class JdbcWarehouseQueries implements WarehouseQueries {
 
     private static final String WAREHOUSE_COLUMNS = """
             SELECT w.id, w.warehouse_code, w.warehouse_name, w.address, w.is_active, w.note,
-                   w.created_at, w.updated_at, w.version
+                   w.created_at, w.updated_at, w.version,
+                   EXISTS (SELECT 1 FROM warehouse.locations l
+                           WHERE l.warehouse_id = w.id AND l.deleted_at IS NULL) AS has_locations
             FROM warehouse.warehouses w
             WHERE w.deleted_at IS NULL
             """;
@@ -187,7 +189,8 @@ class JdbcWarehouseQueries implements WarehouseQueries {
                 rs.getString("note"),
                 seoul(rs.getObject("created_at", OffsetDateTime.class)),
                 seoul(rs.getObject("updated_at", OffsetDateTime.class)),
-                rs.getInt("version"));
+                rs.getInt("version"),
+                rs.getBoolean("has_locations"));
     }
 
     private static LocationView location(ResultSet rs, int rowNum) throws SQLException {

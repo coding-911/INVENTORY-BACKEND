@@ -9,7 +9,7 @@ public enum ChangeTargetType {
     TRADE_DOCUMENT,
     /** 대차 문서 변경, 기한, 정산 방식, 승인 요청, 삭제·복구. targetId는 대차 문서 */
     LOAN,
-    /** Item Code·사용 여부. targetId는 제품 */
+    /** Item Code·제품명·시리얼 관리·사용 여부. targetId는 제품 */
     PRODUCT,
     /** 시리얼 수정·확인, 메모, 현장 수리. targetId는 장비 */
     EQUIPMENT,
@@ -18,5 +18,9 @@ public enum ChangeTargetType {
     /** 배정·변경·해제·옮김. targetId는 배정 */
     ALLOCATION,
     /** 월 마감·해제. targetId는 없고 targetLabel이 달(YYYY-MM) */
-    PERIOD
+    PERIOD,
+    /** 계정의 역할 배정(값은 역할 이름)·사용 여부. targetId는 계정 */
+    USER,
+    /** 역할의 권한(권한 코드를 쉼표로 이은 목록). targetId는 역할 */
+    ROLE
 }

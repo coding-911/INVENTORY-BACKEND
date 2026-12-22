@@ -8,10 +8,12 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.SortColumns;
 import kr.co.unipoint.asset.equipment.application.EquipmentEventView;
@@ -48,7 +50,7 @@ class JdbcEquipmentQueries implements EquipmentQueries {
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private static final String COLUMNS = """
-            SELECT q.id, q.product_id, p.item_code, p.product_name, q.serial_no, q.serial_status, q.status,
+            SELECT q.id, q.product_id, p.item_code, p.product_name, p.unit, q.serial_no, q.serial_status, q.status,
                    q.current_location_id, l.location_code, l.location_name, l.location_type,
                    q.owner_type, q.owner_partner_id, op.partner_name AS op_name,
                    q.project_id, pj.project_code, pj.project_name,
@@ -80,6 +82,16 @@ class JdbcEquipmentQueries implements EquipmentQueries {
                     "status", "q.status",
                     "lastEventDate", "q.last_event_date"),
             "q.id");
+
+    /** 교환 요청으로 이 매입 문서에 반품했고(살아 있는 반품 줄) 아직 대체 장비가 없는 장비(EQ11). */
+    private static final String AWAITING_EXCHANGE = """
+            q.status = 'RETURNED_TO_SUPPLIER' AND q.replaced_by_equipment_id IS NULL
+            AND EXISTS (SELECT 1 FROM inventory.ledger_entries e
+                        JOIN inventory.stock_transactions t ON t.id = e.transaction_id
+                        WHERE e.equipment_id = q.id AND e.reversal_of_entry_id IS NULL
+                          AND t.transaction_type = 'SUPPLIER_RETURN' AND t.reason_code = 'EXCHANGE_REQUEST'
+                          AND t.source_type = 'TRADE_DOCUMENT' AND t.source_id = :exchangeDocumentId
+                          AND NOT EXISTS (SELECT 1 FROM inventory.ledger_entries r WHERE r.reversal_of_entry_id = e.id))""";
 
     private final JdbcClient jdbc;
 
@@ -123,6 +135,10 @@ class JdbcEquipmentQueries implements EquipmentQueries {
         if (filter.originType() != null) {
             conditions.add("q.origin_type = :originType");
             params.put("originType", filter.originType().name());
+        }
+        if (filter.exchangeDocumentId() != null) {
+            conditions.add(AWAITING_EXCHANGE);
+            params.put("exchangeDocumentId", filter.exchangeDocumentId());
         }
         if (!filter.loanLineIds().isEmpty()) {
             conditions.add("""
@@ -237,6 +253,19 @@ class JdbcEquipmentQueries implements EquipmentQueries {
     }
 
     @Override
+    public Set<UUID> findAwaitingExchange(UUID purchaseDocumentId, Collection<UUID> equipmentIds) {
+        if (equipmentIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(
+                jdbc.sql("SELECT q.id FROM equipment.equipment q WHERE q.id IN (:ids) AND " + AWAITING_EXCHANGE)
+                        .param("ids", equipmentIds)
+                        .param("exchangeDocumentId", purchaseDocumentId)
+                        .query(UUID.class)
+                        .list());
+    }
+
+    @Override
     public Map<UUID, String> findLocationTypes(Collection<UUID> locationIds) {
         Map<UUID, String> result = new HashMap<>();
         if (locationIds.isEmpty()) {
@@ -328,7 +357,8 @@ class JdbcEquipmentQueries implements EquipmentQueries {
                 new ProductRef(
                         rs.getObject("product_id", UUID.class),
                         rs.getString("item_code"),
-                        rs.getString("product_name")),
+                        rs.getString("product_name"),
+                        rs.getString("unit")),
                 rs.getString("serial_no"),
                 SerialStatus.valueOf(rs.getString("serial_status")),
                 EquipmentStatus.valueOf(rs.getString("status")),

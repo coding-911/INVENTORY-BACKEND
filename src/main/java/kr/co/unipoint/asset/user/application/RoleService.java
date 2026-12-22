@@ -8,6 +8,8 @@ import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.user.domain.Permission;
 import kr.co.unipoint.asset.user.domain.Role;
 import kr.co.unipoint.asset.user.domain.RoleAssignments;
+import kr.co.unipoint.asset.user.domain.RoleChange;
+import kr.co.unipoint.asset.user.domain.RoleChangeRepository;
 import kr.co.unipoint.asset.user.domain.RoleRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -28,11 +30,13 @@ public class RoleService {
     private final RoleQueries queries;
     private final RoleRepository roles;
     private final RoleAssignments assignments;
+    private final RoleChangeRepository changes;
 
-    RoleService(RoleQueries queries, RoleRepository roles, RoleAssignments assignments) {
+    RoleService(RoleQueries queries, RoleRepository roles, RoleAssignments assignments, RoleChangeRepository changes) {
         this.queries = queries;
         this.roles = roles;
         this.assignments = assignments;
+        this.changes = changes;
     }
 
     /** 삭제된 역할은 빼고 코드 순으로 준다. 역할은 몇 개뿐이라 페이지가 없다. */
@@ -80,8 +84,14 @@ public class RoleService {
         if (name != null && roles.existsByNameAndIdNot(name, id)) {
             throw new BusinessException(ErrorCode.ROLE_NAME_DUPLICATE);
         }
+        String oldPermissions = role.permissionList();
         role.change(version, name, description, permissions, actorId);
-        return saveAndRead(role);
+        RoleView view = saveAndRead(role);
+        // 권한 변경은 변경 이력에 남긴다(MS10). 이름·설명은 남기지 않는다.
+        if (!oldPermissions.equals(role.permissionList())) {
+            changes.save(RoleChange.of(id, "permissions", oldPermissions, role.permissionList(), actorId));
+        }
+        return view;
     }
 
     /**

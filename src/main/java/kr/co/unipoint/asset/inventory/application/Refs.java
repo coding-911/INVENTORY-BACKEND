@@ -12,8 +12,12 @@ public final class Refs {
 
     private Refs() {}
 
-    /** 제품. Item Code·제품명은 지금 값이다(원장 줄의 사본은 따로 있다). */
-    public record ProductRef(UUID id, String itemCode, String productName) {}
+    /**
+     * 제품. Item Code·제품명은 지금 값이다(원장 줄의 사본은 따로 있다).
+     *
+     * @param unit 제품 단위(예: EA)
+     */
+    public record ProductRef(UUID id, String itemCode, String productName, String unit) {}
 
     /** @param locationType {@code INTERNAL}·{@code REPAIR}·{@code LOAN_OUT}·{@code CUSTOMER_SITE} */
     public record LocationRef(UUID id, String locationCode, String locationName, String locationType) {}

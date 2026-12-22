@@ -86,6 +86,16 @@ class JdbcChangeHistoryQueries implements ChangeHistoryQueries {
             SELECT ev.id, 'PERIOD', NULL::uuid, ev.period::text, NULL, ev.action, NULL, NULL, ev.reason, ev.acted_by,
                    ev.acted_at, NULL
             FROM inventory.period_closing_events ev
+            UNION ALL
+            SELECT c.id, 'USER', c.user_id, u.name || ' (' || u.login_id || ')', NULL, c.field_name, c.old_value,
+                   c.new_value, NULL, c.changed_by, c.changed_at, NULL
+            FROM auth.user_changes c
+            JOIN auth.users u ON u.id = c.user_id
+            UNION ALL
+            SELECT c.id, 'ROLE', c.role_id, r.name, NULL, c.field_name, c.old_value, c.new_value, NULL, c.changed_by,
+                   c.changed_at, NULL
+            FROM auth.role_changes c
+            JOIN auth.roles r ON r.id = c.role_id
             """;
 
     /** 거래 문서·대차 변경에서 다른 기록을 가리키는 항목. 값은 id라 이름으로 바꾼다. */
@@ -98,6 +108,8 @@ class JdbcChangeHistoryQueries implements ChangeHistoryQueries {
                     WHEN 'projectId' THEN (SELECT x.project_code || ' ' || x.project_name FROM project.projects x
                                            WHERE x.id = h.%1$s::uuid)
                 END
+            WHEN h.target_type = 'USER' AND h.field = 'roleId' THEN
+                (SELECT x.name FROM auth.roles x WHERE x.id = h.%1$s::uuid)
             END""";
 
     private final JdbcClient jdbc;

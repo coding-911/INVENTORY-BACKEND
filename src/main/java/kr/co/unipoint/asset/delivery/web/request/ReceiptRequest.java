@@ -40,6 +40,9 @@ public record ReceiptRequest(
             Boolean closeRemaining,
             String closeReason) {}
 
-    /** @param serialNo 모르면 비운다(미확인) */
-    public record ReceiptSerial(@Size(max = 100) String serialNo) {}
+    /**
+     * @param serialNo 모르면 비운다(미확인)
+     * @param replacesEquipmentId 교환 요청으로 이 발주에 반품한 장비 대신 받으면 그 장비. 없으면 비운다
+     */
+    public record ReceiptSerial(@Size(max = 100) String serialNo, UUID replacesEquipmentId) {}
 }

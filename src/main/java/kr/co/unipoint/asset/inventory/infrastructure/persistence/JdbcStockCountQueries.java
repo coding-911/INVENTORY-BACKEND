@@ -161,7 +161,7 @@ class JdbcStockCountQueries implements StockCountQueries {
                         SELECT s.count_id, s.warehouse_id, w.warehouse_code, w.warehouse_name,
                                s.location_id, l.location_code, l.location_name, l.location_type,
                                s.category_id, c.code AS category_code, c.name AS category_name,
-                               s.product_id, p.item_code, p.product_name
+                               s.product_id, p.item_code, p.product_name, p.unit
                         FROM inventory.stock_count_scopes s
                         LEFT JOIN warehouse.warehouses w ON w.id = s.warehouse_id
                         LEFT JOIN warehouse.locations l ON l.id = s.location_id
@@ -217,7 +217,7 @@ class JdbcStockCountQueries implements StockCountQueries {
                 })
                 .list();
         return jdbc.sql("""
-                        SELECT cl.id, cl.product_id, p.item_code, p.product_name, p.serial_managed,
+                        SELECT cl.id, cl.product_id, p.item_code, p.product_name, p.unit, p.serial_managed,
                                cl.location_id, l.location_code, l.location_name, l.location_type,
                                cl.stock_condition, cl.owner_type, cl.owner_partner_id, op.partner_name AS owner_partner_name,
                                cl.book_quantity, cl.counted_quantity, cl.recounted, cl.note
@@ -276,7 +276,10 @@ class JdbcStockCountQueries implements StockCountQueries {
 
     private static ProductRef product(ResultSet rs) throws SQLException {
         return new ProductRef(
-                rs.getObject("product_id", UUID.class), rs.getString("item_code"), rs.getString("product_name"));
+                rs.getObject("product_id", UUID.class),
+                rs.getString("item_code"),
+                rs.getString("product_name"),
+                rs.getString("unit"));
     }
 
     private static LocationRef location(ResultSet rs) throws SQLException {

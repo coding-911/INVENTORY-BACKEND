@@ -358,6 +358,38 @@ class RoleWriteApiTest {
         assertThat(delete(manager, missing, 0)).hasStatus(HttpStatus.NOT_FOUND);
     }
 
+    @Test
+    void MS10_권한을_바꾸면_변경_이력에_권한_코드_목록으로_남는다() {
+        Role role = createRole("[\"STOCK_OPERATE\"]");
+        assertThat(update(manager, role.id(), "{\"version\":0,\"permissions\":[\"STOCK_OPERATE\",\"AUDIT_VIEW\"]}"))
+                .hasStatus(HttpStatus.OK);
+        // 같은 권한을 다시 보내면 남기지 않는다.
+        assertThat(update(manager, role.id(), "{\"version\":1,\"permissions\":[\"AUDIT_VIEW\",\"STOCK_OPERATE\"]}"))
+                .hasStatus(HttpStatus.OK);
+
+        Cookie auditor = logins.loginWithPermissions("AUDIT_VIEW");
+        MvcTestResult history = mvc.get()
+                .uri("/api/v1/admin/change-history?targetType=ROLE&targetId={id}", role.id())
+                .cookie(auditor)
+                .exchange();
+
+        assertThat(history).hasStatus(HttpStatus.OK);
+        assertThat(history).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(history).bodyJson().extractingPath("$.data.items[0].field").isEqualTo("permissions");
+        assertThat(history)
+                .bodyJson()
+                .extractingPath("$.data.items[0].oldValue")
+                .isEqualTo("STOCK_OPERATE");
+        assertThat(history)
+                .bodyJson()
+                .extractingPath("$.data.items[0].newValue")
+                .isEqualTo("AUDIT_VIEW,STOCK_OPERATE");
+        assertThat(history)
+                .bodyJson()
+                .extractingPath("$.data.items[0].targetLabel")
+                .isEqualTo(role.code());
+    }
+
     private record Role(UUID id, String code) {}
 
     private Role createRole(String permissionsJson) {

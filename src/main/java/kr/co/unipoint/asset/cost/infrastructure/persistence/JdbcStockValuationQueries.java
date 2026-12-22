@@ -155,7 +155,7 @@ class JdbcStockValuationQueries implements StockValuationQueries {
     public List<ClosedHolding> closedHoldings(YearMonth period, int snapshotVersion, StockValuationFilter filter) {
         Conditions conditions = conditions(filter);
         String sql = """
-                SELECT p.id, p.item_code, p.product_name, c.name AS category_name, sum(v.quantity) AS quantity,
+                SELECT p.id, p.item_code, p.product_name, p.unit, c.name AS category_name, sum(v.quantity) AS quantity,
                        sum(v.unknown_quantity) AS unknown_quantity, max(v.moving_average_krw) AS moving_average_krw
                 FROM cost.closing_valuations v
                 JOIN warehouse.locations loc ON loc.id = v.location_id
@@ -176,6 +176,7 @@ class JdbcStockValuationQueries implements StockValuationQueries {
                                 rs.getObject("id", UUID.class),
                                 rs.getString("item_code"),
                                 rs.getString("product_name"),
+                                rs.getString("unit"),
                                 rs.getString("category_name")),
                         rs.getInt("quantity"),
                         rs.getInt("unknown_quantity"),
@@ -226,7 +227,7 @@ class JdbcStockValuationQueries implements StockValuationQueries {
                 """ + OWN_ENTRY + and(place) + """
                     GROUP BY e.product_id, e.location_id
                 )
-                SELECT p.id, p.item_code, p.product_name, c.name AS category_name, sum(own.quantity) AS quantity,
+                SELECT p.id, p.item_code, p.product_name, p.unit, c.name AS category_name, sum(own.quantity) AS quantity,
                        array_agg(own.location_id) FILTER (WHERE own.quantity > 0) AS location_ids
                 FROM own
                 JOIN product.products p ON p.id = own.product_id
@@ -248,6 +249,7 @@ class JdbcStockValuationQueries implements StockValuationQueries {
                         rs.getObject("id", UUID.class),
                         rs.getString("item_code"),
                         rs.getString("product_name"),
+                        rs.getString("unit"),
                         rs.getString("category_name")),
                 rs.getInt("quantity"),
                 locationIds);

@@ -33,7 +33,7 @@ public interface ProjectResponseMapper {
                                 ? null
                                 : new Refs.ProjectRef(r.projectId(), r.projectCode(), r.projectName()),
                         r.loanDocumentId() == null ? null : new Refs.LoanDocumentRef(r.loanDocumentId(), r.loanNo()),
-                        new Refs.ProductRef(r.productId(), r.itemCode(), r.productName()),
+                        new Refs.ProductRef(r.productId(), r.itemCode(), r.productName(), r.unit()),
                         r.quantity()))
                 .toList();
         return new TradeDocumentResponse(

@@ -30,6 +30,7 @@ public interface TradeLineAllocations {
 
     /**
      * @param loanDocumentId 차입 상환 배정만
+     * @param unit 제품 단위(예: EA)
      * @param quantity 풀린 수량
      */
     record ReleasedAllocation(
@@ -42,5 +43,6 @@ public interface TradeLineAllocations {
             UUID productId,
             String itemCode,
             String productName,
+            String unit,
             int quantity) {}
 }

@@ -160,7 +160,7 @@ class JdbcLoanQueries implements LoanQueries {
             return result;
         }
         jdbc.sql("""
-                        SELECT l.loan_id, l.id, l.line_no, l.product_id, pr.item_code, pr.product_name, l.quantity,
+                        SELECT l.loan_id, l.id, l.line_no, l.product_id, pr.item_code, pr.product_name, pr.unit, l.quantity,
                                l.moved_quantity, l.settled_quantity, l.note
                         FROM loan.loan_lines l
                         JOIN product.products pr ON pr.id = l.product_id
@@ -176,7 +176,8 @@ class JdbcLoanQueries implements LoanQueries {
                             new ProductRef(
                                     rs.getObject("product_id", UUID.class),
                                     rs.getString("item_code"),
-                                    rs.getString("product_name")),
+                                    rs.getString("product_name"),
+                                    rs.getString("unit")),
                             quantity,
                             rs.getInt("moved_quantity"),
                             settled,
@@ -235,7 +236,7 @@ class JdbcLoanQueries implements LoanQueries {
     @Override
     public List<LoanSettlementView> findSettlements(UUID loanId) {
         return jdbc.sql("""
-                        SELECT s.id, l.line_no, s.settled_product_id, pr.item_code, pr.product_name, s.equipment_id,
+                        SELECT s.id, l.line_no, s.settled_product_id, pr.item_code, pr.product_name, pr.unit, s.equipment_id,
                                e.serial_no, s.quantity, s.method, s.status, s.settled_date, s.transaction_id,
                                t.transaction_no, s.trade_document_id, td.document_no, td.trade_type, s.note,
                                s.cancel_reason, s.review_request_id, s.created_at, s.created_by,
@@ -261,7 +262,8 @@ class JdbcLoanQueries implements LoanQueries {
                             new ProductRef(
                                     rs.getObject("settled_product_id", UUID.class),
                                     rs.getString("item_code"),
-                                    rs.getString("product_name")),
+                                    rs.getString("product_name"),
+                                    rs.getString("unit")),
                             equipmentId == null ? null : new EquipmentRef(equipmentId, rs.getString("serial_no")),
                             rs.getInt("quantity"),
                             SettlementMethod.valueOf(rs.getString("method")),

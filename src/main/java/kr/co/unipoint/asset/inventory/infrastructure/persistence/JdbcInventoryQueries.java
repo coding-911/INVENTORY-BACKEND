@@ -128,7 +128,7 @@ class JdbcInventoryQueries implements InventoryQueries {
             "t.id");
 
     private static final String LINE_COLUMNS = """
-            SELECT e.id, e.transaction_id, e.line_no, e.product_id, p.item_code, p.product_name, e.location_id,
+            SELECT e.id, e.transaction_id, e.line_no, e.product_id, p.item_code, p.product_name, p.unit, e.location_id,
                    l.location_code, l.location_name, l.location_type, e.stock_condition, e.owner_type,
                    e.owner_partner_id, op.partner_name AS op_name, e.quantity_delta, e.equipment_id, e.pair_id,
                    e.trade_line_id, e.reversal_of_entry_id, e.item_code_snapshot, e.product_name_snapshot, e.note
@@ -196,7 +196,7 @@ class JdbcInventoryQueries implements InventoryQueries {
         List<StockBalanceView> items = total == 0
                 ? List.of()
                 : jdbc.sql("""
-                                SELECT b.product_id, p.item_code, p.product_name, b.location_id, l.location_code, l.location_name,
+                                SELECT b.product_id, p.item_code, p.product_name, p.unit, b.location_id, l.location_code, l.location_name,
                                        l.location_type, w.id AS w_id, w.warehouse_code, w.warehouse_name, b.stock_condition,
                                        b.owner_type, b.owner_partner_id, op.partner_name AS op_name, b.quantity
                                 """ + STOCK_FROM + where + zero
@@ -230,10 +230,11 @@ class JdbcInventoryQueries implements InventoryQueries {
                 .single();
         List<StockBalanceView> items = total == 0
                 ? List.of()
-                : jdbc.sql("SELECT p.id AS product_id, p.item_code, p.product_name, sum(b.quantity) AS quantity,\n"
-                                + CONDITION_SUMS + STOCK_FROM + where + group
-                                + PRODUCT_SORT.orderBy(sortOr(pageable, "itemCode"))
-                                + " LIMIT :limit OFFSET :offset")
+                : jdbc.sql(
+                                "SELECT p.id AS product_id, p.item_code, p.product_name, p.unit, sum(b.quantity) AS quantity,\n"
+                                        + CONDITION_SUMS + STOCK_FROM + where + group
+                                        + PRODUCT_SORT.orderBy(sortOr(pageable, "itemCode"))
+                                        + " LIMIT :limit OFFSET :offset")
                         .params(params)
                         .param("limit", pageable.getPageSize())
                         .param("offset", pageable.getOffset())
@@ -515,7 +516,7 @@ class JdbcInventoryQueries implements InventoryQueries {
     /** 승인 대기·반려 묶음의 요청 줄. 원장 줄과 같은 모양으로 주고 제품 번호·이름은 지금 값이다. */
     private List<LedgerLineView> draftLines(UUID transactionId) {
         return jdbc.sql("""
-                        SELECT e.id, e.transaction_id, e.line_no, e.product_id, p.item_code, p.product_name, e.location_id,
+                        SELECT e.id, e.transaction_id, e.line_no, e.product_id, p.item_code, p.product_name, p.unit, e.location_id,
                                l.location_code, l.location_name, l.location_type, e.stock_condition, e.owner_type,
                                e.owner_partner_id, op.partner_name AS op_name, e.quantity_delta, e.equipment_id,
                                NULL::uuid AS pair_id, NULL::uuid AS trade_line_id, NULL::uuid AS reversal_of_entry_id,
@@ -677,7 +678,10 @@ class JdbcInventoryQueries implements InventoryQueries {
 
     private static ProductRef product(ResultSet rs) throws SQLException {
         return new ProductRef(
-                rs.getObject("product_id", UUID.class), rs.getString("item_code"), rs.getString("product_name"));
+                rs.getObject("product_id", UUID.class),
+                rs.getString("item_code"),
+                rs.getString("product_name"),
+                rs.getString("unit"));
     }
 
     private static LocationRef location(ResultSet rs) throws SQLException {

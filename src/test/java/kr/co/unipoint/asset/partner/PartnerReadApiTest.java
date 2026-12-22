@@ -106,6 +106,23 @@ class PartnerReadApiTest {
     }
 
     @Test
+    void MS8_상세는_처리_기록이_있는지_알려_준다() {
+        UUID fresh = fixtures.partner(PartnerFixtures.newTag("H"), null);
+        UUID used = fixtures.partner(PartnerFixtures.newTag("H"), null);
+        jdbc.sql("""
+                        INSERT INTO inventory.stock_transactions
+                            (transaction_no, transaction_type, business_date, request_id, counterparty_partner_id, created_by)
+                        VALUES (:no, 'RECEIPT', current_date, :no, :partner, uuidv7())
+                        """)
+                .param("no", PartnerFixtures.newTag("MS8"))
+                .param("partner", used)
+                .update();
+
+        assertThat(get(fresh)).bodyJson().extractingPath("$.data.hasHistory").isEqualTo(false);
+        assertThat(get(used)).bodyJson().extractingPath("$.data.hasHistory").isEqualTo(true);
+    }
+
+    @Test
     void 상세는_삭제된_담당자를_빼고_주_담당자부터_준다_삭제된_거래처는_404() {
         UUID id = fixtures.partner(PartnerFixtures.newTag("D"), null);
         fixtures.contact(id, "부 담당", false);

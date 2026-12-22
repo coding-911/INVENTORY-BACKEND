@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
 import kr.co.unipoint.asset.common.api.BusinessException;
@@ -13,9 +14,11 @@ import kr.co.unipoint.asset.inventory.api.InventoryCommands;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.Receipt;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.ReceiptLine;
 import kr.co.unipoint.asset.inventory.api.OwnerType;
+import kr.co.unipoint.asset.inventory.api.PurchaseReferences;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.LedgerEvent;
 import kr.co.unipoint.asset.inventory.api.SerialEquipments.NewEquipment;
+import kr.co.unipoint.asset.inventory.api.SerialEquipments.SupplierExchange;
 import kr.co.unipoint.asset.inventory.api.StockAllocations.ReceivedStock;
 import kr.co.unipoint.asset.inventory.api.StockCondition;
 import kr.co.unipoint.asset.inventory.domain.LedgerEntry;
@@ -86,6 +89,7 @@ class InventoryReceipts {
                         ErrorCode.PRODUCT_INACTIVE, null, "INV-70", Map.of("productId", product.id()));
             }
             checkSerials(product, line, i);
+            checkReplaces(type, receipt, line, i);
         }
         Map<UUID, LocationSnapshot> locationById = locations.lockForStock(
                 lines.stream().map(ReceiptLine::locationId).distinct().toList());
@@ -175,7 +179,36 @@ class InventoryReceipts {
         if (!events.isEmpty()) {
             equipments.recordLedger(events, actorId);
         }
+        List<SupplierExchange> exchanges = new ArrayList<>();
+        int created = 0;
+        for (ReceiptLine line : lines) {
+            for (int s = 0; s < line.serialNos().size(); s++, created++) {
+                UUID replaces = line.replacesEquipmentIds().isEmpty()
+                        ? null
+                        : line.replacesEquipmentIds().get(s);
+                if (replaces != null) {
+                    exchanges.add(new SupplierExchange(replaces, equipmentIds.get(created)));
+                }
+            }
+        }
+        if (!exchanges.isEmpty()) {
+            equipments.linkSupplierExchange(receipt.sourceId(), exchanges, actorId);
+        }
         return transaction.id();
+    }
+
+    /** 대신 받는 장비는 발주 입고의 시리얼마다 하나까지 넣는다(EQ11). */
+    private static void checkReplaces(TransactionType type, Receipt receipt, ReceiptLine line, int index) {
+        if (line.replacesEquipmentIds().stream().allMatch(Objects::isNull)) {
+            return;
+        }
+        String field = "lines[" + index + "].serials";
+        if (type != TransactionType.RECEIPT || !PurchaseReferences.SOURCE_TRADE_DOCUMENT.equals(receipt.sourceType())) {
+            throw BusinessException.invalidField(field, "NOT_ALLOWED", "대신 받는 장비는 발주 입고에서만 넣습니다");
+        }
+        if (line.replacesEquipmentIds().size() != line.serialNos().size()) {
+            throw BusinessException.invalidField(field, "SIZE", "대신 받는 장비는 시리얼마다 하나까지 넣습니다");
+        }
     }
 
     /** 시리얼 제품은 수량만큼 시리얼(미확인 포함)을 넣는다(INV-23). 시리얼 제품이 아니면 시리얼을 넣지 않는다. */

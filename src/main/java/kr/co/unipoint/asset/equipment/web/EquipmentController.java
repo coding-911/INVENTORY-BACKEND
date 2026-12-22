@@ -71,6 +71,7 @@ class EquipmentController {
      * @param status 여러 개 가능
      * @param locationId 현재 위치
      * @param loanLineId 이 대차 품목으로 받거나 내보낸 장비. 여러 개 가능(대차 정산·이동의 장비 고르기)
+     * @param exchangeDocumentId 교환 요청으로 이 매입 문서에 반품했고 아직 대체 장비가 없는 장비(발주 입고의 대신 받는 장비 고르기)
      * @param pageable 정렬할 수 있는 항목: serialNo, itemCode, productName, status, lastEventDate. 기본 itemCode, serialNo
      */
     @GetMapping
@@ -84,6 +85,7 @@ class EquipmentController {
             @RequestParam(required = false) UUID deliveredPartnerId,
             @RequestParam(required = false) OriginType originType,
             @RequestParam(required = false) List<UUID> loanLineId,
+            @RequestParam(required = false) UUID exchangeDocumentId,
             @ParameterObject Pageable pageable) {
         EquipmentFilter filter = new EquipmentFilter(
                 serialNo,
@@ -94,7 +96,8 @@ class EquipmentController {
                 projectId,
                 deliveredPartnerId,
                 originType,
-                loanLineId);
+                loanLineId,
+                exchangeDocumentId);
         return ApiResponse.ok(
                 PageResponse.from(equipmentService.list(filter, pageable).map(mapper::toResponse)));
     }

@@ -109,6 +109,19 @@ public interface SerialEquipments {
      */
     void recordExchange(List<Exchanged> exchanges, UUID actorId);
 
+    /**
+     * 공급사 교환(EQ11). 교환 요청으로 이 매입 문서에 반품한 장비를 대신 받은 새 장비와 잇는다({@code replaced_by_equipment_id}). 반품 장비가 그 문서에
+     * 교환 요청으로 반품되지 않았거나, 이미 다른 장비와 이어졌거나, 제품이 다르거나, 요청 안에서 겹치면 400 {@code EQUIPMENT_STATE_INVALID}({@code
+     * details.equipmentIds}). 보증은 건드리지 않는다(공급사가 새 보증을 준다). 입고 취소·반품 취소로 끊긴다. 새 장비를 만든 뒤 부른다.
+     */
+    void linkSupplierExchange(UUID purchaseDocumentId, List<SupplierExchange> links, UUID actorId);
+
+    /**
+     * @param returnedId 교환 요청으로 반품한 장비
+     * @param replacementId 대신 받은 새 장비
+     */
+    record SupplierExchange(UUID returnedId, UUID replacementId) {}
+
     /** 교체해 주기 취소. 원래 장비와 대체 장비의 연결을 끊고 대체 장비가 승계한 보증을 지운다. 장비 자리는 취소 원장 줄로 되돌린다. */
     void undoExchange(List<Exchanged> exchanges, UUID actorId);
 

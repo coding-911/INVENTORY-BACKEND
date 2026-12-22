@@ -26,6 +26,11 @@ interface JpaEquipmentRepository extends JpaRepository<Equipment, UUID>, Equipme
     List<Equipment> lockAll(Collection<UUID> ids);
 
     @Override
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM Equipment e WHERE e.replacedByEquipmentId IN :ids ORDER BY e.id")
+    List<Equipment> lockReplacedBy(Collection<UUID> ids);
+
+    @Override
     @Query("""
             SELECT new kr.co.unipoint.asset.equipment.domain.ProductSerial(e.productId, e.serialNo)
             FROM Equipment e WHERE e.productId IN :productIds AND e.serialNo IN :serialNos

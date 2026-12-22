@@ -120,10 +120,26 @@ public class ProductService {
             }
         }
         String oldItemCode = product.itemCode();
+        String oldName = product.productName();
+        boolean nameChanges =
+                fields.productName() != null && !fields.productName().equals(oldName);
         product.change(fields, actorId);
         save(product);
         if (itemCodeChanges) {
             changes.save(ProductChange.of(id, "itemCode", oldItemCode, fields.itemCode(), reason, actorId));
+        }
+        // 제품명·시리얼 관리도 변경 이력에 남긴다(MS10).
+        if (nameChanges) {
+            changes.save(ProductChange.of(id, "productName", oldName, fields.productName(), null, actorId));
+        }
+        if (serialChanges) {
+            changes.save(ProductChange.of(
+                    id,
+                    "serialManaged",
+                    String.valueOf(!fields.serialManaged()),
+                    String.valueOf(fields.serialManaged()),
+                    null,
+                    actorId));
         }
         return read(id);
     }

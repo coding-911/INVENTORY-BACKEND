@@ -115,6 +115,40 @@ class UserUpdateApiTest {
     }
 
     @Test
+    void MS10_역할_배정과_사용_여부를_바꾸면_변경_이력에_역할_이름으로_남는다() throws Exception {
+        Cookie target = logins.loginAs("USER_BASIC");
+        UUID id = myId(target);
+        assertThat(update(id, "{\"version\":0,\"roleId\":\"" + roleId("OPERATOR_BASIC") + "\",\"isActive\":false}"))
+                .hasStatus(HttpStatus.OK);
+
+        Cookie auditor = logins.loginWithPermissions("AUDIT_VIEW");
+        MvcTestResult history = mvc.get()
+                .uri("/api/v1/admin/change-history?targetType=USER&targetId={id}", id)
+                .cookie(auditor)
+                .exchange();
+
+        assertThat(history).hasStatus(HttpStatus.OK);
+        assertThat(history).bodyJson().extractingPath("$.data.totalCount").isEqualTo(2);
+        assertThat(history)
+                .bodyJson()
+                .extractingPath("$.data.items[*].field")
+                .asArray()
+                .containsExactlyInAnyOrder("roleId", "isActive");
+        assertThat(history)
+                .bodyJson()
+                .extractingPath("$.data.items[?(@.field == 'roleId')].newValue")
+                .asArray()
+                .containsExactly(roleName("OPERATOR_BASIC"));
+    }
+
+    private String roleName(String code) {
+        return jdbc.sql("SELECT name FROM auth.roles WHERE code = :code")
+                .param("code", code)
+                .query(String.class)
+                .single();
+    }
+
+    @Test
     void INV80_사용_중지하면_그_사람은_바로_로그아웃된다() throws Exception {
         Cookie target = logins.loginAs("USER_BASIC");
         UUID id = myId(target);

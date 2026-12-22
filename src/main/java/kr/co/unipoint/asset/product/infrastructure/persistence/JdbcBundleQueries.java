@@ -103,7 +103,7 @@ class JdbcBundleQueries implements BundleQueries {
         }
         return jdbc
                 .sql("""
-                        SELECT c.bundle_id, c.product_id, p.item_code, p.product_name, c.quantity_per_set
+                        SELECT c.bundle_id, c.product_id, p.item_code, p.product_name, p.unit, c.quantity_per_set
                         FROM product.bundle_components c
                         JOIN product.products p ON p.id = c.product_id
                         WHERE c.bundle_id IN (:ids)
@@ -116,7 +116,8 @@ class JdbcBundleQueries implements BundleQueries {
                                 new ProductRef(
                                         rs.getObject("product_id", UUID.class),
                                         rs.getString("item_code"),
-                                        rs.getString("product_name")),
+                                        rs.getString("product_name"),
+                                        rs.getString("unit")),
                                 rs.getInt("quantity_per_set"))))
                 .list()
                 .stream()
