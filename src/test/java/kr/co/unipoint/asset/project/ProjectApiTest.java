@@ -154,6 +154,7 @@ class ProjectApiTest {
                 .asArray()
                 .containsExactly(purchase.toString(), done.toString());
         assertThat(byKeyword).bodyJson().doesNotHavePath("$.data.items[0].documents");
+        assertThat(byKeyword).bodyJson().doesNotHavePath("$.data.items[0].documentCount");
         assertThat(byType)
                 .bodyJson()
                 .extractingPath("$.data.items[*].id")
@@ -207,6 +208,33 @@ class ProjectApiTest {
                 .bodyJson()
                 .extractingPath("$.data.documents[0].status")
                 .isEqualTo("CONFIRMED");
+    }
+
+    @Test
+    void 상세는_최신_문서_20건과_전체_문서_수를_준다() {
+        UUID id = fixtures.project("ACTIVE");
+        UUID partner = fixtures.partner(true);
+        UUID oldest = fixtures.document(id, partner, "CONFIRMED", ProjectFixtures.newTag("D"));
+        fixtures.set("trade_documents", oldest, "document_date = DATE '2020-01-01'");
+        for (int i = 0; i < 20; i++) {
+            fixtures.document(id, partner, "CONFIRMED", ProjectFixtures.newTag("D"));
+        }
+
+        MvcTestResult result = fixtures.get(manager, BASE + "/{id}", id);
+
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.data.documents[*].id")
+                .asArray()
+                .hasSize(20)
+                .doesNotContain(oldest.toString());
+        assertThat(result).bodyJson().extractingPath("$.data.documentCount").isEqualTo(21);
+        assertThat(fixtures.get(manager, "/api/v1/dashboard/project/{id}/progress", id))
+                .bodyJson()
+                .extractingPath("$.data.documents[*].id")
+                .asArray()
+                .hasSize(20)
+                .doesNotContain(oldest.toString());
     }
 
     @Test

@@ -60,6 +60,30 @@ CREATE TABLE `role_permissions` (
     CONSTRAINT `fk_role_permissions_permission_code` FOREIGN KEY (`permission_code`) REFERENCES `permissions` (`code`)
 ) COMMENT = '[auth] 역할에 넣은 권한';
 
+CREATE TABLE `user_changes` (
+    `id` CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)',
+    `user_id` CHAR(36) NOT NULL COMMENT '계정',
+    `field_name` VARCHAR(50) NOT NULL COMMENT '변경 항목(roleId 역할 id, isActive true·false)',
+    `old_value` TEXT NULL COMMENT '이전 값',
+    `new_value` TEXT NULL COMMENT '새 값',
+    `changed_by` CHAR(36) NOT NULL COMMENT '변경자',
+    `changed_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '변경 시각',
+    PRIMARY KEY (`id`),
+    CONSTRAINT `fk_user_changes_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+) COMMENT = '[auth] 계정 변경 이력(역할 배정·사용 여부)';
+
+CREATE TABLE `role_changes` (
+    `id` CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)',
+    `role_id` CHAR(36) NOT NULL COMMENT '역할',
+    `field_name` VARCHAR(50) NOT NULL COMMENT '변경 항목(permissions 권한 코드를 쉼표로 이은 목록, 코드 순)',
+    `old_value` TEXT NULL COMMENT '이전 값',
+    `new_value` TEXT NULL COMMENT '새 값',
+    `changed_by` CHAR(36) NOT NULL COMMENT '변경자',
+    `changed_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '변경 시각',
+    PRIMARY KEY (`id`),
+    CONSTRAINT `fk_role_changes_role_id` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`)
+) COMMENT = '[auth] 역할 변경 이력(권한)';
+
 CREATE TABLE `spring_session` (
     `primary_id` CHAR(36) NOT NULL COMMENT '내부 ID',
     `session_id` CHAR(36) NOT NULL COMMENT '세션 ID(쿠키 값). 로그인할 때 바뀐다',
@@ -249,7 +273,7 @@ CREATE TABLE `stock_transactions` (
     `transaction_no` VARCHAR(30) NOT NULL COMMENT '처리 번호',
     `transaction_type` VARCHAR(30) NOT NULL COMMENT '처리 유형',
     `business_date` DATE NOT NULL COMMENT '업무 날짜',
-    `status` VARCHAR(10) NOT NULL DEFAULT 'DRAFT' COMMENT '상태(승인 대기/확정/반려)',
+    `status` VARCHAR(10) NOT NULL DEFAULT 'DRAFT' COMMENT '상태(DRAFT 승인 대기·POSTED 확정·REJECTED 반려·WITHDRAWN 거둠)',
     `request_id` VARCHAR(64) NOT NULL COMMENT '중복 요청 방지 키',
     `related_transaction_id` CHAR(36) NULL COMMENT '취소·정정 원본 묶음',
     `source_type` VARCHAR(30) NULL COMMENT '출처 유형',
@@ -271,7 +295,7 @@ CREATE TABLE `stock_transactions` (
     CONSTRAINT `fk_stock_transactions_related_transaction_id` FOREIGN KEY (`related_transaction_id`) REFERENCES `stock_transactions` (`id`),
     CONSTRAINT `fk_stock_transactions_counterparty_partner_id` FOREIGN KEY (`counterparty_partner_id`) REFERENCES `partners` (`id`),
     CONSTRAINT `ck_stock_transactions_1` CHECK (transaction_type IN ('OPENING', 'RECEIPT', 'UNPLANNED_RECEIPT', 'ISSUE', 'TRANSFER', 'ADJUSTMENT', 'CUSTOMER_RETURN', 'INSPECTION_RESULT', 'SUPPLIER_RETURN', 'REPAIR_OUT', 'REPAIR_IN', 'EXCHANGE', 'DISPOSAL', 'LOAN_IN_RECEIPT', 'LOAN_IN_REPAY', 'LOAN_IN_RETURN', 'TEMP_INSTALL', 'LOAN_OUT_ISSUE', 'LOAN_OUT_RETURN', 'LOAN_OUT_SETTLE', 'OWNERSHIP_TRANSFER', 'REVERSAL')),
-    CONSTRAINT `ck_stock_transactions_2` CHECK (status IN ('DRAFT', 'POSTED', 'REJECTED'))
+    CONSTRAINT `ck_stock_transactions_2` CHECK (status IN ('DRAFT', 'POSTED', 'REJECTED', 'WITHDRAWN'))
 ) COMMENT = '[inventory] 처리 묶음(원장 헤더)';
 
 CREATE TABLE `ledger_entries` (
@@ -881,7 +905,7 @@ CREATE TABLE `loan_settlements` (
     `quantity` INT NOT NULL COMMENT '정산 수량',
     `settled_product_id` CHAR(36) NOT NULL COMMENT '실제 주고받은 제품',
     `equipment_id` CHAR(36) NULL COMMENT '개별 장비',
-    `status` VARCHAR(20) NOT NULL DEFAULT 'POSTED' COMMENT '상태',
+    `status` VARCHAR(20) NOT NULL DEFAULT 'POSTED' COMMENT '상태(PENDING_APPROVAL·POSTED·REJECTED·WITHDRAWN·CANCELLED)',
     `transaction_id` CHAR(36) NULL COMMENT '처리 묶음',
     `trade_document_id` CHAR(36) NULL COMMENT '전환 거래 문서',
     `note` TEXT NULL COMMENT '비고',
@@ -891,6 +915,7 @@ CREATE TABLE `loan_settlements` (
     `updated_by` CHAR(36) NULL COMMENT '수정자',
     `version` INT NOT NULL DEFAULT 0 COMMENT '버전(낙관적 잠금)',
     `cancel_reason` TEXT NULL COMMENT '취소 사유(재고가 움직이지 않은 전환의 취소. 처리 묶음이 있는 정산은 그 취소 묶음에 사유가 있다)',
+    `review_request_id` CHAR(36) NULL COMMENT '이 기록을 만든 동급 모델 정산 승인 요청(없으면 NULL)',
     PRIMARY KEY (`id`),
     CONSTRAINT `fk_loan_settlements_loan_line_id` FOREIGN KEY (`loan_line_id`) REFERENCES `loan_lines` (`id`),
     CONSTRAINT `fk_loan_settlements_settled_product_id` FOREIGN KEY (`settled_product_id`) REFERENCES `products` (`id`),
@@ -899,7 +924,7 @@ CREATE TABLE `loan_settlements` (
     CONSTRAINT `fk_loan_settlements_trade_document_id` FOREIGN KEY (`trade_document_id`) REFERENCES `trade_documents` (`id`),
     CONSTRAINT `ck_loan_settlements_1` CHECK (quantity > 0),
     CONSTRAINT `ck_loan_settlements_2` CHECK (method IN ('IN_KIND', 'CONVERT', 'RETURN_ORIGINAL')),
-    CONSTRAINT `ck_loan_settlements_3` CHECK (status IN ('PENDING_APPROVAL', 'POSTED', 'REJECTED', 'CANCELLED')),
+    CONSTRAINT `ck_loan_settlements_3` CHECK (status IN ('PENDING_APPROVAL', 'POSTED', 'REJECTED', 'WITHDRAWN', 'CANCELLED')),
     CONSTRAINT `ck_loan_settlements_4` CHECK (method <> 'CONVERT' OR trade_document_id IS NOT NULL),
     CONSTRAINT `ck_loan_settlements_5` CHECK (equipment_id IS NULL OR quantity = 1)
 ) COMMENT = '[loan] 대차 정산 기록';
@@ -1011,7 +1036,7 @@ CREATE TABLE `loan_fees` (
 ) COMMENT = '[cost] 대여료';
 
 CREATE TABLE `opening_costs` (
-    `ledger_entry_id` CHAR(36) NOT NULL COMMENT '초기 재고 원장 행',
+    `ledger_entry_id` CHAR(36) NOT NULL COMMENT '초기 재고 또는 발주 없이 입고 원장 행',
     `unit_cost` NUMERIC(19,4) NOT NULL COMMENT '단가',
     `currency` CHAR(3) NOT NULL DEFAULT 'KRW' COMMENT '통화',
     `exchange_rate` NUMERIC(18,6) NOT NULL DEFAULT 1 COMMENT '적용 환율',
@@ -1031,13 +1056,13 @@ CREATE TABLE `opening_costs` (
     CONSTRAINT `ck_opening_costs_1` CHECK (unit_cost >= 0),
     CONSTRAINT `ck_opening_costs_2` CHECK (exchange_rate > 0),
     CONSTRAINT `ck_opening_costs_3` CHECK (currency = 'KRW' OR exchange_rate_date IS NOT NULL),
-    CONSTRAINT `ck_opening_costs_4` CHECK (attribution_basis IN ('CUTOVER_DATE', 'MANUAL')),
+    CONSTRAINT `ck_opening_costs_4` CHECK (attribution_basis IN ('CUTOVER_DATE', 'RECEIPT_DATE', 'MANUAL')),
     CONSTRAINT `ck_opening_costs_5` CHECK ((attribution_basis = 'MANUAL') = (attribution_date IS NOT NULL))
-) COMMENT = '[cost] 초기 재고 단가';
+) COMMENT = '[cost] 초기 재고·발주 없이 입고 단가';
 
 CREATE TABLE `cost_changes` (
     `id` CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)',
-    `target_type` VARCHAR(20) NOT NULL COMMENT '대상 유형',
+    `target_type` VARCHAR(30) NOT NULL COMMENT '대상 유형',
     `target_id` CHAR(36) NOT NULL COMMENT '대상 ID(거래 품목·부대비용·대차 문서·원장 행)',
     `field_name` VARCHAR(50) NOT NULL COMMENT '바뀐 항목',
     `old_value` TEXT NULL COMMENT '이전 값',
@@ -1046,8 +1071,24 @@ CREATE TABLE `cost_changes` (
     `changed_by` CHAR(36) NOT NULL COMMENT '변경자',
     `changed_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '변경 시각',
     PRIMARY KEY (`id`),
-    CONSTRAINT `ck_cost_changes_1` CHECK (target_type IN ('LINE_PRICE', 'EXTRA_COST', 'LOAN_FEE', 'OPENING_COST'))
+    CONSTRAINT `ck_cost_changes_1` CHECK (target_type IN ('LINE_PRICE', 'EXTRA_COST', 'LOAN_FEE', 'OPENING_COST', 'UNPLANNED_RECEIPT_COST'))
 ) COMMENT = '[cost] 금액 변경 이력';
+
+CREATE TABLE `closing_valuations` (
+    `id` CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'ID',
+    `period` CHAR(7) NOT NULL COMMENT '마감한 달(YYYY-MM)',
+    `snapshot_version` INT NOT NULL COMMENT '마감 스냅샷 버전(period_closings와 같음)',
+    `product_id` CHAR(36) NOT NULL COMMENT '제품',
+    `location_id` CHAR(36) NOT NULL COMMENT '위치',
+    `quantity` INT NOT NULL COMMENT '그달 말일의 자사 소유 수량',
+    `unknown_quantity` INT NOT NULL DEFAULT 0 COMMENT '그중 단가 모르는 수량',
+    `moving_average_krw` NUMERIC(29,10) NULL COMMENT '제품의 원화 이동평균 단가(단가 아는 재고가 없으면 비움)',
+    `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '생성 시각',
+    PRIMARY KEY (`id`),
+    CONSTRAINT `fk_closing_valuations_product_id` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`),
+    CONSTRAINT `fk_closing_valuations_location_id` FOREIGN KEY (`location_id`) REFERENCES `locations` (`id`),
+    CONSTRAINT `ck_closing_valuations_1` CHECK (unknown_quantity >= 0)
+) COMMENT = '[cost] 월 마감 평가액';
 
 CREATE TABLE `files` (
     `id` CHAR(36) NOT NULL DEFAULT (UUID()) COMMENT 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)',
@@ -1067,7 +1108,8 @@ CREATE TABLE `files` (
     UNIQUE KEY `uq_files_storage_key` (`storage_key`),
     CONSTRAINT `ck_files_1` CHECK (target_type IN ('TRADE_DOCUMENT')),
     CONSTRAINT `ck_files_2` CHECK (content_type IN ('application/pdf', 'image/jpeg', 'image/png')),
-    CONSTRAINT `ck_files_3` CHECK (size_bytes > 0 AND size_bytes <= 20971520)
+    CONSTRAINT `ck_files_3` CHECK (size_bytes BETWEEN 1 AND 20971520),
+    CONSTRAINT `ck_files_4` CHECK ((deleted_at IS NULL) = (deleted_by IS NULL))
 ) COMMENT = '[importing] 첨부 파일(증빙)';
 
 CREATE TABLE `idempotency_keys` (
@@ -1090,7 +1132,7 @@ CREATE TABLE `review_requests` (
     `request_type` VARCHAR(30) NOT NULL COMMENT '요청 종류',
     `target_type` VARCHAR(30) NOT NULL COMMENT '대상 유형',
     `target_id` CHAR(36) NOT NULL COMMENT '대상 ID',
-    `status` VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT '상태',
+    `status` VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT '상태(PENDING·APPROVED·REJECTED·WITHDRAWN·CONFIRMED)',
     `summary` TEXT NULL COMMENT '요약',
     `requested_by` CHAR(36) NOT NULL COMMENT '요청자',
     `requested_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '요청 시각',
@@ -1102,7 +1144,7 @@ CREATE TABLE `review_requests` (
     `also_notify_user_id` CHAR(36) NULL COMMENT '반려 알림을 함께 받을 사람(실사 차이는 실사 담당자)',
     PRIMARY KEY (`id`),
     CONSTRAINT `ck_review_requests_1` CHECK (request_type IN ('DISPOSAL', 'LOAN_OUT', 'EQUIVALENT_SETTLEMENT', 'COUNT_DIFFERENCE', 'UNPLANNED_RECEIPT', 'SERIAL_CHANGE', 'LOAN_DUE_CHANGE')),
-    CONSTRAINT `ck_review_requests_2` CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'CONFIRMED')),
+    CONSTRAINT `ck_review_requests_2` CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CONFIRMED')),
     CONSTRAINT `ck_review_requests_3` CHECK (status NOT IN ('APPROVED', 'REJECTED') OR request_type IN ('DISPOSAL', 'LOAN_OUT', 'EQUIVALENT_SETTLEMENT', 'COUNT_DIFFERENCE')),
     CONSTRAINT `ck_review_requests_4` CHECK (status <> 'CONFIRMED' OR request_type IN ('UNPLANNED_RECEIPT', 'SERIAL_CHANGE', 'LOAN_DUE_CHANGE')),
     CONSTRAINT `ck_review_requests_5` CHECK (status = 'PENDING' OR (decided_by IS NOT NULL AND decided_at IS NOT NULL)),

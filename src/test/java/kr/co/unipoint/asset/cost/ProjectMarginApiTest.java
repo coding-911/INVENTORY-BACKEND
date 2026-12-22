@@ -252,7 +252,165 @@ class ProjectMarginApiTest {
                 .isEqualTo(1);
     }
 
+    @Test
+    void 차입_직납은_정산_전에는_원가를_모르고_매입으로_전환하면_전환_단가가_원가다() {
+        UUID lender = fixtures.partner();
+        Loan loan = borrow(lender, "CONVERT", product, 2);
+        loanDirect(loan, product, 2);
+
+        MvcTestResult before = margin();
+        assertThat(before).bodyJson().extractingPath("$.data.actual.costKrw").isEqualTo("0.00");
+        assertThat(before)
+                .bodyJson()
+                .extractingPath("$.data.actual.unknownCostQuantity")
+                .isEqualTo(2);
+
+        UUID purchase = purchaseElsewhere(lender);
+        UUID purchaseLine = line(purchase, product, 2, "WAREHOUSE");
+        settle(loan, purchase, 2, null, null, purchaseLine);
+        // 전환 단가를 아직 넣지 않았으면 모름
+        assertThat(margin())
+                .bodyJson()
+                .extractingPath("$.data.actual.unknownCostQuantity")
+                .isEqualTo(2);
+
+        price(purchase, purchaseLine, "700");
+        assertActualCost("1400.00", "LOAN_CONVERT");
+    }
+
+    @Test
+    void 차입_직납을_수량_품목으로_상환하면_상환할_때_이동평균이_원가다() {
+        openWithCost(1, "100");
+        openWithCost(1, "200");
+        Loan loan = borrow(fixtures.partner(), "IN_KIND", product, 1);
+        loanDirect(loan, product, 1);
+        settle(loan, null, 1, location, null, null);
+        // 상환 뒤에 들어온 재고는 원가를 바꾸지 않는다
+        UUID later = document("PURCHASE");
+        fixtures.set("project.trade_documents", later, "project_id = '%s'".formatted(project()));
+        UUID laterLine = line(later, product, 1, "WAREHOUSE");
+        price(later, laterLine, "900");
+        receive(later, laterLine, 1);
+
+        assertActualCost("150.00", "LOAN_REPAY");
+    }
+
+    @Test
+    void 같은_제품_두_줄을_한_번에_상환해도_줄마다_원가를_찾는다() {
+        openWithCost(2, "100");
+        MvcTestResult created =
+                fixtures.post(manager, "/api/v1/loan", """
+                {"direction":"IN","partnerId":"%s","settlementMethod":"IN_KIND","lines":[
+                 {"productId":"%s","quantity":1},{"productId":"%s","quantity":1}]}
+                """.formatted(fixtures.partner(), product, product));
+        assertThat(created).hasStatus(HttpStatus.CREATED);
+        UUID id = UUID.fromString(read(created, "$.data.id"));
+        Loan one = new Loan(id, UUID.fromString(read(created, "$.data.lines[0].id")));
+        Loan two = new Loan(id, UUID.fromString(read(created, "$.data.lines[1].id")));
+        loanDirect(one, product, 1);
+        loanDirect(two, product, 1);
+        assertThat(fixtures.post(manager, "/api/v1/loan/" + id + "/settle", """
+                        {"businessDate":"%s","lines":[
+                         {"loanLineId":"%s","quantity":1,"fromLocationId":"%s"},
+                         {"loanLineId":"%s","quantity":1,"fromLocationId":"%s"}]}
+                        """.formatted(
+                                today(), one.line, location, two.line, location)))
+                .hasStatus(HttpStatus.CREATED);
+
+        assertActualCost("200.00", "LOAN_REPAY");
+    }
+
+    @Test
+    void 차입_직납을_시리얼_장비로_상환하면_내준_장비의_원가다() {
+        UUID serial = fixtures.product(true);
+        MvcTestResult opened = fixtures.open(
+                manager,
+                serial,
+                location,
+                2,
+                "[{\"serialNo\":\"%s\"},{\"serialNo\":\"%s\"}]".formatted(newCode("SN"), newCode("SN")));
+        UUID repaid = equipmentOf(read(opened, "$.data.lines[0].id"), "500");
+        equipmentOf(read(opened, "$.data.lines[1].id"), "900");
+        Loan loan = borrow(fixtures.partner(), "IN_KIND", serial, 1);
+        loanDirect(loan, serial, 1, "[{\"serialNo\":\"%s\"}]".formatted(newCode("SN")));
+        settle(loan, null, 1, location, repaid, null);
+
+        assertActualCost("500.00", "LOAN_REPAY");
+    }
+
     // ---- 도움 ----
+
+    private record Loan(UUID id, UUID line) {}
+
+    private Loan borrow(UUID lender, String method, UUID productId, int quantity) {
+        MvcTestResult result =
+                fixtures.post(manager, "/api/v1/loan", """
+                {"direction":"IN","partnerId":"%s","settlementMethod":"%s","lines":[{"productId":"%s","quantity":%d}]}
+                """.formatted(lender, method, productId, quantity));
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        return new Loan(
+                UUID.fromString(read(result, "$.data.id")), UUID.fromString(read(result, "$.data.lines[0].id")));
+    }
+
+    /** 빌린 물건을 창고를 거치지 않고 이 프로젝트의 매출 품목으로 바로 납품한다. */
+    private void loanDirect(Loan loan, UUID productId, int quantity) {
+        loanDirect(loan, productId, quantity, "null");
+    }
+
+    private void loanDirect(Loan loan, UUID productId, int quantity, String serials) {
+        UUID sales = document("SALES");
+        UUID salesLine = line(sales, productId, quantity, "DIRECT");
+        price(sales, salesLine, "1000");
+        assertThat(fixtures.post(manager, "/api/v1/delivery/direct", """
+                        {"salesDocumentId":"%s","deliveryDate":"%s","lines":[
+                         {"salesLineId":"%s","loanLineId":"%s","quantity":%d,"serials":%s}]}
+                        """.formatted(
+                                sales, today(), salesLine, loan.line, quantity, serials)))
+                .hasStatus(HttpStatus.CREATED);
+    }
+
+    /** 전환 매입 문서. 이 프로젝트의 매입이면 예정 원가에 섞이므로 다른 프로젝트에 만든다. */
+    private UUID purchaseElsewhere(UUID partner) {
+        UUID document = document("PURCHASE");
+        fixtures.set(
+                "project.trade_documents",
+                document,
+                "project_id = '%s', partner_id = '%s'".formatted(project(), partner));
+        return document;
+    }
+
+    private void settle(Loan loan, UUID tradeDocument, int quantity, UUID from, UUID equipment, UUID tradeLine) {
+        assertThat(fixtures.post(manager, "/api/v1/loan/" + loan.id + "/settle", """
+                        {"businessDate":"%s","tradeDocumentId":%s,"lines":[
+                         {"loanLineId":"%s","quantity":%d,"fromLocationId":%s,"equipmentIds":%s,"tradeLineId":%s}]}
+                        """.formatted(
+                                today(),
+                                quote(tradeDocument),
+                                loan.line,
+                                quantity,
+                                quote(from),
+                                equipment == null ? "null" : "[" + quote(equipment) + "]",
+                                quote(tradeLine))))
+                .hasStatus(HttpStatus.CREATED);
+    }
+
+    private static String quote(UUID value) {
+        return value == null ? "null" : "\"" + value + "\"";
+    }
+
+    private void assertActualCost(String cost, String basis) {
+        MvcTestResult result = margin();
+        assertThat(result).bodyJson().extractingPath("$.data.actual.costKrw").isEqualTo(cost);
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.data.actual.unknownCostQuantity")
+                .isEqualTo(0);
+        assertThat(result)
+                .bodyJson()
+                .extractingPath("$.data.products[0].actualCost.bases")
+                .asArray()
+                .containsExactly(basis);
+    }
 
     /** 초기 재고 원장 행에 단가를 넣고 그 장비를 준다. */
     private UUID equipmentOf(String ledgerEntryId, String unitCost) {

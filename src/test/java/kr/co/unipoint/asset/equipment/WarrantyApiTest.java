@@ -295,6 +295,23 @@ class WarrantyApiTest {
     }
 
     @Test
+    void 매일_도는_만료_알림은_알림과_알린_날짜를_함께_저장한다() {
+        UUID recipient = logins.idOf(operator);
+        String id = delivered(newCode("SN"));
+        patch(
+                operator,
+                id,
+                "{\"startDate\":\"%s\",\"endDate\":\"%s\",\"version\":null}"
+                        .formatted(today().minusYears(1), today().plusDays(20)));
+
+        notices.daily();
+        notices.daily();
+
+        assertThat(notifiedEndDate(id)).isEqualTo(today().plusDays(20));
+        assertThat(notificationCount(recipient)).isEqualTo(1);
+    }
+
+    @Test
     void 만료가_30일보다_멀거나_재고에_있는_장비는_알리지_않는다() {
         String far = delivered(newCode("SN"));
         patch(

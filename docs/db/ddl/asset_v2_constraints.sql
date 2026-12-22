@@ -1,8 +1,8 @@
 -- ============================================================
 -- 재고관리 시스템 PostgreSQL DDL — ② 추후 수정용 (v2, 제약 추가)
--- 생성: 2026-12-09 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
+-- 생성: 2026-12-22 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
--- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V39가 적용된 DB)
+-- 전제: asset_v1_create.sql이 적용된 DB (= Flyway V1~V47가 적용된 DB)
 -- 내용: v1에서 뺀 CHECK·UNIQUE·부분 유니크 + 보강 제안 P1~P5
 -- 주의: ADD CONSTRAINT는 기존 데이터를 검사한다. 위반 데이터가 있으면 실패하고
 --       전체가 롤백되므로, 실패 메시지의 제약 이름으로 데이터를 정리한 뒤 다시 실행한다.
@@ -22,7 +22,7 @@ ALTER TABLE partner.partner_roles ADD CONSTRAINT ck_partner_roles_1 CHECK (role 
 -- inventory.stock_transactions — 처리 묶음(원장 헤더)
 ALTER TABLE inventory.stock_transactions ADD CONSTRAINT uq_stock_transactions_transaction_no UNIQUE (transaction_no);
 ALTER TABLE inventory.stock_transactions ADD CONSTRAINT ck_stock_transactions_1 CHECK (transaction_type IN ('OPENING', 'RECEIPT', 'UNPLANNED_RECEIPT', 'ISSUE', 'TRANSFER', 'ADJUSTMENT', 'CUSTOMER_RETURN', 'INSPECTION_RESULT', 'SUPPLIER_RETURN', 'REPAIR_OUT', 'REPAIR_IN', 'EXCHANGE', 'DISPOSAL', 'LOAN_IN_RECEIPT', 'LOAN_IN_REPAY', 'LOAN_IN_RETURN', 'TEMP_INSTALL', 'LOAN_OUT_ISSUE', 'LOAN_OUT_RETURN', 'LOAN_OUT_SETTLE', 'OWNERSHIP_TRANSFER', 'REVERSAL'));
-ALTER TABLE inventory.stock_transactions ADD CONSTRAINT ck_stock_transactions_2 CHECK (status IN ('DRAFT', 'POSTED', 'REJECTED'));
+ALTER TABLE inventory.stock_transactions ADD CONSTRAINT ck_stock_transactions_2 CHECK (status IN ('DRAFT', 'POSTED', 'REJECTED', 'WITHDRAWN'));
 
 -- inventory.ledger_entries — 재고 원장(INSERT 전용)
 ALTER TABLE inventory.ledger_entries ADD CONSTRAINT uq_ledger_entries_transaction_id_line_no UNIQUE (transaction_id, line_no);
@@ -86,29 +86,13 @@ ALTER TABLE cost.line_prices ADD CONSTRAINT ck_line_prices_2 CHECK (currency = '
 ALTER TABLE cost.line_prices ADD CONSTRAINT ck_line_prices_3 CHECK (attribution_basis IN ('DOCUMENT_DATE', 'FULFILLED_DATE', 'MANUAL'));
 ALTER TABLE cost.line_prices ADD CONSTRAINT ck_line_prices_4 CHECK ((attribution_basis = 'MANUAL') = (attribution_date IS NOT NULL));
 
--- cost.opening_costs — 초기 재고 단가
-ALTER TABLE cost.opening_costs ADD CONSTRAINT ck_opening_costs_1 CHECK (unit_cost >= 0);
-ALTER TABLE cost.opening_costs ADD CONSTRAINT ck_opening_costs_2 CHECK (exchange_rate > 0);
-ALTER TABLE cost.opening_costs ADD CONSTRAINT ck_opening_costs_3 CHECK (currency = 'KRW' OR exchange_rate_date IS NOT NULL);
-ALTER TABLE cost.opening_costs ADD CONSTRAINT ck_opening_costs_4 CHECK (attribution_basis IN ('CUTOVER_DATE', 'MANUAL'));
-ALTER TABLE cost.opening_costs ADD CONSTRAINT ck_opening_costs_5 CHECK ((attribution_basis = 'MANUAL') = (attribution_date IS NOT NULL));
-
--- cost.cost_changes — 금액 변경 이력
-ALTER TABLE cost.cost_changes ADD CONSTRAINT ck_cost_changes_1 CHECK (target_type IN ('LINE_PRICE', 'EXTRA_COST', 'LOAN_FEE', 'OPENING_COST'));
-
--- importing.files — 첨부 파일(증빙)
-ALTER TABLE importing.files ADD CONSTRAINT uq_files_storage_key UNIQUE (storage_key);
-ALTER TABLE importing.files ADD CONSTRAINT ck_files_1 CHECK (target_type IN ('TRADE_DOCUMENT'));
-ALTER TABLE importing.files ADD CONSTRAINT ck_files_2 CHECK (content_type IN ('application/pdf', 'image/jpeg', 'image/png'));
-ALTER TABLE importing.files ADD CONSTRAINT ck_files_3 CHECK (size_bytes > 0 AND size_bytes <= 20971520);
-
 -- common.idempotency_keys — 중복 요청 키
 ALTER TABLE common.idempotency_keys ADD CONSTRAINT ck_idempotency_keys_1 CHECK (status IN ('IN_PROGRESS', 'DONE'));
 ALTER TABLE common.idempotency_keys ADD CONSTRAINT ck_idempotency_keys_2 CHECK (status = 'IN_PROGRESS' OR (response_status IS NOT NULL AND completed_at IS NOT NULL));
 
 -- admin.review_requests — 승인·확인 요청
 ALTER TABLE admin.review_requests ADD CONSTRAINT ck_review_requests_1 CHECK (request_type IN ('DISPOSAL', 'LOAN_OUT', 'EQUIVALENT_SETTLEMENT', 'COUNT_DIFFERENCE', 'UNPLANNED_RECEIPT', 'SERIAL_CHANGE', 'LOAN_DUE_CHANGE'));
-ALTER TABLE admin.review_requests ADD CONSTRAINT ck_review_requests_2 CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'CONFIRMED'));
+ALTER TABLE admin.review_requests ADD CONSTRAINT ck_review_requests_2 CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CONFIRMED'));
 ALTER TABLE admin.review_requests ADD CONSTRAINT ck_review_requests_3 CHECK (status NOT IN ('APPROVED', 'REJECTED') OR request_type IN ('DISPOSAL', 'LOAN_OUT', 'EQUIVALENT_SETTLEMENT', 'COUNT_DIFFERENCE'));
 ALTER TABLE admin.review_requests ADD CONSTRAINT ck_review_requests_4 CHECK (status <> 'CONFIRMED' OR request_type IN ('UNPLANNED_RECEIPT', 'SERIAL_CHANGE', 'LOAN_DUE_CHANGE'));
 ALTER TABLE admin.review_requests ADD CONSTRAINT ck_review_requests_5 CHECK (status = 'PENDING' OR (decided_by IS NOT NULL AND decided_at IS NOT NULL));
@@ -122,8 +106,6 @@ ALTER TABLE inventory.ledger_entries ADD CONSTRAINT ck_ledger_entries_equipment_
 ALTER TABLE delivery.delivery_lines ADD CONSTRAINT ck_delivery_lines_equipment_unit CHECK (equipment_id IS NULL OR quantity = 1);
 -- P3 원화 단가는 환율 1(INV-52)
 ALTER TABLE cost.line_prices ADD CONSTRAINT ck_line_prices_krw_rate CHECK (currency <> 'KRW' OR exchange_rate = 1);
--- P3 원화 초기 재고 단가는 환율 1(INV-52)
-ALTER TABLE cost.opening_costs ADD CONSTRAINT ck_opening_costs_krw_rate CHECK (currency <> 'KRW' OR exchange_rate = 1);
 -- P4 마감된 달 원장 추가 차단 함수(INV-15, INV-46)
 CREATE OR REPLACE FUNCTION inventory.fn_ledger_entries_closed_period()
 RETURNS trigger LANGUAGE plpgsql AS $$

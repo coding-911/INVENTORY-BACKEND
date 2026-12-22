@@ -8,7 +8,7 @@ import kr.co.unipoint.asset.dashboard.application.ProjectProgressView.ProgressSt
  * 프로젝트 진행표 응답 {@code ProjectProgress} (API 명세서 3절). 확정·완료 문서(삭제 제외)와 이 프로젝트의 활성 배정만 센다. 금액은 없다.
  *
  * @param draftDocumentCount 작성 중 문서 수. 숫자에는 넣지 않았다
- * @param documents 확정·완료 문서별 수량·처리 합(문서일 최신 순)
+ * @param documents 확정·완료 문서별 수량·처리 합(문서일 최신 20건)
  * @param items 제품당 한 줄(Item Code 순). 문서 없이 배정만 있는 제품도 나온다
  */
 public record ProjectProgressResponse(

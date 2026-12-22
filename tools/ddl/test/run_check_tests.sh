@@ -19,4 +19,4 @@ t "X7 수리 장비 현재 위치 틀어짐 → C12" "UPDATE equipment.equipment
 t "X8 대차 정산 수량 1로 틀어짐 → C13" "UPDATE loan.loan_lines SET settled_quantity=1 WHERE id=u(1);"
 t "X9 정산 기록 반려됨(합계 0) → C9(전환)·C13" "UPDATE loan.loan_settlements SET status='REJECTED' WHERE loan_line_id=u(1);"
 t "X10 검수 대기 재고 0(불량 판정)인데 배정 그대로 → C14" "UPDATE inventory.stock_balances SET quantity=0 WHERE stock_condition='INSPECTION' AND product_id=u(1);"
-t "X11 받은 수량 1인데 정산 2 → C15" "UPDATE loan.loan_lines SET moved_quantity=1 WHERE id=u(1);"
+t "X11 받은 수량 1인데 정산 2 → C15" "ALTER TABLE loan.loan_lines DROP CONSTRAINT ck_loan_lines_4; UPDATE loan.loan_lines SET moved_quantity=1 WHERE id=u(1);"

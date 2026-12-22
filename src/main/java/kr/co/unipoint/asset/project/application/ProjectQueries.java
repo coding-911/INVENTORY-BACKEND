@@ -20,6 +20,9 @@ public interface ProjectQueries {
     /** {@code documents}는 null로 채운다. */
     Optional<ProjectView> findById(UUID id);
 
-    /** 삭제되지 않은 문서. 문서일 최신 순. */
-    List<ProjectView.DocumentSummary> findDocuments(UUID projectId);
+    /** 삭제되지 않은 문서 중 문서일 최신 {@code limit}건. */
+    List<ProjectView.DocumentSummary> findRecentDocuments(UUID projectId, int limit);
+
+    /** 삭제되지 않은 문서 수. */
+    int countDocuments(UUID projectId);
 }
