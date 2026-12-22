@@ -135,15 +135,17 @@ class JdbcProjectQueries implements ProjectQueries {
     }
 
     @Override
-    public List<ProjectView.DocumentSummary> findDocuments(UUID projectId) {
+    public List<ProjectView.DocumentSummary> findRecentDocuments(UUID projectId, int limit) {
         return jdbc.sql("""
                         SELECT d.id, d.trade_type, d.partner_id, pa.partner_name, d.document_no, d.document_date, d.status
                         FROM project.trade_documents d
                         JOIN partner.partners pa ON pa.id = d.partner_id
                         WHERE d.project_id = :projectId AND d.deleted_at IS NULL
                         ORDER BY d.document_date DESC, d.id DESC
+                        LIMIT :limit
                         """)
                 .param("projectId", projectId)
+                .param("limit", limit)
                 .query((rs, rowNum) -> new ProjectView.DocumentSummary(
                         rs.getObject("id", UUID.class),
                         TradeType.valueOf(rs.getString("trade_type")),
@@ -152,6 +154,15 @@ class JdbcProjectQueries implements ProjectQueries {
                         rs.getObject("document_date", LocalDate.class),
                         TradeDocumentStatus.valueOf(rs.getString("status"))))
                 .list();
+    }
+
+    @Override
+    public int countDocuments(UUID projectId) {
+        return jdbc.sql(
+                        "SELECT count(*) FROM project.trade_documents WHERE project_id = :projectId AND deleted_at IS NULL")
+                .param("projectId", projectId)
+                .query(Integer.class)
+                .single();
     }
 
     private static String escapeLike(String value) {
@@ -169,6 +180,7 @@ class JdbcProjectQueries implements ProjectQueries {
                 ProjectStatus.valueOf(rs.getString("status")),
                 Project.STOCK_CODE.equals(code),
                 rs.getString("note"),
+                null,
                 null,
                 seoul(rs.getObject("created_at", OffsetDateTime.class)),
                 seoul(rs.getObject("updated_at", OffsetDateTime.class)),

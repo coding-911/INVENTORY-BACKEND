@@ -200,6 +200,67 @@ class StockValuationApiTest {
     }
 
     @Test
+    void 매입으로_전환한_차입_재고는_전환_단가로_평가하고_단가가_없으면_모름으로_센다() {
+        openWithCost(2, "100");
+        UUID lender = fixtures.partner();
+        MvcTestResult loan = fixtures.post(manager, "/api/v1/loan", """
+                {"direction":"IN","partnerId":"%s","settlementMethod":"CONVERT","lines":[{"productId":"%s","quantity":2}]}
+                """.formatted(lender, product));
+        assertThat(loan).hasStatus(HttpStatus.CREATED);
+        String loanId = read(loan, "$.data.id");
+        String loanLine = read(loan, "$.data.lines[0].id");
+        assertThat(fixtures.post(
+                        manager, "/api/v1/loan/" + loanId + "/receive", """
+                        {"businessDate":"%s","locationId":"%s",
+                         "lines":[{"loanLineId":"%s","stockCondition":"AVAILABLE","quantity":2}]}
+                        """.formatted(today(), first, loanLine)))
+                .hasStatus(HttpStatus.CREATED);
+        // 빌린 재고는 우리 것이 아니라 세지 않는다
+        assertThat(valuation(""))
+                .bodyJson()
+                .extractingPath("$.data.items[0].quantity")
+                .isEqualTo(2);
+
+        UUID purchase = document("PURCHASE");
+        fixtures.set("project.trade_documents", purchase, "partner_id = '%s'".formatted(lender));
+        UUID purchaseLine = line(purchase, 2);
+        assertThat(fixtures.post(manager, "/api/v1/loan/" + loanId + "/settle", """
+                        {"businessDate":"%s","tradeDocumentId":"%s","lines":[
+                         {"loanLineId":"%s","quantity":2,"fromLocationId":"%s","tradeLineId":"%s"}]}
+                        """.formatted(
+                                today(), purchase, loanLine, first, purchaseLine)))
+                .hasStatus(HttpStatus.CREATED);
+        MvcTestResult unknown = valuation("");
+        assertThat(unknown)
+                .bodyJson()
+                .extractingPath("$.data.items[0].quantity")
+                .isEqualTo(4);
+        assertThat(unknown)
+                .bodyJson()
+                .extractingPath("$.data.items[0].unknownQuantity")
+                .isEqualTo(2);
+        assertThat(unknown)
+                .bodyJson()
+                .extractingPath("$.data.items[0].amountKrw")
+                .isEqualTo("200.00");
+
+        price(purchase, purchaseLine, "300");
+        MvcTestResult priced = valuation("");
+        assertThat(priced)
+                .bodyJson()
+                .extractingPath("$.data.items[0].unknownQuantity")
+                .isEqualTo(0);
+        assertThat(priced)
+                .bodyJson()
+                .extractingPath("$.data.items[0].movingAverageKrw")
+                .isEqualTo("200.0000");
+        assertThat(priced)
+                .bodyJson()
+                .extractingPath("$.data.items[0].amountKrw")
+                .isEqualTo("800.00");
+    }
+
+    @Test
     void 기준일이_미래면_400() {
         MvcTestResult result = valuation("&asOfDate=" + today().plusDays(1));
 

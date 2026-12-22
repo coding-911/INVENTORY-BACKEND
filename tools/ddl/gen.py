@@ -121,6 +121,27 @@ T("auth", "role_permissions", "역할에 넣은 권한", [
   fks=[("role_id", "roles"), ("permission_code", "permissions")],
   no_fk_index=("role_id", "permission_code"))
 
+# 쌓기만 하는 변경 이력 (Flyway V46)
+T("auth", "user_changes", "계정 변경 이력(역할 배정·사용 여부)", [
+    ID(),
+    C("user_id", "uuid", True, comment="계정"),
+    C("field_name", "varchar(50)", True, comment="변경 항목(roleId 역할 id, isActive true·false)"),
+    C("old_value", "text", comment="이전 값"),
+    C("new_value", "text", comment="새 값"),
+    C("changed_by", "uuid", True, comment="변경자"),
+    C("changed_at", "timestamptz", True, "now()", "변경 시각")],
+  fks=[("user_id", "users")])
+
+T("auth", "role_changes", "역할 변경 이력(권한)", [
+    ID(),
+    C("role_id", "uuid", True, comment="역할"),
+    C("field_name", "varchar(50)", True, comment="변경 항목(permissions 권한 코드를 쉼표로 이은 목록, 코드 순)"),
+    C("old_value", "text", comment="이전 값"),
+    C("new_value", "text", comment="새 값"),
+    C("changed_by", "uuid", True, comment="변경자"),
+    C("changed_at", "timestamptz", True, "now()", "변경 시각")],
+  fks=[("role_id", "roles")])
+
 # 2026-11-25 로그인을 OAuth2 토큰에서 서버 세션으로 바꿈 (Flyway V3). spring-session-jdbc 4.1 공식 스키마
 T("auth", "spring_session", "로그인 세션(Spring Session JDBC)", [
     C("primary_id", "char(36)", True, comment="내부 ID"),
@@ -264,7 +285,7 @@ T("inventory", "stock_transactions", "처리 묶음(원장 헤더)", [
     C("transaction_no", "varchar(30)", True, comment="처리 번호"),
     C("transaction_type", "varchar(30)", True, comment="처리 유형"),
     C("business_date", "date", True, comment="업무 날짜"),
-    C("status", "varchar(10)", True, "'DRAFT'", "상태(승인 대기/확정/반려)"),
+    C("status", "varchar(10)", True, "'DRAFT'", "상태(DRAFT 승인 대기·POSTED 확정·REJECTED 반려·WITHDRAWN 거둠)"),
     C("request_id", "varchar(64)", True, comment="중복 요청 방지 키"),
     C("related_transaction_id", "uuid", comment="취소·정정 원본 묶음"),
     C("source_type", "varchar(30)", comment="출처 유형"),
@@ -281,7 +302,7 @@ T("inventory", "stock_transactions", "처리 묶음(원장 헤더)", [
     C("posted_at", "timestamptz", comment="확정 시각"),
     C("posted_by", "uuid", comment="확정자")],
   uniques=[["transaction_no"], ["request_id"]],
-  checks=[inlist("transaction_type", TX_TYPES), inlist("status", ["DRAFT", "POSTED", "REJECTED"])],
+  checks=[inlist("transaction_type", TX_TYPES), inlist("status", ["DRAFT", "POSTED", "REJECTED", "WITHDRAWN"])],
   # 처리 이력 목록의 기본 정렬(업무 날짜)과 처리 번호 ST-날짜-번호의 번호 (Flyway V15), 업무 기록이 만든 처리 (V35)
   indexes=[["business_date"], ["source_id"]],
   pg_extra=["CREATE SEQUENCE inventory.sq_stock_transactions_no;"],
@@ -316,7 +337,7 @@ T("inventory", "ledger_entries", "재고 원장(INSERT 전용)", [
        ("location_id", "locations"), ("owner_partner_id", "partners"),
        ("equipment_id", "equipment"), ("reversal_of_entry_id", "ledger_entries")],
   indexes=[["product_id", "location_id", "stock_condition", "owner_type", "owner_partner_id",
-            "business_date"], ["business_date"], ["trade_line_id"]],
+            "business_date"], ["business_date"], ["trade_line_id"], ["loan_line_id"]],
   pg_extra=["""CREATE OR REPLACE FUNCTION inventory.fn_ledger_entries_append_only()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -785,15 +806,16 @@ T("loan", "loan_settlements", "대차 정산 기록", [
     C("quantity", "integer", True, comment="정산 수량"),
     C("settled_product_id", "uuid", True, comment="실제 주고받은 제품"),
     C("equipment_id", "uuid", comment="개별 장비"),
-    C("status", "varchar(20)", True, "'POSTED'", "상태"),
+    C("status", "varchar(20)", True, "'POSTED'", "상태(PENDING_APPROVAL·POSTED·REJECTED·WITHDRAWN·CANCELLED)"),
     C("transaction_id", "uuid", comment="처리 묶음"),
     C("trade_document_id", "uuid", comment="전환 거래 문서"),
     C("note", "text", comment="비고"),
     *AUD(),
-    C("cancel_reason", "text", comment="취소 사유(재고가 움직이지 않은 전환의 취소. 처리 묶음이 있는 정산은 그 취소 묶음에 사유가 있다)")],
+    C("cancel_reason", "text", comment="취소 사유(재고가 움직이지 않은 전환의 취소. 처리 묶음이 있는 정산은 그 취소 묶음에 사유가 있다)"),
+    C("review_request_id", "uuid", comment="이 기록을 만든 동급 모델 정산 승인 요청(없으면 NULL)")],
   checks=["quantity > 0",
           inlist("method", ["IN_KIND", "CONVERT", "RETURN_ORIGINAL"]),
-          inlist("status", ["PENDING_APPROVAL", "POSTED", "REJECTED", "CANCELLED"]),
+          inlist("status", ["PENDING_APPROVAL", "POSTED", "REJECTED", "WITHDRAWN", "CANCELLED"]),
           "method <> 'CONVERT' OR trade_document_id IS NOT NULL",
           "equipment_id IS NULL OR quantity = 1"],
   fks=[("loan_line_id", "loan_lines"), ("settled_product_id", "products"),
@@ -869,20 +891,20 @@ T("cost", "loan_fees", "대여료", [
           inlist("attribution_basis", ["SETTLED_DATE", "DUE_DATE", "MANUAL"]), "(attribution_basis = 'MANUAL') = (attribution_date IS NOT NULL)"],
   fks=[("loan_document_id", "loan_documents"), ("currency", "currencies", "code")])
 
-T("cost", "opening_costs", "초기 재고 단가", [
-    C("ledger_entry_id", "uuid", True, comment="초기 재고 원장 행"),
+T("cost", "opening_costs", "초기 재고·발주 없이 입고 단가", [
+    C("ledger_entry_id", "uuid", True, comment="초기 재고 또는 발주 없이 입고 원장 행"),
     *MONEY("unit_cost", "numeric(19,4)", "unit_cost_krw"),
     C("note", "text", comment="평가 근거"),
     C("attribution_basis", "varchar(20)", True, "'CUTOVER_DATE'", "금액 귀속 기준"),
     C("attribution_date", "date", comment="직접 입력한 귀속일(MANUAL일 때)"),
     *AUD()],
   pk=("ledger_entry_id",), checks=["unit_cost >= 0", "exchange_rate > 0", "currency = 'KRW' OR exchange_rate_date IS NOT NULL",
-          inlist("attribution_basis", ["CUTOVER_DATE", "MANUAL"]), "(attribution_basis = 'MANUAL') = (attribution_date IS NOT NULL)"],
+          inlist("attribution_basis", ["CUTOVER_DATE", "RECEIPT_DATE", "MANUAL"]), "(attribution_basis = 'MANUAL') = (attribution_date IS NOT NULL)"],
   fks=[("ledger_entry_id", "ledger_entries"), ("currency", "currencies", "code")])
 
 T("cost", "cost_changes", "금액 변경 이력", [
     ID(),
-    C("target_type", "varchar(20)", True, comment="대상 유형"),
+    C("target_type", "varchar(30)", True, comment="대상 유형"),
     C("target_id", "uuid", True, comment="대상 ID(거래 품목·부대비용·대차 문서·원장 행)"),
     C("field_name", "varchar(50)", True, comment="바뀐 항목"),
     C("old_value", "text", comment="이전 값"),
@@ -890,8 +912,23 @@ T("cost", "cost_changes", "금액 변경 이력", [
     C("reason", "text", comment="사유"),
     C("changed_by", "uuid", True, comment="변경자"),
     C("changed_at", "timestamptz", True, "now()", "변경 시각")],
-  checks=[inlist("target_type", ["LINE_PRICE", "EXTRA_COST", "LOAN_FEE", "OPENING_COST"])],
+  checks=[inlist("target_type", ["LINE_PRICE", "EXTRA_COST", "LOAN_FEE", "OPENING_COST", "UNPLANNED_RECEIPT_COST"])],
   indexes=[["target_type", "target_id"], ["changed_at", "id"]])
+
+T("cost", "closing_valuations", "월 마감 평가액", [
+    C("id", "uuid", True, "uuidv7()", "ID"),
+    C("period", "char(7)", True, comment="마감한 달(YYYY-MM)"),
+    C("snapshot_version", "integer", True, comment="마감 스냅샷 버전(period_closings와 같음)"),
+    C("product_id", "uuid", True, comment="제품"),
+    C("location_id", "uuid", True, comment="위치"),
+    C("quantity", "integer", True, comment="그달 말일의 자사 소유 수량"),
+    C("unknown_quantity", "integer", True, "0", "그중 단가 모르는 수량"),
+    C("moving_average_krw", "numeric(29,10)", comment="제품의 원화 이동평균 단가(단가 아는 재고가 없으면 비움)"),
+    C("created_at", "timestamptz", True, "now()", "생성 시각")],
+  checks=["unknown_quantity >= 0"],
+  fks=[("product_id", "products"), ("location_id", "locations")],
+  pg_extra=["ALTER TABLE cost.closing_valuations ADD CONSTRAINT uq_closing_valuations_key "
+            "UNIQUE (period, snapshot_version, product_id, location_id);"])
 
 # ================================================================ importing
 ATTACH_TARGETS = ["TRADE_DOCUMENT"]
@@ -912,7 +949,8 @@ T("importing", "files", "첨부 파일(증빙)", [
   uniques=[["storage_key"]],
   checks=[inlist("target_type", ATTACH_TARGETS),
           inlist("content_type", ATTACH_TYPES),
-          "size_bytes > 0 AND size_bytes <= 20971520"],
+          "size_bytes BETWEEN 1 AND 20971520",
+          "(deleted_at IS NULL) = (deleted_by IS NULL)"],
   indexes=[["target_type", "target_id"], ["content_hash"]])
 
 # ================================================================ common
@@ -939,7 +977,7 @@ T("admin", "review_requests", "승인·확인 요청", [
     C("request_type", "varchar(30)", True, comment="요청 종류"),
     C("target_type", "varchar(30)", True, comment="대상 유형"),
     C("target_id", "uuid", True, comment="대상 ID"),
-    C("status", "varchar(20)", True, "'PENDING'", "상태"),
+    C("status", "varchar(20)", True, "'PENDING'", "상태(PENDING·APPROVED·REJECTED·WITHDRAWN·CONFIRMED)"),
     C("summary", "text", comment="요약"),
     C("requested_by", "uuid", True, comment="요청자"),
     C("requested_at", "timestamptz", True, "now()", "요청 시각"),
@@ -950,7 +988,7 @@ T("admin", "review_requests", "승인·확인 요청", [
     C("reviewer_id", "uuid", comment="승인자(요청할 때 지정)"),
     C("also_notify_user_id", "uuid", comment="반려 알림을 함께 받을 사람(실사 차이는 실사 담당자)")],
   checks=[inlist("request_type", APPROVAL_TYPES + CONFIRM_TYPES),
-          inlist("status", ["PENDING", "APPROVED", "REJECTED", "CONFIRMED"]),
+          inlist("status", ["PENDING", "APPROVED", "REJECTED", "WITHDRAWN", "CONFIRMED"]),
           "status NOT IN ('APPROVED', 'REJECTED') OR " + inlist("request_type", APPROVAL_TYPES),
           "status <> 'CONFIRMED' OR " + inlist("request_type", CONFIRM_TYPES),
           "status = 'PENDING' OR (decided_by IS NOT NULL AND decided_at IS NOT NULL)",

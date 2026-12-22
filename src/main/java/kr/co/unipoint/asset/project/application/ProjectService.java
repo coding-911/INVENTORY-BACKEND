@@ -160,6 +160,7 @@ public class ProjectService {
 
     private ProjectView read(UUID id) {
         ProjectView view = queries.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        return view.withDocuments(queries.findDocuments(id));
+        return view.withDocuments(
+                queries.findRecentDocuments(id, ProjectView.RECENT_DOCUMENTS), queries.countDocuments(id));
     }
 }

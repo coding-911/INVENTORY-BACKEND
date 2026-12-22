@@ -1,10 +1,10 @@
 -- ============================================================
 -- 재고관리 시스템 PostgreSQL DDL — ① 처음 생성용 (v1)
--- 생성: 2026-12-09 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
+-- 생성: 2026-12-22 / 기준: 노션 '테이블 정의서', '불변 조건 목록'
 -- 대상: PostgreSQL 18 이상 (uuidv7(), UNIQUE NULLS NOT DISTINCT 사용)
 -- 포함: 스키마, 테이블, PK, FK, NOT NULL, 기본값, 조회 인덱스, 주석, 초기 데이터
 --       + 핵심 제약(서비스 로직이 기대는 키, 원장 보호, 수량 안전망) — 파일 끝 목록 참고
--- 구조: Flyway V1~V39를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
+-- 구조: Flyway V1~V47를 적용한 DB와 같다(verify.sh로 비교). 이후 DB 변경은 새 Flyway 마이그레이션으로 한다
 -- 제외: 코드 목록 CHECK, 조건부 CHECK, 업무 키 UNIQUE, 보강 제안 P1~P5(Flyway가 건 것 빼고)
 --       → 서비스 테스트를 마친 뒤 asset_v2_constraints.sql로 추가한다
 -- ============================================================
@@ -75,6 +75,28 @@ CREATE TABLE auth.role_permissions (
     role_id uuid NOT NULL,
     permission_code varchar(30) NOT NULL,
     CONSTRAINT pk_role_permissions PRIMARY KEY (role_id, permission_code)
+);
+
+CREATE TABLE auth.user_changes (
+    id uuid NOT NULL DEFAULT uuidv7(),
+    user_id uuid NOT NULL,
+    field_name varchar(50) NOT NULL,
+    old_value text,
+    new_value text,
+    changed_by uuid NOT NULL,
+    changed_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT pk_user_changes PRIMARY KEY (id)
+);
+
+CREATE TABLE auth.role_changes (
+    id uuid NOT NULL DEFAULT uuidv7(),
+    role_id uuid NOT NULL,
+    field_name varchar(50) NOT NULL,
+    old_value text,
+    new_value text,
+    changed_by uuid NOT NULL,
+    changed_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT pk_role_changes PRIMARY KEY (id)
 );
 
 CREATE TABLE auth.spring_session (
@@ -781,10 +803,11 @@ CREATE TABLE loan.loan_settlements (
     updated_by uuid,
     version integer NOT NULL DEFAULT 0,
     cancel_reason text,
+    review_request_id uuid,
     CONSTRAINT pk_loan_settlements PRIMARY KEY (id),
     CONSTRAINT ck_loan_settlements_1 CHECK (quantity > 0),
     CONSTRAINT ck_loan_settlements_2 CHECK (method IN ('IN_KIND', 'CONVERT', 'RETURN_ORIGINAL')),
-    CONSTRAINT ck_loan_settlements_3 CHECK (status IN ('PENDING_APPROVAL', 'POSTED', 'REJECTED', 'CANCELLED')),
+    CONSTRAINT ck_loan_settlements_3 CHECK (status IN ('PENDING_APPROVAL', 'POSTED', 'REJECTED', 'WITHDRAWN', 'CANCELLED')),
     CONSTRAINT ck_loan_settlements_4 CHECK (method <> 'CONVERT' OR trade_document_id IS NOT NULL),
     CONSTRAINT ck_loan_settlements_5 CHECK (equipment_id IS NULL OR quantity = 1)
 );
@@ -895,12 +918,17 @@ CREATE TABLE cost.opening_costs (
     updated_at timestamptz,
     updated_by uuid,
     version integer NOT NULL DEFAULT 0,
-    CONSTRAINT pk_opening_costs PRIMARY KEY (ledger_entry_id)
+    CONSTRAINT pk_opening_costs PRIMARY KEY (ledger_entry_id),
+    CONSTRAINT ck_opening_costs_1 CHECK (unit_cost >= 0),
+    CONSTRAINT ck_opening_costs_2 CHECK (exchange_rate > 0),
+    CONSTRAINT ck_opening_costs_3 CHECK (currency = 'KRW' OR exchange_rate_date IS NOT NULL),
+    CONSTRAINT ck_opening_costs_4 CHECK (attribution_basis IN ('CUTOVER_DATE', 'RECEIPT_DATE', 'MANUAL')),
+    CONSTRAINT ck_opening_costs_5 CHECK ((attribution_basis = 'MANUAL') = (attribution_date IS NOT NULL))
 );
 
 CREATE TABLE cost.cost_changes (
     id uuid NOT NULL DEFAULT uuidv7(),
-    target_type varchar(20) NOT NULL,
+    target_type varchar(30) NOT NULL,
     target_id uuid NOT NULL,
     field_name varchar(50) NOT NULL,
     old_value text,
@@ -908,7 +936,22 @@ CREATE TABLE cost.cost_changes (
     reason text,
     changed_by uuid NOT NULL,
     changed_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT pk_cost_changes PRIMARY KEY (id)
+    CONSTRAINT pk_cost_changes PRIMARY KEY (id),
+    CONSTRAINT ck_cost_changes_1 CHECK (target_type IN ('LINE_PRICE', 'EXTRA_COST', 'LOAN_FEE', 'OPENING_COST', 'UNPLANNED_RECEIPT_COST'))
+);
+
+CREATE TABLE cost.closing_valuations (
+    id uuid NOT NULL DEFAULT uuidv7(),
+    period char(7) NOT NULL,
+    snapshot_version integer NOT NULL,
+    product_id uuid NOT NULL,
+    location_id uuid NOT NULL,
+    quantity integer NOT NULL,
+    unknown_quantity integer NOT NULL DEFAULT 0,
+    moving_average_krw numeric(29,10),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT pk_closing_valuations PRIMARY KEY (id),
+    CONSTRAINT ck_closing_valuations_1 CHECK (unknown_quantity >= 0)
 );
 
 CREATE TABLE importing.files (
@@ -925,7 +968,12 @@ CREATE TABLE importing.files (
     note text,
     deleted_at timestamptz,
     deleted_by uuid,
-    CONSTRAINT pk_files PRIMARY KEY (id)
+    CONSTRAINT pk_files PRIMARY KEY (id),
+    CONSTRAINT uq_files_storage_key UNIQUE (storage_key),
+    CONSTRAINT ck_files_1 CHECK (target_type IN ('TRADE_DOCUMENT')),
+    CONSTRAINT ck_files_2 CHECK (content_type IN ('application/pdf', 'image/jpeg', 'image/png')),
+    CONSTRAINT ck_files_3 CHECK (size_bytes BETWEEN 1 AND 20971520),
+    CONSTRAINT ck_files_4 CHECK ((deleted_at IS NULL) = (deleted_by IS NULL))
 );
 
 CREATE TABLE common.idempotency_keys (
@@ -990,6 +1038,8 @@ CREATE TABLE admin.integrity_check_results (
 ALTER TABLE auth.users ADD CONSTRAINT fk_users_role_id FOREIGN KEY (role_id) REFERENCES auth.roles (id);
 ALTER TABLE auth.role_permissions ADD CONSTRAINT fk_role_permissions_role_id FOREIGN KEY (role_id) REFERENCES auth.roles (id);
 ALTER TABLE auth.role_permissions ADD CONSTRAINT fk_role_permissions_permission_code FOREIGN KEY (permission_code) REFERENCES auth.permissions (code);
+ALTER TABLE auth.user_changes ADD CONSTRAINT fk_user_changes_user_id FOREIGN KEY (user_id) REFERENCES auth.users (id);
+ALTER TABLE auth.role_changes ADD CONSTRAINT fk_role_changes_role_id FOREIGN KEY (role_id) REFERENCES auth.roles (id);
 ALTER TABLE auth.spring_session_attributes ADD CONSTRAINT fk_spring_session_attributes_session_primary_id FOREIGN KEY (session_primary_id) REFERENCES auth.spring_session (primary_id) ON DELETE CASCADE;
 ALTER TABLE product.products ADD CONSTRAINT fk_products_category_id FOREIGN KEY (category_id) REFERENCES product.product_categories (id);
 ALTER TABLE product.product_changes ADD CONSTRAINT fk_product_changes_product_id FOREIGN KEY (product_id) REFERENCES product.products (id);
@@ -1101,9 +1151,13 @@ ALTER TABLE cost.loan_fees ADD CONSTRAINT fk_loan_fees_loan_document_id FOREIGN 
 ALTER TABLE cost.loan_fees ADD CONSTRAINT fk_loan_fees_currency FOREIGN KEY (currency) REFERENCES cost.currencies (code);
 ALTER TABLE cost.opening_costs ADD CONSTRAINT fk_opening_costs_ledger_entry_id FOREIGN KEY (ledger_entry_id) REFERENCES inventory.ledger_entries (id);
 ALTER TABLE cost.opening_costs ADD CONSTRAINT fk_opening_costs_currency FOREIGN KEY (currency) REFERENCES cost.currencies (code);
+ALTER TABLE cost.closing_valuations ADD CONSTRAINT fk_closing_valuations_product_id FOREIGN KEY (product_id) REFERENCES product.products (id);
+ALTER TABLE cost.closing_valuations ADD CONSTRAINT fk_closing_valuations_location_id FOREIGN KEY (location_id) REFERENCES warehouse.locations (id);
 
 -- ---------------------------------------------------------------- 조회 인덱스
 CREATE INDEX ix_users_role_id ON auth.users (role_id);
+CREATE INDEX ix_user_changes_user_id ON auth.user_changes (user_id);
+CREATE INDEX ix_role_changes_role_id ON auth.role_changes (role_id);
 CREATE INDEX ix_spring_session_expiry_time ON auth.spring_session (expiry_time);
 CREATE INDEX ix_spring_session_principal_name ON auth.spring_session (principal_name);
 CREATE INDEX ix_products_category_id ON product.products (category_id);
@@ -1121,6 +1175,7 @@ CREATE INDEX ix_stock_transactions_counterparty_partner_id ON inventory.stock_tr
 CREATE INDEX ix_ledger_entries_product_id_location_id_stock_condition_o ON inventory.ledger_entries (product_id, location_id, stock_condition, owner_type, owner_partner_id, business_date);
 CREATE INDEX ix_ledger_entries_business_date ON inventory.ledger_entries (business_date);
 CREATE INDEX ix_ledger_entries_trade_line_id ON inventory.ledger_entries (trade_line_id);
+CREATE INDEX ix_ledger_entries_loan_line_id ON inventory.ledger_entries (loan_line_id);
 CREATE INDEX ix_ledger_entries_transaction_id ON inventory.ledger_entries (transaction_id);
 CREATE INDEX ix_ledger_entries_product_id ON inventory.ledger_entries (product_id);
 CREATE INDEX ix_ledger_entries_location_id ON inventory.ledger_entries (location_id);
@@ -1225,6 +1280,8 @@ CREATE INDEX ix_opening_costs_ledger_entry_id ON cost.opening_costs (ledger_entr
 CREATE INDEX ix_opening_costs_currency ON cost.opening_costs (currency);
 CREATE INDEX ix_cost_changes_target_type_target_id ON cost.cost_changes (target_type, target_id);
 CREATE INDEX ix_cost_changes_changed_at_id ON cost.cost_changes (changed_at, id);
+CREATE INDEX ix_closing_valuations_product_id ON cost.closing_valuations (product_id);
+CREATE INDEX ix_closing_valuations_location_id ON cost.closing_valuations (location_id);
 CREATE INDEX ix_files_target_type_target_id ON importing.files (target_type, target_id);
 CREATE INDEX ix_files_content_hash ON importing.files (content_hash);
 CREATE INDEX ix_idempotency_keys_created_at ON common.idempotency_keys (created_at);
@@ -1286,6 +1343,8 @@ CREATE UNIQUE INDEX ux_trade_documents_partner_docno ON project.trade_documents 
 CREATE SEQUENCE delivery.sq_deliveries_no;
 -- 대차 번호 시퀀스(V33, 테이블 정의서 5.9)
 CREATE SEQUENCE loan.sq_loan_documents_no;
+-- 마감 버전·제품·위치마다 평가액 한 줄(V44)
+ALTER TABLE cost.closing_valuations ADD CONSTRAINT uq_closing_valuations_key UNIQUE (period, snapshot_version, product_id, location_id);
 -- 같은 항목·대상의 열린 결과는 하나(V23, INV-78)
 CREATE UNIQUE INDEX ux_integrity_check_results_open ON admin.integrity_check_results (check_code, target_type, target_key) WHERE resolved_at IS NULL;
 
@@ -1300,6 +1359,8 @@ ALTER TABLE allocation.allocations ADD CONSTRAINT ck_allocations_equipment_unit 
 ALTER TABLE cost.extra_costs ADD CONSTRAINT ck_extra_costs_krw_rate CHECK (currency <> 'KRW' OR exchange_rate = 1);
 -- P3 원화 대여료는 환율 1(V38, INV-52)
 ALTER TABLE cost.loan_fees ADD CONSTRAINT ck_loan_fees_krw_rate CHECK (currency <> 'KRW' OR exchange_rate = 1);
+-- P3 원화 초기 재고 단가는 환율 1(V44, INV-52)
+ALTER TABLE cost.opening_costs ADD CONSTRAINT ck_opening_costs_krw_rate CHECK (currency <> 'KRW' OR exchange_rate = 1);
 
 -- ---------------------------------------------------------------- 주석
 COMMENT ON TABLE auth.users IS '사용자';
@@ -1340,6 +1401,22 @@ COMMENT ON COLUMN auth.roles.deleted_by IS '삭제한 사람';
 COMMENT ON TABLE auth.role_permissions IS '역할에 넣은 권한';
 COMMENT ON COLUMN auth.role_permissions.role_id IS '역할';
 COMMENT ON COLUMN auth.role_permissions.permission_code IS '권한';
+COMMENT ON TABLE auth.user_changes IS '계정 변경 이력(역할 배정·사용 여부)';
+COMMENT ON COLUMN auth.user_changes.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
+COMMENT ON COLUMN auth.user_changes.user_id IS '계정';
+COMMENT ON COLUMN auth.user_changes.field_name IS '변경 항목(roleId 역할 id, isActive true·false)';
+COMMENT ON COLUMN auth.user_changes.old_value IS '이전 값';
+COMMENT ON COLUMN auth.user_changes.new_value IS '새 값';
+COMMENT ON COLUMN auth.user_changes.changed_by IS '변경자';
+COMMENT ON COLUMN auth.user_changes.changed_at IS '변경 시각';
+COMMENT ON TABLE auth.role_changes IS '역할 변경 이력(권한)';
+COMMENT ON COLUMN auth.role_changes.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
+COMMENT ON COLUMN auth.role_changes.role_id IS '역할';
+COMMENT ON COLUMN auth.role_changes.field_name IS '변경 항목(permissions 권한 코드를 쉼표로 이은 목록, 코드 순)';
+COMMENT ON COLUMN auth.role_changes.old_value IS '이전 값';
+COMMENT ON COLUMN auth.role_changes.new_value IS '새 값';
+COMMENT ON COLUMN auth.role_changes.changed_by IS '변경자';
+COMMENT ON COLUMN auth.role_changes.changed_at IS '변경 시각';
 COMMENT ON TABLE auth.spring_session IS '로그인 세션(Spring Session JDBC)';
 COMMENT ON COLUMN auth.spring_session.primary_id IS '내부 ID';
 COMMENT ON COLUMN auth.spring_session.session_id IS '세션 ID(쿠키 값). 로그인할 때 바뀐다';
@@ -1479,7 +1556,7 @@ COMMENT ON COLUMN inventory.stock_transactions.id IS 'ID (UUID v7, 앱에서 생
 COMMENT ON COLUMN inventory.stock_transactions.transaction_no IS '처리 번호';
 COMMENT ON COLUMN inventory.stock_transactions.transaction_type IS '처리 유형';
 COMMENT ON COLUMN inventory.stock_transactions.business_date IS '업무 날짜';
-COMMENT ON COLUMN inventory.stock_transactions.status IS '상태(승인 대기/확정/반려)';
+COMMENT ON COLUMN inventory.stock_transactions.status IS '상태(DRAFT 승인 대기·POSTED 확정·REJECTED 반려·WITHDRAWN 거둠)';
 COMMENT ON COLUMN inventory.stock_transactions.request_id IS '중복 요청 방지 키';
 COMMENT ON COLUMN inventory.stock_transactions.related_transaction_id IS '취소·정정 원본 묶음';
 COMMENT ON COLUMN inventory.stock_transactions.source_type IS '출처 유형';
@@ -1858,7 +1935,7 @@ COMMENT ON COLUMN loan.loan_settlements.method IS '정산 방식';
 COMMENT ON COLUMN loan.loan_settlements.quantity IS '정산 수량';
 COMMENT ON COLUMN loan.loan_settlements.settled_product_id IS '실제 주고받은 제품';
 COMMENT ON COLUMN loan.loan_settlements.equipment_id IS '개별 장비';
-COMMENT ON COLUMN loan.loan_settlements.status IS '상태';
+COMMENT ON COLUMN loan.loan_settlements.status IS '상태(PENDING_APPROVAL·POSTED·REJECTED·WITHDRAWN·CANCELLED)';
 COMMENT ON COLUMN loan.loan_settlements.transaction_id IS '처리 묶음';
 COMMENT ON COLUMN loan.loan_settlements.trade_document_id IS '전환 거래 문서';
 COMMENT ON COLUMN loan.loan_settlements.note IS '비고';
@@ -1868,6 +1945,7 @@ COMMENT ON COLUMN loan.loan_settlements.updated_at IS '수정 시각';
 COMMENT ON COLUMN loan.loan_settlements.updated_by IS '수정자';
 COMMENT ON COLUMN loan.loan_settlements.version IS '버전(낙관적 잠금)';
 COMMENT ON COLUMN loan.loan_settlements.cancel_reason IS '취소 사유(재고가 움직이지 않은 전환의 취소. 처리 묶음이 있는 정산은 그 취소 묶음에 사유가 있다)';
+COMMENT ON COLUMN loan.loan_settlements.review_request_id IS '이 기록을 만든 동급 모델 정산 승인 요청(없으면 NULL)';
 COMMENT ON TABLE loan.loan_document_changes IS '대차 문서 변경 이력';
 COMMENT ON COLUMN loan.loan_document_changes.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN loan.loan_document_changes.loan_id IS '대차 문서';
@@ -1934,8 +2012,8 @@ COMMENT ON COLUMN cost.loan_fees.created_by IS '생성자';
 COMMENT ON COLUMN cost.loan_fees.updated_at IS '수정 시각';
 COMMENT ON COLUMN cost.loan_fees.updated_by IS '수정자';
 COMMENT ON COLUMN cost.loan_fees.version IS '버전(낙관적 잠금)';
-COMMENT ON TABLE cost.opening_costs IS '초기 재고 단가';
-COMMENT ON COLUMN cost.opening_costs.ledger_entry_id IS '초기 재고 원장 행';
+COMMENT ON TABLE cost.opening_costs IS '초기 재고·발주 없이 입고 단가';
+COMMENT ON COLUMN cost.opening_costs.ledger_entry_id IS '초기 재고 또는 발주 없이 입고 원장 행';
 COMMENT ON COLUMN cost.opening_costs.unit_cost IS '단가';
 COMMENT ON COLUMN cost.opening_costs.currency IS '통화';
 COMMENT ON COLUMN cost.opening_costs.exchange_rate IS '적용 환율';
@@ -1959,6 +2037,16 @@ COMMENT ON COLUMN cost.cost_changes.new_value IS '새 값';
 COMMENT ON COLUMN cost.cost_changes.reason IS '사유';
 COMMENT ON COLUMN cost.cost_changes.changed_by IS '변경자';
 COMMENT ON COLUMN cost.cost_changes.changed_at IS '변경 시각';
+COMMENT ON TABLE cost.closing_valuations IS '월 마감 평가액';
+COMMENT ON COLUMN cost.closing_valuations.id IS 'ID';
+COMMENT ON COLUMN cost.closing_valuations.period IS '마감한 달(YYYY-MM)';
+COMMENT ON COLUMN cost.closing_valuations.snapshot_version IS '마감 스냅샷 버전(period_closings와 같음)';
+COMMENT ON COLUMN cost.closing_valuations.product_id IS '제품';
+COMMENT ON COLUMN cost.closing_valuations.location_id IS '위치';
+COMMENT ON COLUMN cost.closing_valuations.quantity IS '그달 말일의 자사 소유 수량';
+COMMENT ON COLUMN cost.closing_valuations.unknown_quantity IS '그중 단가 모르는 수량';
+COMMENT ON COLUMN cost.closing_valuations.moving_average_krw IS '제품의 원화 이동평균 단가(단가 아는 재고가 없으면 비움)';
+COMMENT ON COLUMN cost.closing_valuations.created_at IS '생성 시각';
 COMMENT ON TABLE importing.files IS '첨부 파일(증빙)';
 COMMENT ON COLUMN importing.files.id IS 'ID (UUID v7, 앱에서 생성. DB 기본값도 v7, PostgreSQL 18)';
 COMMENT ON COLUMN importing.files.target_type IS '첨부 대상 종류';
@@ -1988,7 +2076,7 @@ COMMENT ON COLUMN admin.review_requests.id IS 'ID (UUID v7, 앱에서 생성. DB
 COMMENT ON COLUMN admin.review_requests.request_type IS '요청 종류';
 COMMENT ON COLUMN admin.review_requests.target_type IS '대상 유형';
 COMMENT ON COLUMN admin.review_requests.target_id IS '대상 ID';
-COMMENT ON COLUMN admin.review_requests.status IS '상태';
+COMMENT ON COLUMN admin.review_requests.status IS '상태(PENDING·APPROVED·REJECTED·WITHDRAWN·CONFIRMED)';
 COMMENT ON COLUMN admin.review_requests.summary IS '요약';
 COMMENT ON COLUMN admin.review_requests.requested_by IS '요청자';
 COMMENT ON COLUMN admin.review_requests.requested_at IS '요청 시각';
@@ -2150,7 +2238,7 @@ COMMIT;
 --   ck_loan_lines_3                            받은·내보낸 수량은 0 이상 대차 수량 이하(V33)
 --   ck_loan_lines_4                            정산 수량 <= 받은·내보낸 수량(V35, 점검 C15)
 --   ck_loan_settlements_2                      정산 방식 값(V35)
---   ck_loan_settlements_3                      정산 기록 상태 값(V35)
+--   ck_loan_settlements_3                      정산 기록 상태 값(V35·V45)
 --   ck_loan_settlements_4                      전환이면 거래 문서 필수(V35)
 --   ck_loan_settlements_5                      장비가 있으면 수량 1(V35)
 --   ck_extra_costs_1                           부대비용 유형 값(V38)
@@ -2167,11 +2255,25 @@ COMMIT;
 --   ck_warranties_1                            보증 상태 값(V39)
 --   ck_warranties_2                            보증 만료일 >= 시작일(V39, INV-25)
 --   ck_warranties_3                            보증 시작 기준 값(V39, #95)
---   ck_notifications_1                         알림 종류 값(V39)
+--   ck_notifications_1                         알림 종류 값(V39·V41·V42)
+--   ck_files_1                                 첨부 대상 값(V40, INV-86)
+--   ck_files_2                                 첨부 파일 형식 값(V40, #104)
+--   ck_files_3                                 첨부 크기 1바이트~20MB(V40, #104)
+--   ck_files_4                                 첨부 삭제 시각과 삭제자는 함께(V40)
+--   uq_files_storage_key                       첨부 하나는 디스크 파일 하나(V40, INV-86)
+--   ck_opening_costs_1                         초기 재고 단가 >= 0(V44)
+--   ck_opening_costs_2                         초기 재고 단가 환율 > 0(V44)
+--   ck_opening_costs_3                         외화 초기 재고 단가는 환율 기준일 필수(V44)
+--   ck_opening_costs_4                         초기 재고 단가 귀속 기준 값(V44)
+--   ck_opening_costs_5                         직접 귀속일 때만 귀속일(V44)
+--   ck_cost_changes_1                          금액 변경 이력 대상 유형 값(V44)
+--   uq_closing_valuations_key                  마감 버전·제품·위치마다 평가액 한 줄(V44)
+--   ck_closing_valuations_1                    단가 모르는 수량 >= 0(V44)
 --   ux_allocations_active_equipment            장비 1대에 활성 배정 1건(V25, INV-24)
 --   ck_allocations_equipment_unit              시리얼 장비 배정은 수량 1(V25, INV-19)
 --   ck_extra_costs_krw_rate                    원화 부대비용은 환율 1(V38, INV-52)
 --   ck_loan_fees_krw_rate                      원화 대여료는 환율 1(V38, INV-52)
+--   ck_opening_costs_krw_rate                  원화 초기 재고 단가는 환율 1(V44, INV-52)
 
 -- 운영 계정 권한 (원장 보호, INV-01):
 -- REVOKE UPDATE, DELETE ON inventory.ledger_entries FROM app_user;

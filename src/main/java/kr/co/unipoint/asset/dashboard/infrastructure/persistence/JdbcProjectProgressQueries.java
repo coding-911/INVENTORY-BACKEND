@@ -29,6 +29,9 @@ class JdbcProjectProgressQueries implements ProjectProgressQueries {
     private static final String COUNTED =
             "d.project_id = :id AND d.deleted_at IS NULL" + " AND d.status IN ('CONFIRMED', 'COMPLETED')";
 
+    /** 문서별 합을 주는 문서 수. 프로젝트 상세가 보이는 문서(문서일 최신 20건)를 모두 덮는다. */
+    private static final int RECENT_DOCUMENTS = 20;
+
     private final JdbcClient jdbc;
 
     JdbcProjectProgressQueries(JdbcClient jdbc) {
@@ -70,8 +73,10 @@ class JdbcProjectProgressQueries implements ProjectProgressQueries {
                         WHERE %s
                         GROUP BY d.id, d.document_date
                         ORDER BY d.document_date DESC, d.id DESC
+                        LIMIT :limit
                         """.formatted(COUNTED))
                 .param("id", projectId)
+                .param("limit", RECENT_DOCUMENTS)
                 .query((rs, n) -> new ProgressDocument(
                         rs.getObject("id", UUID.class), rs.getInt("quantity"), rs.getInt("fulfilled")))
                 .list();

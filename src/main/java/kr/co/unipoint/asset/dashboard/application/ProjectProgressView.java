@@ -8,7 +8,7 @@ import java.util.UUID;
  * 처리(매출은 반품을 뺀 값, #82).
  *
  * @param draftDocumentCount 작성 중 문서(삭제 제외) 수. 숫자에는 넣지 않는다
- * @param documents 확정·완료 문서별 수량·처리 합(문서일 최신 순). 프로젝트 상세 문서 표의 "처리 n/m"
+ * @param documents 확정·완료 문서별 수량·처리 합(문서일 최신 20건). 프로젝트 상세 문서 표의 "처리 n/m"
  * @param items 제품당 한 줄(Item Code 순). 거래 품목과 활성 배정 중 하나라도 있는 제품
  */
 public record ProjectProgressView(

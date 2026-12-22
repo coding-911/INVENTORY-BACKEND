@@ -1,6 +1,6 @@
 CREATE OR REPLACE FUNCTION u(int) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$ SELECT lpad(to_hex($1),32,'0')::uuid $$;
 \set ON_ERROR_STOP 1
-INSERT INTO auth.users(id,login_id,name,password_hash,created_by)  VALUES (u(1),'a','a','x',u(1));
+INSERT INTO auth.users(id,login_id,name,password_hash,created_by,role_id)  VALUES (u(1),'a','a','x',u(1),(SELECT id FROM auth.roles WHERE code='ADMIN'));
 INSERT INTO product.products(id,category_id,created_by,item_code,product_name,serial_managed) 
   SELECT u(1),(SELECT id FROM product.product_categories ORDER BY sort_order LIMIT 1),u(1),'IC-Q','PDU',false UNION ALL
   SELECT u(2),(SELECT id FROM product.product_categories ORDER BY sort_order LIMIT 1),u(1),'IC-S','UPS',true;
@@ -54,4 +54,4 @@ INSERT INTO loan.loan_settlements(loan_line_id,settled_date,method,quantity,sett
 INSERT INTO inventory.stock_balances(product_id,location_id,stock_condition,quantity) VALUES (u(1),u(1),'INSPECTION',1);
 INSERT INTO allocation.allocations(id,product_id,quantity,consumed_quantity,target_type,project_id,source_type,source_trade_line_id,status,created_by)  VALUES
   (u(2),u(1),1,0,'PROJECT',u(1),'RECEIVED',u(1),'ACTIVE',u(1));
-INSERT INTO allocation.allocation_events(allocation_id,action,quantity,acted_by) VALUES (u(2),'CONVERT',1,u(1));
+INSERT INTO allocation.allocation_events(allocation_id,action,quantity,related_allocation_id,acted_by) VALUES (u(2),'CONVERT',1,u(1),u(1));

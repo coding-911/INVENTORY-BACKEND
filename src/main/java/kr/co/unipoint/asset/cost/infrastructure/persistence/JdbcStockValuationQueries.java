@@ -37,13 +37,13 @@ class JdbcStockValuationQueries implements StockValuationQueries {
             """;
 
     /**
-     * 차입 상환 행은 거래 품목 자리에 대차 품목을 넣는다(차입 장비 원가, 13.2 ① 현물 상환). 들어오는 행의 단가: 발주 입고는 발주 품목 단가, 초기 재고·발주 없이 입고는 그 원장 행에 넣은 단가, 매입 전환은 그 처리의 전환 매입 문서에서 같은 제품 품목 단가(수량 가중 평균),
+     * 수량 품목의 차입 상환 행은 거래 품목 자리에 대차 품목을 넣는다(차입 장비 원가, 13.2 ① 현물 상환). 정산 원장 줄은 대차 품목을 가리키지 않으므로 같은 처리의 정산 기록에서 찾는다(제품·수량이 같은 것이 여럿이면 순서대로 짝짓는다). 들어오는 행의 단가: 발주 입고는 발주 품목 단가, 초기 재고·발주 없이 입고는 그 원장 행에 넣은 단가, 매입 전환은 그 처리의 전환 매입 문서에서 같은 제품 품목 단가(수량 가중 평균),
      * 고객 반품·교체 회수는 직납 발주 단가(장비는 그 장비의 직납, 수량은 그 매출 품목의 직납).
      */
     private static final String REPLAY = """
             SELECT e.transaction_id, t.transaction_type, e.product_id, e.location_id, e.stock_condition, e.quantity_delta,
                    e.equipment_id,
-                   CASE WHEN t.transaction_type = 'LOAN_IN_REPAY' THEN e.loan_line_id ELSE e.trade_line_id END AS line_id,
+                   CASE WHEN t.transaction_type = 'LOAN_IN_REPAY' THEN rp.loan_line_id ELSE e.trade_line_id END AS line_id,
                    CASE t.transaction_type
                        WHEN 'RECEIPT' THEN lp.unit_price_krw
                        WHEN 'OPENING' THEN oc.unit_cost_krw
@@ -81,6 +81,17 @@ class JdbcStockValuationQueries implements StockValuationQueries {
                 WHERE t.transaction_type = 'CUSTOMER_RETURN' AND e.quantity_delta > 0
                   AND e.equipment_id IS NULL AND dl.sales_line_id = e.trade_line_id
             ) ds ON true
+            LEFT JOIN LATERAL (
+                SELECT n.loan_line_id
+                FROM (SELECT s.loan_line_id, row_number() OVER (ORDER BY s.id) AS seq
+                      FROM loan.loan_settlements s
+                      WHERE t.transaction_type = 'LOAN_IN_REPAY' AND e.equipment_id IS NULL
+                        AND s.transaction_id = t.id AND s.method = 'IN_KIND' AND s.status = 'POSTED'
+                        AND s.settled_product_id = e.product_id AND s.quantity = -e.quantity_delta) n
+                WHERE n.seq = (SELECT count(*) FROM inventory.ledger_entries x
+                               WHERE x.transaction_id = t.id AND x.product_id = e.product_id
+                                 AND x.quantity_delta = e.quantity_delta AND x.line_no <= e.line_no)
+            ) rp ON true
             WHERE
             """ + OWN_ENTRY + """
             ORDER BY e.business_date, t.posted_at, t.id, e.line_no
