@@ -145,7 +145,8 @@ public record DeliveryView(
 
     public record PartnerRef(UUID id, String partnerName) {}
 
-    public record ProductRef(UUID id, String itemCode, String productName) {}
+    /** @param unit 제품 단위(예: EA) */
+    public record ProductRef(UUID id, String itemCode, String productName, String unit) {}
 
     /** @param serialNo 미확인이면 null */
     public record EquipmentRef(UUID id, String serialNo) {}

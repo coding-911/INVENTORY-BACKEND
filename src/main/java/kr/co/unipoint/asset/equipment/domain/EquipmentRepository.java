@@ -16,6 +16,9 @@ public interface EquipmentRepository {
     /** id 순서로 잠근다(PESSIMISTIC_WRITE). 없는 id는 결과에 없다. */
     List<Equipment> lockAll(Collection<UUID> ids);
 
+    /** 이 장비들로 바뀐 장비를 잠근다(replaced_by_equipment_id). id 순서. */
+    List<Equipment> lockReplacedBy(Collection<UUID> replacementIds);
+
     /** 주어진 제품들에 이미 있는(입고 취소 제외), 주어진 시리얼 중 하나인 장비의 (제품, 시리얼). 짝 맞춤은 부르는 쪽이 한다. */
     List<ProductSerial> existingSerials(Collection<UUID> productIds, Collection<String> serialNos);
 

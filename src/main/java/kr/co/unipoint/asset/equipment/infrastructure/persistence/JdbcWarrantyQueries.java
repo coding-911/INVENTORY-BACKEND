@@ -39,7 +39,7 @@ class JdbcWarrantyQueries implements WarrantyQueries {
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private static final String COLUMNS = """
-            SELECT q.id, q.serial_no, q.status, q.product_id, p.item_code, p.product_name,
+            SELECT q.id, q.serial_no, q.status, q.product_id, p.item_code, p.product_name, p.unit,
                    q.delivered_partner_id, dp.partner_name AS dp_name, q.project_id, pj.project_code, pj.project_name,
                    q.replaced_by_equipment_id, rb.serial_no AS rb_serial_no,
                    COALESCE(w.status, 'UNKNOWN') AS w_status, w.start_date, w.end_date, w.basis,
@@ -188,7 +188,8 @@ class JdbcWarrantyQueries implements WarrantyQueries {
                         new ProductRef(
                                 rs.getObject("product_id", UUID.class),
                                 rs.getString("item_code"),
-                                rs.getString("product_name")),
+                                rs.getString("product_name"),
+                                rs.getString("unit")),
                         rs.getString("status"),
                         partnerId == null ? null : new PartnerRef(partnerId, rs.getString("dp_name")),
                         projectId == null

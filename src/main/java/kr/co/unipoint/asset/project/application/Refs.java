@@ -16,8 +16,12 @@ public final class Refs {
 
     public record PartnerRef(UUID id, String partnerName) {}
 
-    /** Item Code·제품명은 지금 값이다. */
-    public record ProductRef(UUID id, String itemCode, String productName) {}
+    /**
+     * Item Code·제품명은 지금 값이다.
+     *
+     * @param unit 제품 단위(예: EA)
+     */
+    public record ProductRef(UUID id, String itemCode, String productName, String unit) {}
 
     public record UserRef(UUID id, String name) {}
 

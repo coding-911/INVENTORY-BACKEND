@@ -139,7 +139,7 @@ public class StockQueryService {
                                 a.loanDocumentId() == null ? null : new LoanDocumentRef(a.loanDocumentId(), a.loanNo()),
                                 a.sourceType(),
                                 a.fromSourceType(),
-                                new ProductRef(a.productId(), a.itemCode(), a.productName()),
+                                new ProductRef(a.productId(), a.itemCode(), a.productName(), a.unit()),
                                 a.quantity()))
                         .toList();
         return view.withLines(lines, serials)

@@ -26,5 +26,6 @@ public record StockValuationView(
     public record Item(
             ProductRef product, int quantity, BigDecimal movingAverageKrw, BigDecimal amountKrw, int unknownQuantity) {}
 
-    public record ProductRef(UUID id, String itemCode, String productName, String categoryName) {}
+    /** @param unit 제품 단위(예: EA) */
+    public record ProductRef(UUID id, String itemCode, String productName, String unit, String categoryName) {}
 }

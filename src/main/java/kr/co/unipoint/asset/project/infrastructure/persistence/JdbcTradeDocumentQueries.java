@@ -197,7 +197,7 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
     @Override
     public List<TradeLineView> findLines(UUID documentId) {
         return jdbc.sql("""
-                        SELECT l.id, l.line_no, l.product_id, pr.item_code, pr.product_name, l.quantity,
+                        SELECT l.id, l.line_no, l.product_id, pr.item_code, pr.product_name, pr.unit, l.quantity,
                                l.opening_fulfilled_quantity, l.fulfilled_quantity, l.closed_quantity,
                                %s AS remaining_quantity, l.closed_reason, l.route, l.note, l.version
                         FROM project.trade_lines l
@@ -212,7 +212,8 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
                         new ProductRef(
                                 rs.getObject("product_id", UUID.class),
                                 rs.getString("item_code"),
-                                rs.getString("product_name")),
+                                rs.getString("product_name"),
+                                rs.getString("unit")),
                         rs.getInt("quantity"),
                         rs.getInt("opening_fulfilled_quantity"),
                         rs.getInt("fulfilled_quantity"),
@@ -230,7 +231,7 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
             UUID projectId, UUID purchaseDocumentId, UUID salesDocumentId) {
         StringBuilder sql = new StringBuilder("""
                 SELECT l.id, l.line_no, l.quantity - l.closed_quantity AS quantity,
-                       l.product_id, pr.item_code, pr.product_name,
+                       l.product_id, pr.item_code, pr.product_name, pr.unit,
                        d.id AS document_id, d.document_no, d.trade_type, d.status
                 FROM project.trade_documents d
                 JOIN project.trade_lines l ON l.document_id = d.id AND l.deleted_at IS NULL
@@ -255,7 +256,8 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
                         new ProductRef(
                                 rs.getObject("product_id", UUID.class),
                                 rs.getString("item_code"),
-                                rs.getString("product_name")),
+                                rs.getString("product_name"),
+                                rs.getString("unit")),
                         new ComparisonLine(
                                 rs.getObject("id", UUID.class),
                                 rs.getInt("line_no"),

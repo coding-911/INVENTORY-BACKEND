@@ -13,6 +13,7 @@ import kr.co.unipoint.asset.partner.domain.PartnerRole;
  * @param primaryContact 주 담당자. 없으면 null
  * @param contacts 거래처 한 곳을 돌려주는 응답(상세·등록·수정)에만 넣는다(삭제된 담당자 제외, 주 담당자 먼저). 목록에는 없다
  * @param updatedAt 고친 적이 없으면 null
+ * @param hasHistory 다른 기록(문서·대차·위치·처리 등)이 이 거래처를 가리킴. true면 지울 수 없다. {@code contacts}처럼 거래처 한 곳을 돌려주는 응답에만 넣는다
  */
 public record PartnerResponse(
         UUID id,
@@ -27,4 +28,5 @@ public record PartnerResponse(
         @JsonInclude(JsonInclude.Include.NON_NULL) List<ContactResponse> contacts,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,
-        int version) {}
+        int version,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean hasHistory) {}

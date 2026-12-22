@@ -159,6 +159,10 @@ public class Product {
         return itemCode;
     }
 
+    public String productName() {
+        return productName;
+    }
+
     public UUID categoryId() {
         return categoryId;
     }

@@ -134,7 +134,7 @@ class JdbcDeliveryQueries implements DeliveryQueries {
     @Override
     public DeliverySummary summary(UUID salesDocumentId) {
         return new DeliverySummary(jdbc.sql("""
-                        SELECT tl.id, tl.line_no, tl.product_id, p.item_code, p.product_name, tl.quantity,
+                        SELECT tl.id, tl.line_no, tl.product_id, p.item_code, p.product_name, p.unit, tl.quantity,
                                tl.opening_fulfilled_quantity + tl.fulfilled_quantity AS delivered,
                                tl.closed_quantity
                         FROM project.trade_lines tl
@@ -153,7 +153,8 @@ class JdbcDeliveryQueries implements DeliveryQueries {
                             new ProductRef(
                                     rs.getObject("product_id", UUID.class),
                                     rs.getString("item_code"),
-                                    rs.getString("product_name")),
+                                    rs.getString("product_name"),
+                                    rs.getString("unit")),
                             quantity,
                             delivered,
                             closed,
@@ -207,7 +208,7 @@ class JdbcDeliveryQueries implements DeliveryQueries {
         }
         return jdbc
                 .sql("""
-                        SELECT dl.delivery_id, dl.id, dl.line_no, dl.product_id, p.item_code, p.product_name, dl.quantity,
+                        SELECT dl.delivery_id, dl.id, dl.line_no, dl.product_id, p.item_code, p.product_name, p.unit, dl.quantity,
                                dl.returned_quantity, dl.sales_line_id, sl.line_no AS sales_line_no,
                                dl.purchase_line_id, dl.loan_line_id, pl.line_no AS purchase_line_no, pl.document_id AS purchase_document_id,
                                pd.document_no AS purchase_document_no, dl.equipment_id, e.serial_no
@@ -233,7 +234,8 @@ class JdbcDeliveryQueries implements DeliveryQueries {
                                     new ProductRef(
                                             rs.getObject("product_id", UUID.class),
                                             rs.getString("item_code"),
-                                            rs.getString("product_name")),
+                                            rs.getString("product_name"),
+                                            rs.getString("unit")),
                                     rs.getInt("quantity"),
                                     rs.getInt("returned_quantity"),
                                     salesLineId == null
@@ -264,7 +266,7 @@ class JdbcDeliveryQueries implements DeliveryQueries {
         }
         return jdbc
                 .sql("""
-                        SELECT c.delivery_id, c.product_id, p.item_code, p.product_name, c.quantity_per_set
+                        SELECT c.delivery_id, c.product_id, p.item_code, p.product_name, p.unit, c.quantity_per_set
                         FROM delivery.delivery_bundle_components c
                         JOIN product.products p ON p.id = c.product_id
                         WHERE c.delivery_id IN (:ids)
@@ -277,7 +279,8 @@ class JdbcDeliveryQueries implements DeliveryQueries {
                                 new ProductRef(
                                         rs.getObject("product_id", UUID.class),
                                         rs.getString("item_code"),
-                                        rs.getString("product_name")),
+                                        rs.getString("product_name"),
+                                        rs.getString("unit")),
                                 rs.getInt("quantity_per_set"))))
                 .list()
                 .stream()

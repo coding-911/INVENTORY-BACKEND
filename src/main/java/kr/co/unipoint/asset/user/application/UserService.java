@@ -7,6 +7,8 @@ import kr.co.unipoint.asset.user.domain.LastAdminPolicy;
 import kr.co.unipoint.asset.user.domain.RoleAssignments;
 import kr.co.unipoint.asset.user.domain.UserAccount;
 import kr.co.unipoint.asset.user.domain.UserAccountRepository;
+import kr.co.unipoint.asset.user.domain.UserChange;
+import kr.co.unipoint.asset.user.domain.UserChangeRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -25,18 +27,21 @@ public class UserService {
     private final RoleAssignments roleAssignments;
     private final LastAdminPolicy lastAdminPolicy;
     private final PasswordEncoder passwordEncoder;
+    private final UserChangeRepository changes;
 
     UserService(
             UserQueries queries,
             UserAccountRepository accounts,
             RoleAssignments roleAssignments,
             LastAdminPolicy lastAdminPolicy,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            UserChangeRepository changes) {
         this.queries = queries;
         this.accounts = accounts;
         this.roleAssignments = roleAssignments;
         this.lastAdminPolicy = lastAdminPolicy;
         this.passwordEncoder = passwordEncoder;
+        this.changes = changes;
     }
 
     /** 삭제된 계정은 빼고 준다. 정렬할 수 없는 항목이면 400 {@code VALIDATION_FAILED}. */
@@ -92,8 +97,17 @@ public class UserService {
         if (roleChanges && !roleAssignments.lockForAccount(roleId)) {
             throw BusinessException.invalidField("roleId", "NOT_FOUND", "없는 역할입니다");
         }
+        UUID oldRoleId = account.roleId();
         account.change(version, name, email, roleId, active, actorId);
-        return saveAndRead(account);
+        UserView view = saveAndRead(account);
+        // 역할 배정·사용 여부 변경은 변경 이력에 남긴다(MS10). 이름·이메일은 남기지 않는다.
+        if (roleChanges) {
+            changes.save(UserChange.of(id, "roleId", oldRoleId.toString(), roleId.toString(), actorId));
+        }
+        if (activeChanges) {
+            changes.save(UserChange.of(id, "isActive", String.valueOf(!active), String.valueOf(active), actorId));
+        }
+        return view;
     }
 
     /**

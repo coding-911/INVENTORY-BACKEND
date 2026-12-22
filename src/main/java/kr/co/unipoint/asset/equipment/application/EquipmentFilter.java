@@ -15,6 +15,7 @@ import kr.co.unipoint.asset.equipment.domain.SerialStatus;
  * @param statuses 하나라도 맞으면
  * @param locationId 현재 위치
  * @param loanLineIds 이 대차 품목들로 들어온 장비(받기·대여 출고·초기 재고 연결의 살아 있는 줄). 하나라도 맞으면
+ * @param exchangeDocumentId 교환 요청으로 이 매입 문서에 반품했고 아직 대체 장비가 없는 장비(EQ11 발주 입고의 대신 받는 장비)
  */
 public record EquipmentFilter(
         String serialNo,
@@ -25,7 +26,8 @@ public record EquipmentFilter(
         UUID projectId,
         UUID deliveredPartnerId,
         OriginType originType,
-        List<UUID> loanLineIds) {
+        List<UUID> loanLineIds,
+        UUID exchangeDocumentId) {
 
     /** 시리얼 검색어 최소 길이. pg_trgm은 3글자 조각으로 찾으므로 더 짧으면 인덱스를 못 탄다. */
     public static final int MIN_SERIAL_LENGTH = 3;

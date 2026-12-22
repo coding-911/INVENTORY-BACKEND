@@ -12,6 +12,7 @@ import kr.co.unipoint.asset.partner.domain.PartnerRole;
  * @param primaryContact 주 담당자. 없으면 null
  * @param contacts 상세 조회에서만 채운다(삭제된 담당자 제외, 주 담당자 먼저). 목록에서는 null
  * @param updatedAt 고친 적이 없으면 null
+ * @param hasHistory 다른 기록(문서·대차·위치·처리 등)이 이 거래처를 가리킴. true면 지울 수 없다. 상세 조회에서만 채운다. 목록에서는 null
  */
 public record PartnerView(
         UUID id,
@@ -26,9 +27,10 @@ public record PartnerView(
         List<ContactView> contacts,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,
-        int version) {
+        int version,
+        Boolean hasHistory) {
 
-    public PartnerView withContacts(List<ContactView> value) {
+    public PartnerView withDetail(List<ContactView> value, boolean history) {
         return new PartnerView(
                 id,
                 partnerName,
@@ -42,6 +44,7 @@ public record PartnerView(
                 value,
                 createdAt,
                 updatedAt,
-                version);
+                version,
+                history);
     }
 }

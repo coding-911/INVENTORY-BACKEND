@@ -329,6 +329,8 @@ public interface InventoryCommands {
     /**
      * @param stockCondition 정상·검수 대기·불량 중 하나
      * @param serialNos 시리얼 제품이면 수량만큼(미확인은 null). 아니면 비운다
+     * @param replacesEquipmentIds serialNos와 같은 순서로, 그 장비가 대신하는 장비(교환 요청으로 이 발주에 반품한 장비, 없으면 null). 비우면 모두 없음.
+     *     발주 입고에만 넣는다
      */
     record ReceiptLine(
             UUID tradeLineId,
@@ -336,10 +338,24 @@ public interface InventoryCommands {
             UUID locationId,
             StockCondition stockCondition,
             int quantity,
-            List<String> serialNos) {
+            List<String> serialNos,
+            List<UUID> replacesEquipmentIds) {
 
         public ReceiptLine {
             serialNos = serialNos == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(serialNos));
+            replacesEquipmentIds = replacesEquipmentIds == null
+                    ? List.of()
+                    : Collections.unmodifiableList(new ArrayList<>(replacesEquipmentIds));
+        }
+
+        public ReceiptLine(
+                UUID tradeLineId,
+                UUID productId,
+                UUID locationId,
+                StockCondition stockCondition,
+                int quantity,
+                List<String> serialNos) {
+            this(tradeLineId, productId, locationId, stockCondition, quantity, serialNos, List.of());
         }
     }
 

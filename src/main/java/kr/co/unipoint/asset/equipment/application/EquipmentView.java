@@ -64,7 +64,8 @@ public record EquipmentView(
                 value);
     }
 
-    public record ProductRef(UUID id, String itemCode, String productName) {}
+    /** @param unit 제품 단위(예: EA) */
+    public record ProductRef(UUID id, String itemCode, String productName, String unit) {}
 
     /** @param locationType {@code INTERNAL}·{@code REPAIR}·{@code LOAN_OUT}·{@code CUSTOMER_SITE} */
     public record LocationRef(UUID id, String locationCode, String locationName, String locationType) {}

@@ -65,6 +65,7 @@ class ProjectTradeLineAllocations implements TradeLineAllocations {
                     view.product().id(),
                     view.product().itemCode(),
                     view.product().productName(),
+                    view.product().unit(),
                     released));
         }
         return result;

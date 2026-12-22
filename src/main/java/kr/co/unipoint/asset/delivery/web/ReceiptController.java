@@ -127,6 +127,11 @@ class ReceiptController {
                             : line.serials().stream()
                                     .map(ReceiptRequest.ReceiptSerial::serialNo)
                                     .toList(),
+                    line.serials() == null
+                            ? List.of()
+                            : line.serials().stream()
+                                    .map(ReceiptRequest.ReceiptSerial::replacesEquipmentId)
+                                    .toList(),
                     closeReason));
         }
         return new ReceiptCommand(

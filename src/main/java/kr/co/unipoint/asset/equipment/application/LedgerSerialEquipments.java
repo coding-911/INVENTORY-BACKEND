@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -197,6 +198,7 @@ class LedgerSerialEquipments implements SerialEquipments {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet()));
         List<EquipmentEvent> saved = new ArrayList<>();
+        List<UUID> cancelled = new ArrayList<>();
         for (ReversalEvent event : reversalEvents) {
             Equipment e = byId.get(event.equipmentId());
             EquipmentStatus to = event.toLocationId() == null
@@ -215,6 +217,7 @@ class LedgerSerialEquipments implements SerialEquipments {
                     actorId));
             if (event.toLocationId() == null) {
                 e.cancelReceipt(event.businessDate(), actorId);
+                cancelled.add(e.id());
             } else {
                 e.moveBack(event.toLocationId(), to, event.businessDate(), actorId);
                 if (event.toOwnerType() != null) {
@@ -224,6 +227,19 @@ class LedgerSerialEquipments implements SerialEquipments {
         }
         equipment.saveAllAndFlush(byId.values());
         events.saveAllAndFlush(saved);
+        unlinkSupplierExchange(cancelled, actorId);
+    }
+
+    /** 입고를 취소한 장비를 대신 받은 것으로 이어 둔 공급사 반품 장비의 연결을 끊는다(EQ11). */
+    private void unlinkSupplierExchange(Collection<UUID> cancelledIds, UUID actorId) {
+        if (cancelledIds.isEmpty()) {
+            return;
+        }
+        List<Equipment> returned = equipment.lockReplacedBy(cancelledIds).stream()
+                .filter(e -> e.status() == EquipmentStatus.RETURNED_TO_SUPPLIER)
+                .toList();
+        returned.forEach(e -> e.unlinkReplacement(actorId));
+        equipment.saveAllAndFlush(returned);
     }
 
     @Override
@@ -492,6 +508,42 @@ class LedgerSerialEquipments implements SerialEquipments {
                         actorId);
             }
         }
+    }
+
+    @Override
+    public void linkSupplierExchange(UUID purchaseDocumentId, List<SupplierExchange> links, UUID actorId) {
+        List<UUID> returnedIds =
+                links.stream().map(SupplierExchange::returnedId).toList();
+        List<UUID> all = new ArrayList<>(returnedIds);
+        links.forEach(link -> all.add(link.replacementId()));
+        Map<UUID, Equipment> byId = lockRows(all);
+        Set<UUID> awaiting = queries.findAwaitingExchange(purchaseDocumentId, returnedIds);
+        Set<UUID> seen = new HashSet<>();
+        List<UUID> invalid = new ArrayList<>();
+        for (SupplierExchange link : links) {
+            Equipment returned = byId.get(link.returnedId());
+            Equipment replacement = byId.get(link.replacementId());
+            if (returned == null
+                    || !awaiting.contains(returned.id())
+                    || !seen.add(returned.id())
+                    || !returned.productId().equals(replacement.productId())) {
+                invalid.add(link.returnedId());
+            }
+        }
+        if (!invalid.isEmpty()) {
+            throw new BusinessException(
+                    ErrorCode.EQUIPMENT_STATE_INVALID,
+                    "교환 요청으로 이 발주에 반품하고 아직 대신 받지 않은 같은 제품의 장비만 고를 수 있습니다",
+                    "INV-21",
+                    Map.of("equipmentIds", invalid));
+        }
+        List<Equipment> linked = new ArrayList<>();
+        for (SupplierExchange link : links) {
+            Equipment returned = byId.get(link.returnedId());
+            returned.linkReplacement(link.replacementId(), actorId);
+            linked.add(returned);
+        }
+        equipment.saveAllAndFlush(linked);
     }
 
     @Override

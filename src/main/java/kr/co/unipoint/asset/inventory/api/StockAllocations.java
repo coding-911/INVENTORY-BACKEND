@@ -97,6 +97,7 @@ public interface StockAllocations {
      * @param targetType {@code PROJECT}·{@code LOAN_REPAY}
      * @param loanNo 차입 상환 배정만
      * @param fromSourceType 전환만: 전환 전 배정의 출처
+     * @param unit 제품 단위(예: EA)
      * @param quantity 되돌린 만큼을 뺀 수량
      */
     record TransactionAllocation(
@@ -113,6 +114,7 @@ public interface StockAllocations {
             UUID productId,
             String itemCode,
             String productName,
+            String unit,
             int quantity) {
 
         public TransactionAllocation withLoanNo(String value) {
@@ -130,6 +132,7 @@ public interface StockAllocations {
                     productId,
                     itemCode,
                     productName,
+                    unit,
                     quantity);
         }
     }

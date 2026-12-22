@@ -592,6 +592,70 @@ class ReturnApiTest {
     }
 
     @Test
+    void EQ11_교환_요청으로_반품한_장비를_대신_받으면_서로_이어지고_입고를_취소하면_끊긴다() {
+        UUID product = fixtures.product(true);
+        UUID purchase = document("PURCHASE", "CONFIRMED");
+        UUID purchaseLine = line(purchase, product, 1);
+        String returned = read(
+                receive(purchase, purchaseLine, 1, "\"serials\":[{\"serialNo\":\"%s\"}]".formatted(newCode("SN"))),
+                "$.data.lines[0].equipment.id");
+        supplierReturn(purchase, purchaseLine, "EXCHANGE_REQUEST", 1, "\"equipmentIds\":[\"%s\"]".formatted(returned));
+        assertThat(fixtures.get(operator, "/api/v1/equipment?exchangeDocumentId={id}", purchase))
+                .bodyJson()
+                .extractingPath("$.data.items[*].id")
+                .asArray()
+                .containsExactly(returned);
+
+        MvcTestResult received = receive(
+                purchase,
+                purchaseLine,
+                1,
+                "\"serials\":[{\"serialNo\":\"%s\",\"replacesEquipmentId\":\"%s\"}]"
+                        .formatted(newCode("SN"), returned));
+
+        assertThat(received).hasStatus(HttpStatus.CREATED);
+        String replacement = read(received, "$.data.lines[0].equipment.id");
+        assertThat(fixtures.get(operator, "/api/v1/equipment/{id}", returned))
+                .bodyJson()
+                .extractingPath("$.data.replacedByEquipmentId")
+                .isEqualTo(replacement);
+        assertThat(fixtures.get(operator, "/api/v1/equipment/{id}", replacement))
+                .bodyJson()
+                .extractingPath("$.data.replacesEquipmentId")
+                .isEqualTo(returned);
+        assertThat(fixtures.get(operator, "/api/v1/equipment?exchangeDocumentId={id}", purchase))
+                .bodyJson()
+                .extractingPath("$.data.totalCount")
+                .isEqualTo(0);
+
+        assertThat(reverse((String) read(received, "$.data.id"))).hasStatus(HttpStatus.CREATED);
+        assertThat(fixtures.get(operator, "/api/v1/equipment/{id}", returned))
+                .bodyJson()
+                .extractingPath("$.data.replacedByEquipmentId")
+                .isNull();
+    }
+
+    @Test
+    void EQ11_교환_요청으로_반품하지_않은_장비는_대신_받는_장비로_고를_수_없다() {
+        UUID product = fixtures.product(true);
+        UUID purchase = document("PURCHASE", "CONFIRMED");
+        UUID purchaseLine = line(purchase, product, 2);
+        String inStock = read(
+                receive(purchase, purchaseLine, 1, "\"serials\":[{\"serialNo\":\"%s\"}]".formatted(newCode("SN"))),
+                "$.data.lines[0].equipment.id");
+
+        MvcTestResult result = fixtures.post(operator, "/api/v1/delivery/receipt", """
+                {"businessDate":"%s","tradeDocumentId":"%s","lines":[
+                 {"tradeLineId":"%s","locationId":"%s","stockCondition":"AVAILABLE","quantity":1,
+                  "serials":[{"serialNo":"%s","replacesEquipmentId":"%s"}]}]}
+                """.formatted(
+                        today(), purchase, purchaseLine, location, newCode("SN"), inStock));
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("EQUIPMENT_STATE_INVALID");
+    }
+
+    @Test
     void 다른_입고로_들어온_장비는_그_품목으로_반품할_수_없다() {
         UUID product = fixtures.product(true);
         String opened = openSerial(product);

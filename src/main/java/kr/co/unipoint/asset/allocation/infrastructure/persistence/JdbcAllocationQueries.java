@@ -52,7 +52,7 @@ class JdbcAllocationQueries implements AllocationQueries {
 
     private static final String COLUMNS = """
             SELECT a.id, a.target_type, a.project_id, pj.project_code, pj.project_name, a.loan_document_id,
-                   a.product_id, p.item_code, p.product_name, a.source_type, a.owner_type, a.owner_partner_id,
+                   a.product_id, p.item_code, p.product_name, p.unit, a.source_type, a.owner_type, a.owner_partner_id,
                    op.partner_name AS op_name, a.equipment_id, e.serial_no, a.quantity, a.consumed_quantity, a.status,
                    a.note, a.created_by, cu.name AS created_by_name, a.created_at, a.updated_at, a.version,
                    a.source_trade_line_id, tl.line_no, tl.document_id, td.document_no, td.trade_type,
@@ -189,7 +189,7 @@ class JdbcAllocationQueries implements AllocationQueries {
         return jdbc.sql("""
                         SELECT a.id, ev.action, a.target_type, a.project_id, pj.project_code, pj.project_name,
                                a.loan_document_id, a.source_type, ra.source_type AS from_source_type,
-                               a.product_id, p.item_code, p.product_name, sum(ev.quantity) AS quantity
+                               a.product_id, p.item_code, p.product_name, p.unit, sum(ev.quantity) AS quantity
                         FROM allocation.allocation_events ev
                         JOIN allocation.allocations a ON a.id = ev.allocation_id
                         JOIN product.products p ON p.id = a.product_id
@@ -199,7 +199,7 @@ class JdbcAllocationQueries implements AllocationQueries {
                           AND (ev.action <> 'CONVERT' OR %1$s > %2$s)
                         GROUP BY a.id, ev.action, a.target_type, a.project_id, pj.project_code, pj.project_name,
                                  a.loan_document_id, a.source_type, ra.source_type, a.product_id, p.item_code,
-                                 p.product_name
+                                 p.product_name, p.unit
                         HAVING sum(ev.quantity) <> 0
                         ORDER BY min(ev.acted_at), a.id, ev.action
                         """.formatted(STAGE.formatted("a"), STAGE.formatted("ra")))
@@ -218,6 +218,7 @@ class JdbcAllocationQueries implements AllocationQueries {
                         rs.getObject("product_id", UUID.class),
                         rs.getString("item_code"),
                         rs.getString("product_name"),
+                        rs.getString("unit"),
                         rs.getInt("quantity")))
                 .list();
     }
@@ -479,7 +480,8 @@ class JdbcAllocationQueries implements AllocationQueries {
                 new ProductRef(
                         rs.getObject("product_id", UUID.class),
                         rs.getString("item_code"),
-                        rs.getString("product_name")),
+                        rs.getString("product_name"),
+                        rs.getString("unit")),
                 AllocationSource.valueOf(rs.getString("source_type")),
                 tradeLine(rs),
                 rs.getString("owner_type") == null ? null : OwnerType.valueOf(rs.getString("owner_type")),

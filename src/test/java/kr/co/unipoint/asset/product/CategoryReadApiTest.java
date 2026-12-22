@@ -94,6 +94,23 @@ class CategoryReadApiTest {
     }
 
     @Test
+    void MS8_가리키는_제품이_있으면_hasProducts가_true다() {
+        ProductFixtures products = new ProductFixtures(jdbc);
+        UUID empty = products.category(true);
+        UUID used = products.category(true);
+        products.product(ProductFixtures.newCode("MS8"), "품목군 확인", null, used);
+
+        assertThat(mvc.get().uri("/api/v1/product/category/{id}", empty).cookie(viewer))
+                .bodyJson()
+                .extractingPath("$.data.hasProducts")
+                .isEqualTo(false);
+        assertThat(mvc.get().uri("/api/v1/product/category/{id}", used).cookie(viewer))
+                .bodyJson()
+                .extractingPath("$.data.hasProducts")
+                .isEqualTo(true);
+    }
+
+    @Test
     void isActive로_거르고_삭제된_것은_빠진다() throws Exception {
         String inactive = insert(false, false);
         String deleted = insert(true, true);

@@ -30,5 +30,6 @@ public record StockValuationResponse(
     public record ValuationItem(
             ValuationProduct product, int quantity, String movingAverageKrw, String amountKrw, int unknownQuantity) {}
 
-    public record ValuationProduct(UUID id, String itemCode, String productName, String categoryName) {}
+    /** @param unit 제품 단위(예: EA) */
+    public record ValuationProduct(UUID id, String itemCode, String productName, String unit, String categoryName) {}
 }

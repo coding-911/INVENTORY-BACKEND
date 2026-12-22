@@ -187,7 +187,8 @@ class JdbcPartnerQueries implements PartnerQueries {
                 null,
                 seoul(rs.getObject("created_at", OffsetDateTime.class)),
                 seoul(rs.getObject("updated_at", OffsetDateTime.class)),
-                rs.getInt("version"));
+                rs.getInt("version"),
+                null);
     }
 
     private static ContactView contact(ResultSet rs, String prefix) throws SQLException {

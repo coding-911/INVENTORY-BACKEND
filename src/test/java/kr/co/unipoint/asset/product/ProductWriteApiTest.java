@@ -139,7 +139,10 @@ class ProductWriteApiTest {
         assertThat(result).bodyJson().extractingPath("$.data.category.id").isEqualTo(newCategory.toString());
         assertThat(result).bodyJson().extractingPath("$.data.serialManaged").isEqualTo(true);
         assertThat(result).bodyJson().extractingPath("$.data.version").isEqualTo(1);
-        assertThat(changes(id)).containsExactly("itemCode:" + oldCode + ">" + newCode + ":null");
+        // 같은 요청에서 바꾼 시리얼 관리도 남는다(MS10).
+        assertThat(changes(id))
+                .containsExactlyInAnyOrder(
+                        "itemCode:" + oldCode + ">" + newCode + ":null", "serialManaged:false>true:null");
     }
 
     @Test
@@ -162,6 +165,17 @@ class ProductWriteApiTest {
         assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("PRODUCT_SERIAL_LOCKED");
         assertThat(patch(manager, id, "{\"version\":0,\"serialManaged\":false,\"productName\":\"이름은 됨\"}"))
                 .hasStatus(HttpStatus.OK);
+    }
+
+    @Test
+    void MS10_제품명과_시리얼_관리를_바꾸면_변경_이력에_남는다() {
+        UUID id = fixtures.product(ProductFixtures.newCode("N"), "옛 이름", null, category);
+
+        assertThat(patch(manager, id, "{\"version\":0,\"productName\":\"새 이름\",\"serialManaged\":true}"))
+                .hasStatus(HttpStatus.OK);
+
+        assertThat(changes(id))
+                .containsExactlyInAnyOrder("productName:옛 이름>새 이름:null", "serialManaged:false>true:null");
     }
 
     @Test

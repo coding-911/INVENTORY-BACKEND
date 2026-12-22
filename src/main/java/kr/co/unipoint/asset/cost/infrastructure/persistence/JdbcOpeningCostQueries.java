@@ -32,6 +32,7 @@ class JdbcOpeningCostQueries implements OpeningCostQueries {
     private static final String FROM = """
             FROM inventory.ledger_entries e
             JOIN inventory.stock_transactions t ON t.id = e.transaction_id
+            JOIN product.products p ON p.id = e.product_id
             JOIN warehouse.locations loc ON loc.id = e.location_id
             LEFT JOIN equipment.equipment q ON q.id = e.equipment_id
             LEFT JOIN cost.opening_costs c ON c.ledger_entry_id = e.id
@@ -40,7 +41,7 @@ class JdbcOpeningCostQueries implements OpeningCostQueries {
 
     private static final String SELECT = """
             SELECT e.id, e.transaction_id, t.transaction_no, e.business_date, e.product_id, e.item_code_snapshot,
-                   e.product_name_snapshot, e.location_id, loc.location_code, loc.location_name, loc.location_type, e.stock_condition, e.equipment_id,
+                   e.product_name_snapshot, p.unit, e.location_id, loc.location_code, loc.location_name, loc.location_type, e.stock_condition, e.equipment_id,
                    q.serial_no, e.quantity_delta, c.unit_cost, c.currency, c.exchange_rate, c.exchange_rate_date,
                    c.unit_cost_krw, c.note, c.attribution_basis, c.attribution_date, c.version
             """;
@@ -120,7 +121,8 @@ class JdbcOpeningCostQueries implements OpeningCostQueries {
                 new ProductRef(
                         rs.getObject("product_id", UUID.class),
                         rs.getString("item_code_snapshot"),
-                        rs.getString("product_name_snapshot")),
+                        rs.getString("product_name_snapshot"),
+                        rs.getString("unit")),
                 new LocationRef(
                         rs.getObject("location_id", UUID.class),
                         rs.getString("location_code"),

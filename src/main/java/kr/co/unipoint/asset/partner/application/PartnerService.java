@@ -144,7 +144,7 @@ public class PartnerService {
 
     private PartnerView read(UUID id) {
         PartnerView view = queries.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        return view.withContacts(queries.findContacts(id));
+        return view.withDetail(queries.findContacts(id), usages.hasHistory(id));
     }
 
     private ContactView readContact(UUID id) {

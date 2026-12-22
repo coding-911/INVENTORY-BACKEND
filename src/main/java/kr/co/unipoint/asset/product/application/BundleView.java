@@ -29,5 +29,6 @@ public record BundleView(
 
     public record Component(ProductRef product, int quantityPerSet) {}
 
-    public record ProductRef(UUID id, String itemCode, String productName) {}
+    /** @param unit 제품 단위(예: EA) */
+    public record ProductRef(UUID id, String itemCode, String productName, String unit) {}
 }

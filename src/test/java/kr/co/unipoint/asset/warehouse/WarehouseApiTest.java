@@ -56,6 +56,23 @@ class WarehouseApiTest {
     }
 
     @Test
+    void MS8_지우지_않은_위치가_있으면_hasLocations가_true다() {
+        String tag = WarehouseFixtures.newCode("WH");
+        UUID empty = fixtures.warehouse(tag + "-E", "빈 창고");
+        UUID used = fixtures.warehouse(tag + "-U", "위치 있는 창고");
+        fixtures.internalLocation(used, tag + "-L", "선반");
+
+        assertThat(fixtures.get(viewer, WAREHOUSE, empty))
+                .bodyJson()
+                .extractingPath("$.data.hasLocations")
+                .isEqualTo(false);
+        assertThat(fixtures.get(viewer, WAREHOUSE, used))
+                .bodyJson()
+                .extractingPath("$.data.hasLocations")
+                .isEqualTo(true);
+    }
+
+    @Test
     void 권한이_없어도_목록과_상세를_본다_검색어_상태_정렬() {
         String tag = WarehouseFixtures.newCode("WL");
         UUID b = fixtures.warehouse(tag + "-B", "가 창고");

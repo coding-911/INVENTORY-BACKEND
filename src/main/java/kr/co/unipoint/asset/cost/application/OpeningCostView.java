@@ -38,7 +38,8 @@ public record OpeningCostView(
         boolean locked,
         Integer version) {
 
-    public record ProductRef(UUID id, String itemCode, String productName) {}
+    /** @param unit 제품 단위(예: EA) */
+    public record ProductRef(UUID id, String itemCode, String productName, String unit) {}
 
     public record LocationRef(UUID id, String locationCode, String locationName, String locationType) {}
 

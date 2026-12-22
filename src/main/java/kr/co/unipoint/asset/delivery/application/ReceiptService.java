@@ -168,7 +168,8 @@ public class ReceiptService {
                                 line.locationId(),
                                 line.stockCondition(),
                                 line.quantity(),
-                                line.serialNos()))
+                                line.serialNos(),
+                                line.replacesEquipmentIds()))
                         .toList());
         UUID transactionId = inventory.receive(receipt, requestId, canCorrectRecords, actorId);
         documents.record(

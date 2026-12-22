@@ -21,8 +21,12 @@ import org.springframework.stereotype.Component;
 @Component
 class JdbcCategoryQueries implements CategoryQueries {
 
-    private static final String COLUMNS =
-            "SELECT id, code, name, sort_order, is_active FROM product.product_categories WHERE deleted_at IS NULL\n";
+    /** 삭제한 제품도 품목군을 가리키므로 센다(품목군 삭제 검사와 같다). */
+    private static final String COLUMNS = """
+            SELECT id, code, name, sort_order, is_active,
+                   EXISTS (SELECT 1 FROM product.products p WHERE p.category_id = product_categories.id) AS has_products
+            FROM product.product_categories WHERE deleted_at IS NULL
+            """;
 
     /** 품목군 목록에서 정렬할 수 있는 항목 (API 목록 "품목군 목록"). */
     static final SortColumns SORT =
@@ -91,6 +95,7 @@ class JdbcCategoryQueries implements CategoryQueries {
                 rs.getString("code"),
                 rs.getString("name"),
                 rs.getInt("sort_order"),
-                rs.getBoolean("is_active"));
+                rs.getBoolean("is_active"),
+                rs.getBoolean("has_products"));
     }
 }

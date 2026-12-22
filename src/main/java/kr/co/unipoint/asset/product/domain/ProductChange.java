@@ -8,8 +8,8 @@ import java.util.UUID;
 import org.hibernate.annotations.UuidGenerator;
 
 /**
- * 제품 변경 이력 한 줄 ({@code product.product_changes}, #78, INV-72). Item Code 변경·사용 중지·다시 사용을 남긴다. 쌓기만 하고 고치지 않는다.
- * 필드 이름은 응답 필드 이름({@code itemCode}, {@code isActive})이다.
+ * 제품 변경 이력 한 줄 ({@code product.product_changes}, #78, INV-72). Item Code·제품명·시리얼 관리 변경과 사용 중지·다시 사용을 남긴다. 쌓기만 하고 고치지 않는다.
+ * 필드 이름은 응답 필드 이름({@code itemCode}, {@code productName}, {@code serialManaged}, {@code isActive})이다.
  */
 @Entity
 @Table(schema = "product", name = "product_changes")
