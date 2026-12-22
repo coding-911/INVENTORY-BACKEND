@@ -198,6 +198,7 @@ public class LoanService {
             log.always(line.id(), "lineRemoved", line.quantity(), null, null);
             document.removeLine(line, actorId);
         }
+        document.refreshStatus(actorId);
         UUID reviewRequestId = null;
         if (reapprove) {
             if (document.approvalStatus() == LoanApprovalStatus.PENDING) {

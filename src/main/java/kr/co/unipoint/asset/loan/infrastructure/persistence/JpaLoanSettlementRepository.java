@@ -56,6 +56,13 @@ interface JpaLoanSettlementRepository extends JpaRepository<LoanSettlement, UUID
     boolean convertedByOther(UUID tradeDocumentId, UUID loanId);
 
     @Override
+    @Query(value = """
+                    SELECT count(*) FROM loan.loan_settlements s JOIN loan.loan_lines l ON l.id = s.loan_line_id
+                    WHERE l.loan_id = :loanId AND s.status = 'POSTED' AND s.trade_document_id IS NOT NULL
+                    """, nativeQuery = true)
+    long countPostedConversions(UUID loanId);
+
+    @Override
     @Query(
             value = "SELECT DISTINCT loan_id FROM loan.loan_lines WHERE id IN (:loanLineIds) ORDER BY loan_id",
             nativeQuery = true)

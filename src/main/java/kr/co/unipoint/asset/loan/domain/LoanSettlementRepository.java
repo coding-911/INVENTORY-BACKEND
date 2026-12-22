@@ -30,6 +30,9 @@ public interface LoanSettlementRepository {
     /** 그 거래 문서를 전환 문서로 쓰는 다른 대차 문서가 있는지(삭제된 문서 포함). */
     boolean convertedByOther(UUID tradeDocumentId, UUID loanId);
 
+    /** 그 대차 문서의 확정된 전환 정산(거래 문서가 있는 것) 수. 대차 문서를 잠근 뒤 부른다. */
+    long countPostedConversions(UUID loanId);
+
     /** 그 대차 품목들의 문서 id. */
     List<UUID> loanIdsOfLines(Collection<UUID> loanLineIds);
 }

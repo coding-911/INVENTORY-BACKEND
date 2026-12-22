@@ -54,9 +54,10 @@ public class IntegrityCheckService implements IntegrityChecks {
         return new RunResult(openCount, newCount, resolvedCount);
     }
 
-    /** 매일 새벽 점검. 중복 요청 키 지우기(3시 30분)와 겹치지 않게 4시에 돈다. */
+    /** 매일 새벽 점검. 중복 요청 키 지우기(3시 30분)와 겹치지 않게 4시에 돈다. {@link #run}을 안에서 부르므로 트랜잭션을 여기서 연다. */
     @Scheduled(cron = "0 0 4 * * *", zone = "Asia/Seoul")
-    void daily() {
+    @Transactional
+    public void daily() {
         run();
     }
 

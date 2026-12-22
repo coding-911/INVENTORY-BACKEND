@@ -346,6 +346,13 @@ class PeriodClosingApiTest {
         assertThat(minus).hasStatus(HttpStatus.CREATED);
         assertThat(fulfilled()).isEqualTo(3);
 
+        // 줄인 조정을 취소하면 처리 수량이 다시 늘고, 다시 줄일 수 있다
+        assertThat(reverse(read(minus, "$.data.id"))).hasStatus(HttpStatus.CREATED);
+        assertThat(fulfilled()).isEqualTo(5);
+        assertThat(adjust(receipt, today(), line(poProduct, "INSPECTION", -2, poLine, null, null)))
+                .hasStatus(HttpStatus.CREATED);
+        assertThat(fulfilled()).isEqualTo(3);
+
         MvcTestResult over = adjust(receipt, today(), line(poProduct, "INSPECTION", 8, poLine, null, null));
         assertThat(over).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(over).bodyJson().extractingPath("$.code").isEqualTo("RECEIPT_EXCEEDS_REMAINING");
@@ -372,6 +379,10 @@ class PeriodClosingApiTest {
                         WHERE source_trade_line_id = :line AND status = 'ACTIVE' AND quantity > consumed_quantity
                         """).param("line", poLine).query(String.class).list())
                 .containsExactly("STOCK:2");
+
+        // 늘린 조정을 취소하면 처리 수량이 다시 줄고 배정도 예정으로 돌아간다
+        assertThat(reverse(read(plus, "$.data.id"))).hasStatus(HttpStatus.CREATED);
+        assertThat(fulfilled()).isEqualTo(3);
     }
 
     @Test
@@ -438,6 +449,13 @@ class PeriodClosingApiTest {
 
     private MvcTestResult adjust(String source, LocalDate date, String line) {
         return fixtures.post(adjuster, ADJUST, adjustBody(source, date, line));
+    }
+
+    private MvcTestResult reverse(String transaction) {
+        return fixtures.post(
+                adjuster,
+                "/api/v1/inventory/stock-transaction/%s/reversal".formatted(transaction),
+                "{\"reason\":\"잘못 조정\"}");
     }
 
     private String adjustBody(String source, LocalDate date, String line) {

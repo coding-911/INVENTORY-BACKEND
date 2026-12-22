@@ -36,7 +36,7 @@ public interface TransactionReversals {
             List<ReversedTradeLine> lines,
             List<ReversedLoanLine> loanLines) {}
 
-    /** @param quantity 원래 처리가 거래 품목에 더한 수량(양수) */
+    /** @param quantity 원래 처리가 거래 품목에 더한 수량(양수). 오류 조정만 줄인 것이면 음수 */
     record ReversedTradeLine(UUID tradeLineId, int quantity) {}
 
     /** @param quantity 원래 처리가 대차 품목의 받은·내보낸 수량에 더한 수량(양수). 짝 줄은 들어온 쪽만 센다 */

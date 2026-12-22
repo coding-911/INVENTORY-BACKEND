@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 처리 취소가 대차 정산에 하는 일 (재고 원장 처리 규칙 10절, #83): 정산 처리 묶음(상환·반환·회수·현물 회수·소유 전환)을 취소하면 그 묶음의 정산 기록을 취소로 바꾸고
- * 품목의 정산 수량을 내린다(정산 완료였으면 진행 중으로). 전환이면 거래 문서의 처리 수량도 되돌린다. 정산 묶음은 전체만 취소한다. 잠금 순서는 정산과 같다(거래 문서 → 대차
+ * 품목의 정산 수량을 내린다(정산 완료였으면 진행 중으로). 전환이면 거래 문서의 처리 수량도 되돌리고, 남은 전환이 없으면 문서 연결을 푼다. 정산 묶음은 전체만 취소한다. 잠금 순서는 정산과 같다(거래 문서 → 대차
  * 문서 → 재고).
  */
 @Component
@@ -52,6 +52,15 @@ class LoanSettlementReversals implements TransactionReversals {
         Locked locked = lockAll(reversal);
         if (locked == null) {
             return;
+        }
+        // 정산 묶음은 대차 문서 하나의 것이고 통째로 취소한다
+        long converted = locked.settlements().stream()
+                .filter(s -> s.tradeDocumentId() != null)
+                .count();
+        if (converted > 0) {
+            locked.documents().values().stream()
+                    .filter(d -> settlements.countPostedConversions(d.id()) == converted)
+                    .forEach(d -> d.unlinkConversion(actorId));
         }
         Map<UUID, Map<UUID, Integer>> convertedByDocument = new TreeMap<>();
         for (LoanSettlement settlement : locked.settlements()) {

@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import kr.co.unipoint.asset.admin.application.IntegrityCheckService;
 import kr.co.unipoint.asset.support.StockFixtures;
 import kr.co.unipoint.asset.support.TestLogins;
 import kr.co.unipoint.asset.support.TestcontainersConfiguration;
@@ -43,6 +44,9 @@ class IntegrityCheckApiTest {
 
     @Autowired
     PasswordEncoder passwordEncoder;
+
+    @Autowired
+    IntegrityCheckService service;
 
     StockFixtures fixtures;
     TestLogins logins;
@@ -110,6 +114,25 @@ class IntegrityCheckApiTest {
                 fixtures.get(auditor, "/api/v1/admin/integrity-check?openOnly=false&checkCode=C1&size=100"),
                 "$.data.items[?(@.detail.productId=='%s')].resolvedAt".formatted(product));
         assertThat(resolved).hasSize(1).doesNotContainNull();
+    }
+
+    @Test
+    void INV78_새벽_점검이_찾은_문제는_바로잡을_때까지_열려_있다() {
+        UUID product = fixtures.product(false);
+        fixtures.open(logins.loginWithPermissions("STOCK_ADJUST"), product, fixtures.internalLocation(), 5, null);
+        try {
+            setBalance(product, 4);
+
+            service.daily();
+
+            assertThat((List<Object>) read(
+                            fixtures.get(auditor, "/api/v1/admin/integrity-check?checkCode=C1&size=100"),
+                            "$.data.items[?(@.detail.productId=='%s')]".formatted(product)))
+                    .hasSize(1);
+        } finally {
+            setBalance(product, 5);
+            run(auditor);
+        }
     }
 
     @Test
