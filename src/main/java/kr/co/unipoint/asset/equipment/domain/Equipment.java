@@ -204,14 +204,15 @@ public class Equipment {
     }
 
     /**
-     * 처리 취소로 원래 처리 전 자리로 되돌린다. 납품 완료였으면(출고 취소) 납품처·프로젝트를 비운다. 마지막 처리일은 취소한 처리의 날짜다(재고 원장 처리 규칙 10절).
+     * 처리 취소로 원래 처리 전 자리로 되돌린다. 납품 완료였으면(출고 취소) 납품처·프로젝트를 비운다. 마지막 처리일도 취소하지 않은 처리 중 마지막 날짜로 되돌린다(재고 원장 처리
+     * 규칙 10절).
      */
-    public void moveBack(UUID locationId, EquipmentStatus newStatus, LocalDate businessDate, UUID actorId) {
+    public void moveBack(UUID locationId, EquipmentStatus newStatus, LocalDate lastDate, UUID actorId) {
         // 다른 시리얼로 바뀐 장비와 공급사 교환으로 반품한 장비(EQ11)는 처리 취소로 연결이 끊긴다.
         if (this.status == EquipmentStatus.REPLACED || this.status == EquipmentStatus.RETURNED_TO_SUPPLIER) {
             this.replacedByEquipmentId = null;
         }
-        moveTo(locationId, newStatus, businessDate, actorId);
+        moveTo(locationId, newStatus, lastDate, actorId);
     }
 
     /** 다른 장비로 바뀌었다(수리 받기의 다른 시리얼). 재고 자리를 비우고 교체됨으로 끝내고 새 장비를 가리킨다. 처리 취소로 되돌린다. */

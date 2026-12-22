@@ -207,6 +207,11 @@ public class LoanDocument {
      */
     public void settle(LoanLine line, int delta, UUID actorId) {
         line.settle(delta);
+        refreshStatus(actorId);
+    }
+
+    /** 품목 수량을 줄이거나 품목을 뺀 뒤에도 부른다: 남은 품목을 모두 정산했으면 정산 완료, 아니면 진행 중. */
+    public void refreshStatus(UUID actorId) {
         LoanStatus next = lines().stream().allMatch(LoanLine::settled) ? LoanStatus.SETTLED : LoanStatus.OPEN;
         if (next != status) {
             this.status = next;
@@ -220,6 +225,12 @@ public class LoanDocument {
             this.convertedTradeDocumentId = tradeDocumentId;
             touch(actorId);
         }
+    }
+
+    /** 전환 정산을 모두 취소해 거래 문서와의 연결을 푼다. 다른 문서로 다시 전환할 수 있다. */
+    public void unlinkConversion(UUID actorId) {
+        this.convertedTradeDocumentId = null;
+        touch(actorId);
     }
 
     /** 동급 모델 정산 요청(JSON)을 승인 대기로 둔다. 이미 대기 중인 요청이 있으면 {@code LOAN_STATE_INVALID}는 서비스가 먼저 본다. */

@@ -163,6 +163,10 @@ class LedgerSerialEquipments implements SerialEquipments {
     public void recordDelivery(List<DeliveryEvent> deliveryEvents, UUID actorId) {
         Map<UUID, Equipment> byId =
                 lockRows(deliveryEvents.stream().map(DeliveryEvent::equipmentId).toList());
+        Map<UUID, LocalDate> lastDates = queries.findLastEventDates(deliveryEvents.stream()
+                .filter(event -> REVERSAL.equals(event.eventType()))
+                .map(DeliveryEvent::equipmentId)
+                .toList());
         List<EquipmentEvent> saved = new ArrayList<>();
         for (DeliveryEvent event : deliveryEvents) {
             Equipment e = byId.get(event.equipmentId());
@@ -177,7 +181,11 @@ class LedgerSerialEquipments implements SerialEquipments {
                     event.ledgerEntryId(),
                     event.note(),
                     actorId));
-            e.deliver(event.projectId(), event.deliveredPartnerId(), event.businessDate(), actorId);
+            e.deliver(
+                    event.projectId(),
+                    event.deliveredPartnerId(),
+                    lastDates.getOrDefault(e.id(), event.businessDate()),
+                    actorId);
         }
         equipment.saveAllAndFlush(byId.values());
         events.saveAllAndFlush(saved);
@@ -193,6 +201,7 @@ class LedgerSerialEquipments implements SerialEquipments {
     public void recordReversal(List<ReversalEvent> reversalEvents, UUID actorId) {
         Map<UUID, Equipment> byId =
                 lockRows(reversalEvents.stream().map(ReversalEvent::equipmentId).toList());
+        Map<UUID, LocalDate> lastDates = queries.findLastEventDates(byId.keySet());
         Map<UUID, String> types = queries.findLocationTypes(reversalEvents.stream()
                 .map(ReversalEvent::toLocationId)
                 .filter(Objects::nonNull)
@@ -219,7 +228,7 @@ class LedgerSerialEquipments implements SerialEquipments {
                 e.cancelReceipt(event.businessDate(), actorId);
                 cancelled.add(e.id());
             } else {
-                e.moveBack(event.toLocationId(), to, event.businessDate(), actorId);
+                e.moveBack(event.toLocationId(), to, lastDates.getOrDefault(e.id(), event.businessDate()), actorId);
                 if (event.toOwnerType() != null) {
                     e.changeOwner(event.toOwnerType(), event.toOwnerPartnerId(), actorId);
                 }

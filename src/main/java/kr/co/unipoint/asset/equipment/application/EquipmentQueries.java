@@ -1,5 +1,6 @@
 package kr.co.unipoint.asset.equipment.application;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +29,9 @@ public interface EquipmentQueries {
 
     /** 장비 id → 시리얼(미확인이면 null). 없는 id는 결과에 없다. */
     Map<UUID, String> findSerials(Collection<UUID> ids);
+
+    /** 장비 id → 취소되지 않은 처리(납품 포함) 중 마지막 날짜. 그런 처리가 없는 장비는 결과에 없다. */
+    Map<UUID, LocalDate> findLastEventDates(Collection<UUID> ids);
 
     /** 위치 id → 위치 유형. 장비 상태가 위치 유형을 따른다(대여처·고객사 현장). 없는 id는 결과에 없다. */
     Map<UUID, String> findLocationTypes(Collection<UUID> locationIds);

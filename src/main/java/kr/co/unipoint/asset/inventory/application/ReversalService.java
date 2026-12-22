@@ -222,7 +222,7 @@ public class ReversalService {
                 original.sourceId(),
                 original.reasonCode(),
                 whole,
-                tradeLines(selected),
+                tradeLines(type, selected),
                 loanLines(selected));
         sources.orderedStream().forEach(source -> source.lock(reversal));
         checkNotSupplierReturned(original, selected);
@@ -451,7 +451,6 @@ public class ReversalService {
 
     private record StockKeyPart(UUID productId, StockCondition condition) {}
 
-    /** 거래 품목마다 원래 처리가 더한 수량(양수). */
     /** 대차 품목마다 들어온 줄(+)의 수량 합. 대여 출고처럼 짝 줄이면 두 줄에 모두 대차 품목이 있어 한쪽만 센다. */
     private static List<ReversedLoanLine> loanLines(List<LedgerEntry> selected) {
         Map<UUID, Integer> byLine = new LinkedHashMap<>();
@@ -465,14 +464,18 @@ public class ReversalService {
                 .toList();
     }
 
-    private static List<ReversedTradeLine> tradeLines(List<LedgerEntry> selected) {
+    /** 거래 품목마다 원래 처리가 바꾼 수량. 조정은 늘리고 줄인 것을 더해 부호를 남기고(0이면 뺀다), 나머지는 양수다. */
+    private static List<ReversedTradeLine> tradeLines(TransactionType type, List<LedgerEntry> selected) {
         Map<UUID, Integer> byLine = new LinkedHashMap<>();
         for (LedgerEntry entry : selected) {
             if (entry.tradeLineId() != null) {
-                byLine.merge(entry.tradeLineId(), Math.abs(entry.quantityDelta()), Integer::sum);
+                int quantity =
+                        type == TransactionType.ADJUSTMENT ? entry.quantityDelta() : Math.abs(entry.quantityDelta());
+                byLine.merge(entry.tradeLineId(), quantity, Integer::sum);
             }
         }
         return byLine.entrySet().stream()
+                .filter(e -> e.getValue() != 0)
                 .map(e -> new ReversedTradeLine(e.getKey(), e.getValue()))
                 .toList();
     }

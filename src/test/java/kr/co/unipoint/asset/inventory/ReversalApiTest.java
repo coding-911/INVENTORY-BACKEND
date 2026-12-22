@@ -159,6 +159,32 @@ class ReversalApiTest {
     }
 
     @Test
+    void INV22_취소하면_장비의_마지막_처리일이_그_처리_전으로_돌아가_더_이른_날짜로_다시_넣는다() {
+        UUID product = fixtures.product(true);
+        String equipment = read(
+                fixtures.open(adjuster, product, location, 1, "[{\"serialNo\":\"%s\"}]".formatted(newCode("SN"))),
+                "$.data.lines[0].equipment.id");
+        String ids = "[\"%s\"]".formatted(equipment);
+        assertThat(fixtures.transfer(operator, today().minusDays(5), product, location, other, 1, ids))
+                .hasStatus(HttpStatus.CREATED);
+        String wrong = read(fixtures.transfer(operator, today(), product, other, location, 1, ids), "$.data.id");
+
+        assertThat(reverse(operator, wrong, null)).hasStatus(HttpStatus.CREATED);
+
+        assertThat(equipmentColumn(equipment, "last_event_date"))
+                .isEqualTo(today().minusDays(5).toString());
+        assertThat(fixtures.transfer(operator, today().minusDays(6), product, other, location, 1, ids))
+                .hasStatus(HttpStatus.BAD_REQUEST);
+        String again =
+                read(fixtures.transfer(operator, today().minusDays(3), product, other, location, 1, ids), "$.data.id");
+
+        // 취소한 처리는 건너뛰고 남은 처리 중 마지막 날짜로 돌아간다
+        assertThat(reverse(operator, again, null)).hasStatus(HttpStatus.CREATED);
+        assertThat(equipmentColumn(equipment, "last_event_date"))
+                .isEqualTo(today().minusDays(5).toString());
+    }
+
+    @Test
     void INV12_취소하면_재고가_모자라면_막는다() {
         UUID product = fixtures.product(false);
         String opening = read(fixtures.open(adjuster, product, location, 10, null), "$.data.id");

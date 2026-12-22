@@ -439,7 +439,8 @@ public class LoanSettlementService {
 
     /**
      * 처리 묶음이 없는 정산(이미 내보낸 것의 ② 전환)을 취소한다. 재고가 움직인 정산은 S-49 처리 취소로 되돌린다. 검사 순서: 정산 기록(없음·다른 문서 404, 확정이 아님
-     * {@code LOAN_STATE_INVALID}, 처리 묶음이 있음 {@code REVERSAL_NOT_ALLOWED}) → 업무 날짜(정산 날짜, 마감·7일) → 거래 문서 처리 수량 되돌림.
+     * {@code LOAN_STATE_INVALID}, 처리 묶음이 있음 {@code REVERSAL_NOT_ALLOWED}) → 업무 날짜(정산 날짜, 마감·7일) → 거래 문서 처리 수량 되돌림. 마지막
+     * 전환이면 거래 문서와의 연결도 푼다.
      */
     @Transactional
     public void cancel(UUID loanId, UUID settlementId, String reason, boolean canCorrectRecords, UUID actorId) {
@@ -470,6 +471,9 @@ public class LoanSettlementService {
                     LoanSettlementReversals.fulfillments(
                             trade, Map.of(settlement.settledProductId(), settlement.quantity())),
                     actorId);
+        }
+        if (trade != null && settlements.countPostedConversions(loanId) == 1) {
+            document.unlinkConversion(actorId);
         }
         settlement.cancel(reason, actorId);
         document.settle(line, -settlement.quantity(), actorId);

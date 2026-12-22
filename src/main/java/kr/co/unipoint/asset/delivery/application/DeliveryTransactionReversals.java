@@ -1,5 +1,6 @@
 package kr.co.unipoint.asset.delivery.application;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,7 @@ import org.springframework.stereotype.Component;
  *   <li>발주 입고·창고 출고: 거래 품목의 처리 수량을 되돌리고, 출고 묶음 전체를 취소했으면 납품 회차를 취소한다. 반품을 받은 회차의 출고는 취소할 수 없다.
  *   <li>고객 반품: 납품 품목의 반품 수량을 되돌리고 반품 기록을 취소로 표시하고, 매출 품목의 처리 수량을 다시 더한다(잔량이 모자라면 막는다).
  *   <li>공급사 반품: 교환 요청이면 매입 품목의 처리 수량을 다시 더하고(잔량이 모자라면 막는다), 환불이면 줄인 품목 수량과 처리 수량을 되돌린다.
+ *   <li>오류 조정: 발주 품목에 더하거나 뺀 처리 수량을 되돌린다(뺀 것을 다시 더할 잔량이 모자라면 막는다).
  *   <li>교체해 주기: 문서를 바꾸지 않았으므로 할 일이 없다.
  * </ul>
  */
@@ -38,6 +40,7 @@ class DeliveryTransactionReversals implements TransactionReversals {
     private static final String ISSUE = "ISSUE";
     private static final String CUSTOMER_RETURN = "CUSTOMER_RETURN";
     private static final String SUPPLIER_RETURN = "SUPPLIER_RETURN";
+    private static final String ADJUSTMENT = "ADJUSTMENT";
     private static final String UNREFUND_REASON = "공급사 반품 취소";
 
     private final TradeFulfillments documents;
@@ -71,6 +74,7 @@ class DeliveryTransactionReversals implements TransactionReversals {
                     }
                 }
             }
+            case ADJUSTMENT -> checkRemaining(documents.lockByLines(tradeLineIds(reversal)), reversal);
             case ISSUE -> {
                 if (fromTradeDocument(reversal)) {
                     documents.lock(reversal.sourceId());
@@ -103,6 +107,7 @@ class DeliveryTransactionReversals implements TransactionReversals {
                     }
                 }
             }
+            case ADJUSTMENT -> unadjust(reversal, actorId);
             case "EXCHANGE" -> {}
             default -> {
                 if (!fromTradeDocument(reversal)) {
@@ -118,6 +123,30 @@ class DeliveryTransactionReversals implements TransactionReversals {
                         deliveries.saveAndFlush(delivery);
                     });
                 }
+            }
+        }
+    }
+
+    /** 오류 조정 취소: 늘린 것은 빼고 줄인 것은 다시 더한다. 거래 품목이 없는 조정(실사 조정 등)은 할 일이 없다. */
+    private void unadjust(Reversal reversal, UUID actorId) {
+        Map<UUID, Integer> changed = reversal.lines().stream()
+                .collect(Collectors.toMap(ReversedTradeLine::tradeLineId, ReversedTradeLine::quantity));
+        for (FulfillmentDocument document : documents.lockByLines(tradeLineIds(reversal))) {
+            List<LineFulfillment> added = new ArrayList<>();
+            List<LineFulfillment> removed = new ArrayList<>();
+            for (FulfillmentLine line : document.lines()) {
+                int quantity = changed.getOrDefault(line.id(), 0);
+                if (quantity > 0) {
+                    removed.add(new LineFulfillment(line.id(), quantity, null));
+                } else if (quantity < 0) {
+                    added.add(new LineFulfillment(line.id(), -quantity, null));
+                }
+            }
+            if (!added.isEmpty()) {
+                documents.record(document.id(), added, reversal.transactionId(), actorId);
+            }
+            if (!removed.isEmpty()) {
+                documents.revert(document.id(), removed, actorId);
             }
         }
     }
@@ -167,6 +196,11 @@ class DeliveryTransactionReversals implements TransactionReversals {
         return locked;
     }
 
+    /** 처리 수량에 다시 더할 수량. 오류 조정은 줄인 것(음수)만 다시 더한다. */
+    private static int restored(Reversal reversal, ReversedTradeLine line) {
+        return ADJUSTMENT.equals(reversal.transactionType()) ? -line.quantity() : line.quantity();
+    }
+
     /** 다시 더할 거래 품목의 잔량이 모자라면 막는다(그 사이 다시 출고·입고했다). 잔량 마감된 품목은 마감 수량에서 가져온다. */
     private static void checkRemaining(List<FulfillmentDocument> locked, Reversal reversal) {
         Map<UUID, FulfillmentLine> lineById = locked.stream()
@@ -174,7 +208,7 @@ class DeliveryTransactionReversals implements TransactionReversals {
                 .collect(Collectors.toMap(FulfillmentLine::id, Function.identity()));
         for (ReversedTradeLine line : reversal.lines()) {
             FulfillmentLine tradeLine = lineById.get(line.tradeLineId());
-            if (tradeLine != null && !tradeLine.closed() && tradeLine.remaining() < line.quantity()) {
+            if (tradeLine != null && !tradeLine.closed() && tradeLine.remaining() < restored(reversal, line)) {
                 throw notAllowed("TRADE_LINE_REMAINING", "그 뒤 같은 품목을 다시 처리해 잔량이 모자랍니다");
             }
         }

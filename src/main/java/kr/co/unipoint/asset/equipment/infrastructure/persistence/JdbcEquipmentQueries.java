@@ -253,6 +253,26 @@ class JdbcEquipmentQueries implements EquipmentQueries {
     }
 
     @Override
+    public Map<UUID, LocalDate> findLastEventDates(Collection<UUID> ids) {
+        Map<UUID, LocalDate> result = new HashMap<>();
+        if (ids.isEmpty()) {
+            return result;
+        }
+        jdbc.sql("""
+                        SELECT ev.equipment_id, max(ev.business_date) AS last_date
+                        FROM equipment.equipment_events ev
+                        WHERE ev.equipment_id IN (:ids) AND ev.to_status IS NOT NULL
+                          AND ev.event_type NOT IN ('REVERSAL', 'DIRECT_DELIVERY_CANCELLED')
+                          AND NOT EXISTS (SELECT 1 FROM inventory.ledger_entries r
+                                          WHERE r.reversal_of_entry_id = ev.ledger_entry_id)
+                        GROUP BY ev.equipment_id
+                        """).param("ids", ids).query(rs -> {
+            result.put(rs.getObject("equipment_id", UUID.class), rs.getObject("last_date", LocalDate.class));
+        });
+        return result;
+    }
+
+    @Override
     public Set<UUID> findAwaitingExchange(UUID purchaseDocumentId, Collection<UUID> equipmentIds) {
         if (equipmentIds.isEmpty()) {
             return Set.of();

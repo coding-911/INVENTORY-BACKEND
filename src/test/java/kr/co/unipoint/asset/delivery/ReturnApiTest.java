@@ -136,6 +136,8 @@ class ReturnApiTest {
         MvcTestResult issued = issue(sales, salesLine, 1, "\"equipmentIds\":[\"%s\"]".formatted(equipment));
         String deliveryLine = read(issued, "$.data.delivery.lines[0].id");
         assertThat(status(sales)).isEqualTo("COMPLETED");
+        String deliveredDate =
+                read(fixtures.get(operator, "/api/v1/equipment/{id}", equipment), "$.data.lastEventDate");
 
         MvcTestResult result = customerReturnEquipment(equipment);
 
@@ -163,6 +165,7 @@ class ReturnApiTest {
         assertThat(reversal).hasStatus(HttpStatus.CREATED);
         MvcTestResult back = fixtures.get(operator, "/api/v1/equipment/{id}", equipment);
         assertThat(back).bodyJson().extractingPath("$.data.status").isEqualTo("DELIVERED");
+        assertThat(back).bodyJson().extractingPath("$.data.lastEventDate").isEqualTo(deliveredDate);
         assertThat(back).bodyJson().extractingPath("$.data.currentLocation").isNull();
         assertThat(back)
                 .bodyJson()

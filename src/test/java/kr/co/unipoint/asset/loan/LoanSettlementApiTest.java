@@ -3,6 +3,7 @@ package kr.co.unipoint.asset.loan;
 import static kr.co.unipoint.asset.support.StockFixtures.newCode;
 import static kr.co.unipoint.asset.support.StockFixtures.read;
 import static kr.co.unipoint.asset.support.StockFixtures.today;
+import static kr.co.unipoint.asset.support.TestLogins.xsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.http.Cookie;
@@ -18,6 +19,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -272,6 +274,62 @@ class LoanSettlementApiTest {
         assertThat(thirdParty(product, warehouse)).isEqualTo(3);
         assertThat(fulfilled(purchaseLine)).isZero();
         assertThat(settledQuantity(loan.line)).isZero();
+    }
+
+    @Test
+    void 전환_정산을_모두_취소하면_거래_문서_연결이_풀려_다른_문서로_다시_전환한다() {
+        Loan loan = borrow("CONVERT", product, 3);
+        receive(loan, 3, null);
+        UUID wrong = tradeDocument("PURCHASE", partner);
+        UUID wrongLine = tradeLine(wrong, product, 3);
+        UUID right = tradeDocument("PURCHASE", partner);
+        UUID rightLine = tradeLine(right, product, 3);
+        String moved = read(
+                settle(operator, loan, wrong, line(loan.line, 1, warehouse, null, null, wrongLine)),
+                "$.data.transaction.id");
+        String quantityOnly = read(
+                settle(operator, loan, wrong, line(loan.line, 1, null, null, null, wrongLine)),
+                "$.data.settlementIds[0]");
+
+        // 전환이 하나라도 남아 있으면 연결도 남는다
+        assertThat(cancel(loan, quantityOnly)).hasStatus(HttpStatus.OK);
+        assertThat(converted(loan.id)).isEqualTo(wrong);
+        assertThat(reverse(moved)).hasStatus(HttpStatus.CREATED);
+        assertThat(converted(loan.id)).isNull();
+
+        String last = read(
+                settle(operator, loan, right, line(loan.line, 1, null, null, null, rightLine)),
+                "$.data.settlementIds[0]");
+        assertThat(converted(loan.id)).isEqualTo(right);
+        assertThat(cancel(loan, last)).hasStatus(HttpStatus.OK);
+        assertThat(converted(loan.id)).isNull();
+
+        // 풀린 문서는 다른 대차의 전환에 쓸 수 있다
+        Loan other = borrow("CONVERT", product, 1);
+        receive(other, 1, null);
+        assertThat(settle(operator, other, wrong, line(other.line, 1, null, null, null, wrongLine)))
+                .hasStatus(HttpStatus.CREATED);
+    }
+
+    @Test
+    void 정산한_만큼으로_수량을_줄이거나_남은_품목을_빼면_정산_완료가_된다() {
+        Loan loan = borrow("RETURN_ORIGINAL", product, 5);
+        receive(loan, 3, null);
+        assertThat(settle(operator, loan, line(loan.line, 2, warehouse, null, null, null)))
+                .hasStatus(HttpStatus.CREATED);
+        assertThat(change(loan, 3)).hasStatus(HttpStatus.OK);
+        assertThat(status(loan.id)).isEqualTo("OPEN");
+
+        assertThat(change(loan, 5)).hasStatus(HttpStatus.OK);
+        MvcTestResult returned = settle(operator, loan, line(loan.line, 1, warehouse, null, null, null));
+        assertThat(returned).hasStatus(HttpStatus.CREATED);
+        assertThat(status(loan.id)).isEqualTo("OPEN");
+        assertThat(change(loan, 3)).hasStatus(HttpStatus.OK);
+        assertThat(status(loan.id)).isEqualTo("SETTLED");
+
+        // 정산을 취소하면 다시 진행 중이다
+        assertThat(reverse(read(returned, "$.data.transaction.id"))).hasStatus(HttpStatus.CREATED);
+        assertThat(status(loan.id)).isEqualTo("OPEN");
     }
 
     @Test
@@ -660,6 +718,31 @@ class LoanSettlementApiTest {
                 .param("id", line)
                 .query(Integer.class)
                 .single();
+    }
+
+    /** 수량만 바꾼다. */
+    private MvcTestResult change(Loan loan, int quantity) {
+        int version = jdbc.sql("SELECT version FROM loan.loan_documents WHERE id = :id")
+                .param("id", loan.id)
+                .query(Integer.class)
+                .single();
+        return mvc.patch()
+                .uri(LOAN + "/{id}", loan.id)
+                .cookie(operator)
+                .with(xsrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"version":%d,"partnerId":"%s","lines":[{"id":"%s","productId":"%s","quantity":%d}]}
+                        """.formatted(version, partner, loan.line, product, quantity))
+                .exchange();
+    }
+
+    private UUID converted(UUID loan) {
+        return jdbc.sql("SELECT converted_trade_document_id FROM loan.loan_documents WHERE id = :id")
+                .param("id", loan)
+                .query((rs, rowNum) -> rs.getObject(1, UUID.class))
+                .list()
+                .getFirst();
     }
 
     private String status(UUID loan) {
