@@ -3,6 +3,7 @@ package kr.co.unipoint.asset.project.application;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -102,6 +103,12 @@ public class TradeDocumentService {
         TradeDocumentPriceGaps gaps = priceGaps.getIfAvailable();
         return queries.findPage(
                 filter.withPriceMissing(gaps == null ? List.of() : gaps.documentsMissingPrice()), pageable);
+    }
+
+    /** 여러 문서의 품목(줄 번호 순)을 한 번에 준다. 문서 id → 품목. 품목이 없는 문서는 빠진다(거래 문서 품목 내보내기). */
+    @Transactional(readOnly = true)
+    public Map<UUID, List<TradeLineView>> linesOf(Collection<UUID> documentIds) {
+        return queries.findLinesByDocument(documentIds);
     }
 
     /** 품목·잔량을 넣는다. 삭제된 문서도 준다. 없으면 404. */

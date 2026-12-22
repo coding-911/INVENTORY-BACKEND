@@ -23,6 +23,9 @@ public interface TradeDocumentQueries {
     /** 줄 번호 순. */
     List<TradeLineView> findLines(UUID documentId);
 
+    /** 여러 문서의 품목을 한 번에(거래 문서 품목 내보내기). 문서 id → 줄 번호 순 품목. 품목이 없는 문서는 빠진다. */
+    Map<UUID, List<TradeLineView>> findLinesByDocument(Collection<UUID> documentIds);
+
     /**
      * 프로젝트의 매입·매출 비교에 넣을 품목. 취소·삭제된 문서와 뺀 줄은 빼고, Item Code → 문서번호 → 줄 번호 순으로 준다.
      *

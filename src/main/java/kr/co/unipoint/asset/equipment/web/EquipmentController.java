@@ -1,9 +1,12 @@
 package kr.co.unipoint.asset.equipment.web;
 
 import jakarta.validation.Valid;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.ApiResponse;
+import kr.co.unipoint.asset.common.api.CsvExport;
 import kr.co.unipoint.asset.common.api.IdempotencyExecutor;
 import kr.co.unipoint.asset.common.api.PageResponse;
 import kr.co.unipoint.asset.equipment.application.EquipmentFilter;
@@ -23,6 +26,7 @@ import kr.co.unipoint.asset.equipment.web.response.EquipmentResponseMapper;
 import kr.co.unipoint.asset.user.api.LoginUser;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -52,12 +56,15 @@ class EquipmentController {
     private final FieldRepairService fieldRepairs;
     private final EquipmentResponseMapper mapper;
     private final IdempotencyExecutor idempotency;
+    private final Clock clock;
 
     EquipmentController(
             EquipmentService equipmentService,
             FieldRepairService fieldRepairs,
             EquipmentResponseMapper mapper,
-            IdempotencyExecutor idempotency) {
+            IdempotencyExecutor idempotency,
+            Clock clock) {
+        this.clock = clock;
         this.equipmentService = equipmentService;
         this.fieldRepairs = fieldRepairs;
         this.mapper = mapper;
@@ -100,6 +107,40 @@ class EquipmentController {
                 exchangeDocumentId);
         return ApiResponse.ok(
                 PageResponse.from(equipmentService.list(filter, pageable).map(mapper::toResponse)));
+    }
+
+    /**
+     * 장비 목록 내보내기(CSV, TB11). 조건·정렬은 장비 목록과 같고 열은 화면과 같다(시리얼·상태·Item Code·제품명·단위·현재 위치·소유·납품처·프로젝트·마지막
+     * 처리일). 50,000줄이 넘으면 400 {@code EXPORT_TOO_LARGE}.
+     */
+    @GetMapping("/export")
+    ResponseEntity<byte[]> export(
+            @RequestParam(required = false) String serialNo,
+            @RequestParam(required = false) UUID productId,
+            @RequestParam(required = false) List<EquipmentStatus> status,
+            @RequestParam(required = false) SerialStatus serialStatus,
+            @RequestParam(required = false) UUID locationId,
+            @RequestParam(required = false) UUID projectId,
+            @RequestParam(required = false) UUID deliveredPartnerId,
+            @RequestParam(required = false) OriginType originType,
+            @RequestParam(required = false) List<UUID> loanLineId,
+            @RequestParam(required = false) UUID exchangeDocumentId,
+            @ParameterObject Sort sort) {
+        EquipmentFilter filter = new EquipmentFilter(
+                serialNo,
+                productId,
+                status,
+                serialStatus,
+                locationId,
+                projectId,
+                deliveredPartnerId,
+                originType,
+                loanLineId,
+                exchangeDocumentId);
+        List<List<Object>> rows = CsvExport.fetchAll(p -> equipmentService.list(filter, p), sort).stream()
+                .map(EquipmentCsv::row)
+                .toList();
+        return CsvExport.response("장비", LocalDate.now(clock), EquipmentCsv.HEADER, rows);
     }
 
     /** 이력을 날짜순으로 넣는다. 없으면 404. */

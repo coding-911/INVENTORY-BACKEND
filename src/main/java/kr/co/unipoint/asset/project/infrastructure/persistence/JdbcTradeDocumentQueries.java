@@ -194,36 +194,59 @@ class JdbcTradeDocumentQueries implements TradeDocumentQueries {
                 .optional();
     }
 
+    private static final String LINE_COLUMNS = """
+            SELECT l.id, l.document_id, l.line_no, l.product_id, pr.item_code, pr.product_name, pr.unit, l.quantity,
+                   l.opening_fulfilled_quantity, l.fulfilled_quantity, l.closed_quantity,
+                   %s AS remaining_quantity, l.closed_reason, l.route, l.note, l.version
+            FROM project.trade_lines l
+            JOIN product.products pr ON pr.id = l.product_id
+            """.formatted(REMAINING);
+
     @Override
     public List<TradeLineView> findLines(UUID documentId) {
-        return jdbc.sql("""
-                        SELECT l.id, l.line_no, l.product_id, pr.item_code, pr.product_name, pr.unit, l.quantity,
-                               l.opening_fulfilled_quantity, l.fulfilled_quantity, l.closed_quantity,
-                               %s AS remaining_quantity, l.closed_reason, l.route, l.note, l.version
-                        FROM project.trade_lines l
-                        JOIN product.products pr ON pr.id = l.product_id
-                        WHERE l.document_id = :documentId AND l.deleted_at IS NULL
-                        ORDER BY l.line_no
-                        """.formatted(REMAINING))
+        return jdbc.sql(LINE_COLUMNS + "WHERE l.document_id = :documentId AND l.deleted_at IS NULL ORDER BY l.line_no")
                 .param("documentId", documentId)
-                .query((rs, rowNum) -> new TradeLineView(
-                        rs.getObject("id", UUID.class),
-                        rs.getInt("line_no"),
-                        new ProductRef(
-                                rs.getObject("product_id", UUID.class),
-                                rs.getString("item_code"),
-                                rs.getString("product_name"),
-                                rs.getString("unit")),
-                        rs.getInt("quantity"),
-                        rs.getInt("opening_fulfilled_quantity"),
-                        rs.getInt("fulfilled_quantity"),
-                        rs.getInt("closed_quantity"),
-                        rs.getInt("remaining_quantity"),
-                        rs.getString("closed_reason"),
-                        TradeRoute.valueOf(rs.getString("route")),
-                        rs.getString("note"),
-                        rs.getInt("version")))
+                .query(JdbcTradeDocumentQueries::line)
                 .list();
+    }
+
+    @Override
+    public Map<UUID, List<TradeLineView>> findLinesByDocument(Collection<UUID> documentIds) {
+        if (documentIds.isEmpty()) {
+            return Map.of();
+        }
+        // 배열 하나로 넘긴다(문서가 많아도 바인딩 개수 제한에 걸리지 않게). ix_trade_lines_document_id로 찾는다.
+        Map<UUID, List<TradeLineView>> byDocument = new HashMap<>();
+        jdbc.sql(LINE_COLUMNS
+                        + "WHERE l.document_id = ANY(CAST(:ids AS uuid[])) AND l.deleted_at IS NULL"
+                        + " ORDER BY l.document_id, l.line_no")
+                .param("ids", documentIds.stream().map(UUID::toString).toArray(String[]::new))
+                .query((rs, rowNum) -> Map.entry(rs.getObject("document_id", UUID.class), line(rs, rowNum)))
+                .list()
+                .forEach(e -> byDocument
+                        .computeIfAbsent(e.getKey(), k -> new ArrayList<>())
+                        .add(e.getValue()));
+        return byDocument;
+    }
+
+    private static TradeLineView line(ResultSet rs, int rowNum) throws SQLException {
+        return new TradeLineView(
+                rs.getObject("id", UUID.class),
+                rs.getInt("line_no"),
+                new ProductRef(
+                        rs.getObject("product_id", UUID.class),
+                        rs.getString("item_code"),
+                        rs.getString("product_name"),
+                        rs.getString("unit")),
+                rs.getInt("quantity"),
+                rs.getInt("opening_fulfilled_quantity"),
+                rs.getInt("fulfilled_quantity"),
+                rs.getInt("closed_quantity"),
+                rs.getInt("remaining_quantity"),
+                rs.getString("closed_reason"),
+                TradeRoute.valueOf(rs.getString("route")),
+                rs.getString("note"),
+                rs.getInt("version"));
     }
 
     @Override

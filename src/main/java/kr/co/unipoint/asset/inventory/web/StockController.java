@@ -1,10 +1,13 @@
 package kr.co.unipoint.asset.inventory.web;
 
 import jakarta.validation.Valid;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 import kr.co.unipoint.asset.common.api.ApiResponse;
+import kr.co.unipoint.asset.common.api.CsvExport;
 import kr.co.unipoint.asset.common.api.IdempotencyExecutor;
 import kr.co.unipoint.asset.common.api.PageResponse;
 import kr.co.unipoint.asset.inventory.api.InventoryCommands.Corrected;
@@ -34,6 +37,7 @@ import kr.co.unipoint.asset.inventory.web.response.StockTransactionResponse;
 import kr.co.unipoint.asset.user.api.LoginUser;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -64,6 +68,7 @@ class StockController {
     private final ReversalService reversalService;
     private final IdempotencyExecutor idempotency;
     private final InventoryResponseMapper mapper;
+    private final Clock clock;
 
     StockController(
             StockQueryService queryService,
@@ -72,7 +77,8 @@ class StockController {
             InspectionService inspectionService,
             ReversalService reversalService,
             IdempotencyExecutor idempotency,
-            InventoryResponseMapper mapper) {
+            InventoryResponseMapper mapper,
+            Clock clock) {
         this.queryService = queryService;
         this.openingService = openingService;
         this.transferService = transferService;
@@ -80,6 +86,7 @@ class StockController {
         this.reversalService = reversalService;
         this.idempotency = idempotency;
         this.mapper = mapper;
+        this.clock = clock;
     }
 
     /**
@@ -120,6 +127,42 @@ class StockController {
                 internalOnly);
         return ApiResponse.ok(
                 PageResponse.from(queryService.stock(filter, groupBy, pageable).map(mapper::toResponse)));
+    }
+
+    /**
+     * 재고 목록 내보내기(CSV, TB11). 조건·정렬은 재고 목록과 같고 열은 화면과 같다: 제품별은 Item Code·제품명·단위·배정·배정 가능·상태별 수량·합계, 위치별은
+     * 위치·위치 이름·창고·상태별 수량·합계, 묶지 않으면 제품·위치·상태·소유·수량. 50,000줄이 넘으면 400 {@code EXPORT_TOO_LARGE}.
+     */
+    @GetMapping("/stock/export")
+    ResponseEntity<byte[]> stockExport(
+            @RequestParam(required = false) UUID productId,
+            @RequestParam(required = false) UUID categoryId,
+            @RequestParam(required = false) UUID warehouseId,
+            @RequestParam(required = false) UUID locationId,
+            @RequestParam(required = false) List<StockCondition> stockCondition,
+            @RequestParam(required = false) OwnerType ownerType,
+            @RequestParam(required = false) UUID ownerPartnerId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "false") boolean includeZero,
+            @RequestParam(defaultValue = "false") boolean internalOnly,
+            @RequestParam(defaultValue = "NONE") StockGrouping groupBy,
+            @ParameterObject Sort sort) {
+        StockFilter filter = new StockFilter(
+                productId,
+                categoryId,
+                warehouseId,
+                locationId,
+                stockCondition,
+                ownerType,
+                ownerPartnerId,
+                keyword,
+                includeZero,
+                internalOnly);
+        List<List<Object>> rows = CsvExport.fetchAll(p -> queryService.stock(filter, groupBy, p), sort).stream()
+                .map(row -> InventoryCsv.stockRow(groupBy, row))
+                .toList();
+        return CsvExport.response(
+                InventoryCsv.fileName(groupBy), LocalDate.now(clock), InventoryCsv.stockHeader(groupBy), rows);
     }
 
     /**

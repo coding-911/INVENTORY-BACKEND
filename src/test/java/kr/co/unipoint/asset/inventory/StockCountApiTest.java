@@ -79,7 +79,7 @@ class StockCountApiTest {
 
         assertThat(started).hasStatus(HttpStatus.OK);
         assertThat(started).bodyJson().extractingPath("$.data.status").isEqualTo("IN_PROGRESS");
-        assertThat(started)
+        assertThat(asApprover(id))
                 .bodyJson()
                 .extractingPath("$.data.lines[0].bookQuantity")
                 .isEqualTo(5);
@@ -97,10 +97,11 @@ class StockCountApiTest {
 
         String lineId = read(started, "$.data.lines[0].id");
         MvcTestResult entered = enter(id, 1, "[{\"lineId\":\"%s\",\"countedQuantity\":5}]".formatted(lineId));
+        MvcTestResult enteredDetail = asApprover(id);
         MvcTestResult submitted = submit(id, 2, null);
 
         assertThat(entered).hasStatus(HttpStatus.OK);
-        assertThat(entered)
+        assertThat(enteredDetail)
                 .bodyJson()
                 .extractingPath("$.data.lines[0].difference")
                 .isEqualTo(0);
@@ -177,6 +178,7 @@ class StockCountApiTest {
                 1,
                 "[{\"lineId\":\"%s\",\"countedQuantity\":4,\"serials\":[\"%s\",\"%s\",\"\",\"\"]}]"
                         .formatted(lineId, a, c));
+        MvcTestResult enteredDetail = asApprover(id);
         MvcTestResult submitted = submit(id, 2, approverId);
         decide(UUID.fromString(read(submitted, "$.data.reviewRequestId")), "approve", "\"reason\":\"확인\"");
 
@@ -184,11 +186,11 @@ class StockCountApiTest {
                 .bodyJson()
                 .extractingPath("$.data.lines[0].serialManaged")
                 .isEqualTo(true);
-        assertThat(entered)
+        assertThat(enteredDetail)
                 .bodyJson()
                 .extractingPath("$.data.lines[0].difference")
                 .isEqualTo(1);
-        List<String> results = read(entered, "$.data.lines[0].serials[*].result");
+        List<String> results = read(enteredDetail, "$.data.lines[0].serials[*].result");
         assertThat(results).containsExactlyInAnyOrder("MATCHED", "MISSING", "UNEXPECTED", "MATCHED", "UNEXPECTED");
         assertThat(status(product, a)).isEqualTo("IN_STOCK");
         assertThat(status(product, b)).isEqualTo("LOST");
@@ -368,7 +370,7 @@ class StockCountApiTest {
         Cookie corrector = logins.loginWithPermissions("STOCK_OPERATE", "RECORD_CORRECT");
 
         MvcTestResult urgent = fixtures.transfer(corrector, today(), product, location, other, 2, null);
-        MvcTestResult detail = fixtures.get(operator, BASE + "/{id}", id);
+        MvcTestResult detail = asApprover(id);
 
         assertThat(urgent).hasStatus(HttpStatus.CREATED);
         assertThat(detail).bodyJson().extractingPath("$.data.status").isEqualTo("IN_PROGRESS");
@@ -405,7 +407,7 @@ class StockCountApiTest {
                 .hasStatus(HttpStatus.CREATED);
 
         MvcTestResult stale = enter(id, 1, countedBefore);
-        MvcTestResult detail = fixtures.get(operator, BASE + "/{id}", id);
+        MvcTestResult detail = asApprover(id);
 
         assertThat(stale).bodyJson().extractingPath("$.code").isEqualTo("VERSION_CONFLICT");
         assertThat(detail).bodyJson().extractingPath("$.data.status").isEqualTo("IN_PROGRESS");
@@ -414,6 +416,76 @@ class StockCountApiTest {
                 .bodyJson()
                 .extractingPath("$.data.lines[0].bookQuantity")
                 .isEqualTo(3);
+    }
+
+    @Test
+    void OP2_세는_동안_담당자와_승인_권한이_없는_사람에게는_장부를_숨기고_제출하면_보인다() {
+        UUID product = fixtures.product(true);
+        UUID location = fixtures.internalLocation();
+        String a = StockFixtures.newCode("SC-H");
+        String b = StockFixtures.newCode("SC-H");
+        String c = StockFixtures.newCode("SC-H");
+        fixtures.open(adjuster, product, location, 2, "[{\"serialNo\":\"%s\"},{\"serialNo\":\"%s\"}]".formatted(a, b));
+        UUID id = prepareAt(location, product, operatorId);
+        MvcTestResult started = start(id, 0);
+        String lineId = read(started, "$.data.lines[0].id");
+        MvcTestResult entered = enter(
+                id,
+                1,
+                "[{\"lineId\":\"%s\",\"countedQuantity\":2,\"serials\":[\"%s\",\"%s\"]}]".formatted(lineId, a, c));
+        Cookie viewer = logins.loginWithPermissions("STOCK_OPERATE");
+        Cookie approvingAssignee = logins.loginWithPermissions("STOCK_OPERATE", "APPROVE");
+
+        for (MvcTestResult hidden : List.of(
+                started,
+                entered,
+                fixtures.get(operator, BASE + "/{id}", id),
+                fixtures.get(viewer, BASE + "/{id}", id))) {
+            assertThat(hidden).bodyJson().extractingPath("$.data.bookHidden").isEqualTo(true);
+            assertThat(hidden)
+                    .bodyJson()
+                    .extractingPath("$.data.lines[0].bookQuantity")
+                    .isNull();
+        }
+        assertThat(entered)
+                .bodyJson()
+                .extractingPath("$.data.lines[0].difference")
+                .isNull();
+        assertThat(entered)
+                .bodyJson()
+                .extractingPath("$.data.lines[0].countedQuantity")
+                .isEqualTo(2);
+        // 넣은 시리얼만 대조 결과 없이 보인다(장부에만 있는 b는 없다).
+        List<String> serials = read(entered, "$.data.lines[0].serials[*].serialNo");
+        assertThat(serials).containsExactlyInAnyOrder(a, c);
+        List<Object> results = read(entered, "$.data.lines[0].serials[*].result");
+        assertThat(results).containsOnlyNulls();
+
+        MvcTestResult approverView = asApprover(id);
+        assertThat(approverView).bodyJson().extractingPath("$.data.bookHidden").isEqualTo(false);
+        assertThat(approverView)
+                .bodyJson()
+                .extractingPath("$.data.lines[0].bookQuantity")
+                .isEqualTo(2);
+        List<String> approverSerials = read(approverView, "$.data.lines[0].serials[*].serialNo");
+        assertThat(approverSerials).contains(b);
+
+        // 담당자이면 승인 권한이 있어도 숨긴다.
+        UUID own = prepareAt(fixtures.internalLocation(), null, logins.idOf(approvingAssignee));
+        assertThat(fixtures.get(approvingAssignee, BASE + "/{id}", own))
+                .bodyJson()
+                .extractingPath("$.data.bookHidden")
+                .isEqualTo(true);
+
+        MvcTestResult submitted = submit(id, 2, approverId);
+        assertThat(submitted)
+                .bodyJson()
+                .extractingPath("$.data.stockCount.lines[0].bookQuantity")
+                .isEqualTo(2);
+        assertThat(submitted)
+                .bodyJson()
+                .extractingPath("$.data.stockCount.lines[0].difference")
+                .isEqualTo(0);
     }
 
     @Test
@@ -444,11 +516,12 @@ class StockCountApiTest {
                 .extractingPath("$.data.errors[0].code")
                 .isEqualTo("OUT_OF_SCOPE");
         assertThat(added).hasStatus(HttpStatus.OK);
-        assertThat(added)
+        MvcTestResult addedDetail = asApprover(id);
+        assertThat(addedDetail)
                 .bodyJson()
                 .extractingPath("$.data.lines[0].bookQuantity")
                 .isEqualTo(0);
-        assertThat(added)
+        assertThat(addedDetail)
                 .bodyJson()
                 .extractingPath("$.data.lines[0].serials[0].result")
                 .isEqualTo("UNEXPECTED");
@@ -627,7 +700,7 @@ class StockCountApiTest {
                 .extractingPath("$.data.errors[0].code")
                 .isEqualTo("OUT_OF_SCOPE");
         assertThat(found).hasStatus(HttpStatus.OK);
-        assertThat(found)
+        assertThat(asApprover(second))
                 .bodyJson()
                 .extractingPath("$.data.lines[0].serials[0].result")
                 .isEqualTo("UNEXPECTED");
@@ -688,6 +761,11 @@ class StockCountApiTest {
                 .param("warehouse", warehouse)
                 .query(UUID.class)
                 .single();
+    }
+
+    /** 승인 권한자(담당자 아님)가 본 상세. 세는 동안에도 장부가 보인다(OP2). */
+    private MvcTestResult asApprover(UUID id) {
+        return fixtures.get(approver, BASE + "/{id}", id);
     }
 
     private MvcTestResult prepare(String body) {

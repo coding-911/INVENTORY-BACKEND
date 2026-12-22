@@ -18,6 +18,7 @@ import kr.co.unipoint.asset.inventory.domain.StockCountStatus;
  * @param adjustmentTransactionId 차이를 반영한 실사 조정 처리
  * @param lines 상세 조회에서만. 목록에서는 null
  * @param reviews 차이 승인 요청(종류마다 가장 최근 것, 최근 것부터). 실사 하나를 돌려주는 응답에만. 목록에는 없다
+ * @param bookHidden 세는 동안 장부 수량·차이·시리얼 대조를 숨겼는지(OP2). 실사 담당자와 {@code APPROVE}가 없는 사람에게 숨긴다
  */
 public record StockCountResponse(
         UUID id,
@@ -35,4 +36,5 @@ public record StockCountResponse(
         OffsetDateTime createdAt,
         List<LineView> lines,
         @JsonInclude(JsonInclude.Include.NON_NULL) List<ReviewSummary> reviews,
+        boolean bookHidden,
         int version) {}
