@@ -171,7 +171,7 @@
 
 | 컬럼 | 설명 |
 |---|---|
-| id, product_id FK products, field_name varchar(50), old_value text Y, new_value text Y, reason Y, changed_by, changed_at | 제품 변경 이력. trade_document_changes·loan_document_changes와 같은 일반형. 이력 있는 제품의 Item Code 변경(`RECORD_CORRECT`, 사유 필수), 사용 중지·다시 사용을 항목마다 한 줄로 남긴다 (확정 사항 #78, ISS-14). 지난 원장의 제품 스냅샷은 바꾸지 않는다 |
+| id, product_id FK products, field_name varchar(50), old_value text Y, new_value text Y, reason Y, changed_by, changed_at | 제품 변경 이력. trade_document_changes·loan_document_changes와 같은 일반형. 이력 있는 제품의 Item Code·단위 변경(`RECORD_CORRECT`, 사유 필수), 사용 중지·다시 사용을 항목마다 한 줄로 남긴다 (확정 사항 #78, ISS-14). 지난 원장의 제품 스냅샷은 바꾸지 않는다 |
 
 ### 3.5 product.bundles / bundle_components — 구성 묶음
 

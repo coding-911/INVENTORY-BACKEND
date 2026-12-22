@@ -171,6 +171,10 @@ public class Product {
         return serialManaged;
     }
 
+    public String unit() {
+        return unit;
+    }
+
     public boolean active() {
         return active;
     }

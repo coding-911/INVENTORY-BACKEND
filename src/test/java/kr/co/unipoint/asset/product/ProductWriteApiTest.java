@@ -197,6 +197,23 @@ class ProductWriteApiTest {
     }
 
     @Test
+    void CP12_이력_있는_제품의_단위_변경은_RECORD_CORRECT와_사유가_필요하고_변경_이력에_남는다() {
+        UUID id = fixtures.product(ProductFixtures.newCode("U"), "단위", null, category);
+        fixtures.giveHistory(id);
+        Cookie corrector = logins.loginWithPermissions("PRODUCT_MANAGE", "RECORD_CORRECT");
+
+        assertThat(patch(manager, id, "{\"version\":0,\"unit\":\"BOX\",\"reason\":\"표기\"}"))
+                .hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(patch(corrector, id, "{\"version\":0,\"unit\":\"BOX\"}")).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(patch(manager, id, "{\"version\":0,\"unit\":\"EA\",\"productName\":\"같은 단위\"}"))
+                .hasStatus(HttpStatus.OK);
+
+        assertThat(patch(corrector, id, "{\"version\":1,\"unit\":\"BOX\",\"reason\":\"표기\"}"))
+                .hasStatus(HttpStatus.OK);
+        assertThat(changes(id)).contains("unit:EA>BOX:표기");
+    }
+
+    @Test
     void 이력_없는_제품을_지우면_목록에서_빠지고_Item_Code는_다시_쓸_수_없다() {
         String itemCode = ProductFixtures.newCode("X");
         UUID id = fixtures.product(itemCode, "지울 것", null, category);

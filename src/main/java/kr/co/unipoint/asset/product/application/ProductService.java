@@ -83,8 +83,8 @@ public class ProductService {
 
     /**
      * 보낸 항목만 바꾼다 (API 목록 "제품 수정"). 검사 순서: 없음 404 → version → 이력 있는 제품의 시리얼 관리 변경({@code
-     * PRODUCT_SERIAL_LOCKED}) → 이력 있는 제품의 Item Code 변경({@code RECORD_CORRECT} 없으면 403, 사유 없으면 400 {@code VALIDATION_FAILED})
-     * → Item Code 겹침 → 새 품목군 → 지금·새 품목군을 범위로 잡은 진행 중 실사(400 {@code STOCK_COUNT_LOCKED}, INV-48). 지금과 같은 값은 바꾸지 않은 것으로 본다. Item Code를 바꾸면 이력 여부와 상관없이 제품 변경 이력에 남긴다(#78).
+     * PRODUCT_SERIAL_LOCKED}) → 이력 있는 제품의 Item Code·단위 변경({@code RECORD_CORRECT} 없으면 403, 사유 없으면 400 {@code VALIDATION_FAILED})
+     * → Item Code 겹침 → 새 품목군 → 지금·새 품목군을 범위로 잡은 진행 중 실사(400 {@code STOCK_COUNT_LOCKED}, INV-48). 지금과 같은 값은 바꾸지 않은 것으로 본다. Item Code·단위를 바꾸면 이력 여부와 상관없이 제품 변경 이력에 남긴다(#78). 단위는 지난 기록에도 지금 단위로 보이므로 이력 있는 제품은 Item Code처럼 정정 권한과 사유를 받는다(CP12).
      *
      * @param canCorrectRecords 요청한 사람에게 {@code RECORD_CORRECT}가 있는지
      */
@@ -96,9 +96,10 @@ public class ProductService {
         boolean itemCodeChanges =
                 fields.itemCode() != null && !fields.itemCode().equals(product.itemCode());
         boolean serialChanges = fields.serialManaged() != null && fields.serialManaged() != product.serialManaged();
+        boolean unitChanges = fields.unit() != null && !fields.unit().equals(product.unit());
         boolean categoryChanges =
                 fields.categoryId() != null && !fields.categoryId().equals(product.categoryId());
-        if ((itemCodeChanges || serialChanges) && usages.hasHistory(id)) {
+        if ((itemCodeChanges || unitChanges || serialChanges) && usages.hasHistory(id)) {
             if (serialChanges) {
                 throw new BusinessException(ErrorCode.PRODUCT_SERIAL_LOCKED);
             }
@@ -106,7 +107,7 @@ public class ProductService {
                 throw new BusinessException(ErrorCode.FORBIDDEN);
             }
             if (reason == null || reason.isBlank()) {
-                throw BusinessException.invalidField("reason", "REQUIRED", "이력이 있는 제품의 Item Code를 바꾸려면 사유가 필요합니다");
+                throw BusinessException.invalidField("reason", "REQUIRED", "이력이 있는 제품의 Item Code·단위를 바꾸려면 사유가 필요합니다");
             }
         }
         if (itemCodeChanges && products.existsByItemCode(fields.itemCode())) {
@@ -121,12 +122,16 @@ public class ProductService {
         }
         String oldItemCode = product.itemCode();
         String oldName = product.productName();
+        String oldUnit = product.unit();
         boolean nameChanges =
                 fields.productName() != null && !fields.productName().equals(oldName);
         product.change(fields, actorId);
         save(product);
         if (itemCodeChanges) {
             changes.save(ProductChange.of(id, "itemCode", oldItemCode, fields.itemCode(), reason, actorId));
+        }
+        if (unitChanges) {
+            changes.save(ProductChange.of(id, "unit", oldUnit, fields.unit(), reason, actorId));
         }
         // 제품명·시리얼 관리도 변경 이력에 남긴다(MS10).
         if (nameChanges) {

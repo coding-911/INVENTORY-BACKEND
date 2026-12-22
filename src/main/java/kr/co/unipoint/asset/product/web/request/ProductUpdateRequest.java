@@ -10,7 +10,7 @@ import java.util.UUID;
  * 사용 API로 바꾼다.
  *
  * @param version 조회 응답의 값 (API 명세서 1.6)
- * @param reason 이력 있는 제품의 Item Code를 바꿀 때 필수. 제품 변경 이력에 남는다
+ * @param reason 이력 있는 제품의 Item Code·단위를 바꿀 때 필수. 제품 변경 이력에 남는다
  * @param serialManaged 이력 있는 제품은 바꿀 수 없다({@code PRODUCT_SERIAL_LOCKED}, A3)
  */
 public record ProductUpdateRequest(
