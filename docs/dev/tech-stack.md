@@ -84,7 +84,7 @@
   - 서버의 compose 파일은 태그를 환경 변수(`APP_VERSION`)로 받는다. 비밀 값은 서버의 `.env`에만 둔다.
   - 배포 절차는 백엔드 저장소의 `deploy/deploy.sh` 하나로 만든다(백엔드·프론트 저장소 분리, 디렉토리 구조 1절). 사람과 나중의 실행기가 같은 스크립트를 실행한다.
 - Actions 결과물 보관 기간은 저장소 설정을 따른다. 운영에 올린 버전의 tar는 서버에도 최근 몇 개를 남겨 되돌릴 때 쓴다.
-- Flyway 마이그레이션은 되돌리지 않는다. 그래서 `deploy.sh`는 앱을 바꾸기 전에 DB를 백업한다. 마이그레이션이 있던 버전을 되돌릴 때는 그 백업으로 복원한 뒤 이전 버전을 띄운다.
+- Flyway 마이그레이션은 되돌리지 않는다. 그래서 `deploy.sh`는 앱을 바꾸기 전에 DB를 백업한다. 마이그레이션이 있던 버전을 되돌릴 때는 앱 컨테이너를 이전 버전으로 먼저 바꾼 뒤 그 백업으로 복원한다(`deploy/README.md` 되돌리기).
 - 이미지는 백엔드 `asset-backend`(Temurin 25 JRE, 사용자 10001)와 프론트 `asset-frontend`(Nginx + 화면 빌드 결과) 두 개다. 서버 compose·스크립트·설치 안내는 백엔드 `deploy/`(README.md)에 둔다.
 - 비밀 값(DB·첫 관리자 비밀번호, 인증서 키)은 서버의 `deploy/.env`·`/srv/asset/certs`에만 둔다. 저장소에는 빈 `deploy/.env.example`만 올린다.
 - HTTPS 인증서는 회사 인증서를 `/srv/asset/certs/server.crt`·`server.key`로 둔다. 아직 정해지지 않아, 없으면 `make-self-signed-cert.sh`로 임시 인증서를 만든다.
