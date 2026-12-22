@@ -7,6 +7,8 @@ import static kr.co.unipoint.asset.support.TestLogins.xsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.http.Cookie;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -68,6 +70,35 @@ class StockValuationApiTest {
                 .hasStatus(HttpStatus.FORBIDDEN);
         assertThat(fixtures.get(logins.loginWithPermissions("COST_VIEW"), VALUATION))
                 .hasStatus(HttpStatus.OK);
+    }
+
+    @Test
+    void 평가액_내보내기는_조회와_같은_조건으로_화면_열을_주고_COST_VIEW가_없으면_403() {
+        openWithCost(4, "100");
+        String code = jdbc.sql("SELECT item_code FROM product.products WHERE id = :id")
+                .param("id", product)
+                .query(String.class)
+                .single();
+        String category = jdbc.sql("""
+                        SELECT c.name FROM product.products p JOIN product.product_categories c ON c.id = p.category_id
+                        WHERE p.id = :id
+                        """).param("id", product).query(String.class).single();
+
+        MvcTestResult result = fixtures.get(manager, VALUATION + "/export?productId={id}", product);
+        assertThat(result.getResponse().getHeader("Content-Disposition"))
+                .contains(URLEncoder.encode("재고_평가액_" + today() + ".csv", StandardCharsets.UTF_8));
+        assertThat(StockFixtures.csvLines(result))
+                .containsExactly(
+                        "Item Code,제품명,품목군,수량,단위,이동평균 단가(원),평가액(원),단가 모름",
+                        "%s,재고 %s,%s,4,EA,100.0000,400.00,0".formatted(code, code, category));
+
+        // 조건은 조회와 같다: 단가 모르는 제품만 보면 없다
+        assertThat(StockFixtures.csvLines(
+                        fixtures.get(manager, VALUATION + "/export?productId={id}&unknownOnly=true", product)))
+                .hasSize(1);
+        assertThat(fixtures.get(
+                        logins.loginWithPermissions("STOCK_OPERATE"), VALUATION + "/export?productId={id}", product))
+                .hasStatus(HttpStatus.FORBIDDEN);
     }
 
     @Test

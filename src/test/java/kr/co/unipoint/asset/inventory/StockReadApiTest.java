@@ -5,6 +5,8 @@ import static kr.co.unipoint.asset.support.StockFixtures.today;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.http.Cookie;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.support.StockFixtures;
@@ -339,5 +341,125 @@ class StockReadApiTest {
 
         assertThat(fixtures.get(viewer, "/api/v1/equipment/{id}", UUID.randomUUID()))
                 .hasStatus(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void 재고_내보내기는_목록과_같은_조건으로_보기마다_화면_열을_준다() {
+        UUID product = fixtures.product(false);
+        UUID location = fixtures.internalLocation();
+        fixtures.open(adjuster, product, location, 4, null);
+        String code = itemCode(product);
+        String place = locationCode(location);
+        String warehouse = warehouseName(location);
+
+        MvcTestResult byProduct =
+                fixtures.get(viewer, "/api/v1/inventory/stock/export?productId={id}&groupBy=PRODUCT", product);
+        assertThat(byProduct.getResponse().getHeader("Content-Disposition"))
+                .contains(URLEncoder.encode("재고_제품별_" + today() + ".csv", StandardCharsets.UTF_8));
+        assertThat(StockFixtures.csvLines(byProduct))
+                .containsExactly(
+                        "Item Code,제품명,단위,배정,배정 가능,정상,검수 대기,불량,수리 중,합계",
+                        "%s,재고 %s,EA,0,4,4,0,0,0,4".formatted(code, code));
+
+        assertThat(StockFixtures.csvLines(fixtures.get(
+                        viewer, "/api/v1/inventory/stock/export?locationId={id}&groupBy=LOCATION", location)))
+                .containsExactly(
+                        "위치,위치 이름,창고,정상,검수 대기,불량,수리 중,합계", "%s,%s,%s,4,0,0,0,4".formatted(place, place, warehouse));
+
+        assertThat(StockFixtures.csvLines(
+                        fixtures.get(viewer, "/api/v1/inventory/stock/export?productId={id}", product)))
+                .containsExactly(
+                        "Item Code,제품명,단위,위치,위치 이름,창고,상태,소유,수량",
+                        "%s,재고 %s,EA,%s,%s,%s,정상,자사,4".formatted(code, code, place, place, warehouse));
+
+        // 조건에 맞는 줄이 없으면 머리 줄만
+        assertThat(StockFixtures.csvLines(fixtures.get(
+                        viewer, "/api/v1/inventory/stock/export?productId={id}&stockCondition=DEFECTIVE", product)))
+                .hasSize(1);
+        assertThat(fixtures.get(viewer, "/api/v1/inventory/stock/export?sort=nothing"))
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
+    void 처리_줄_내보내기는_처리_이력_품목별_열이고_수량에_부호가_있다() {
+        UUID product = fixtures.product(false);
+        UUID a = fixtures.internalLocation();
+        UUID b = fixtures.internalLocation();
+        fixtures.open(adjuster, product, a, 4, null);
+        String transactionNo =
+                read(fixtures.transfer(adjuster, today(), product, a, b, 1, null), "$.data.transactionNo");
+        String code = itemCode(product);
+
+        List<String> lines = StockFixtures.csvLines(fixtures.get(
+                viewer,
+                "/api/v1/inventory/stock-transaction/line/export?productId={id}&transactionType=TRANSFER",
+                product));
+        assertThat(lines.getFirst()).isEqualTo("처리 번호,유형,처리 날짜,Item Code,제품명,단위,위치,상태,소유,수량,시리얼,취소");
+        assertThat(lines.subList(1, lines.size()))
+                .containsExactlyInAnyOrder(
+                        "%s,위치 옮기기,%s,%s,재고 %s,EA,%s,정상,자사,-1,,"
+                                .formatted(transactionNo, today(), code, code, locationCode(a)),
+                        "%s,위치 옮기기,%s,%s,재고 %s,EA,%s,정상,자사,1,,"
+                                .formatted(transactionNo, today(), code, code, locationCode(b)));
+
+        // 조건은 처리 줄 목록과 같다: 초기 재고만 보면 그 줄 하나
+        assertThat(StockFixtures.csvLines(fixtures.get(
+                        viewer,
+                        "/api/v1/inventory/stock-transaction/line/export?productId={id}&transactionType=OPENING",
+                        product)))
+                .hasSize(2);
+    }
+
+    @Test
+    void 장비_내보내기는_장비_목록_조건과_정렬로_화면_열을_준다() {
+        UUID product = fixtures.product(true);
+        UUID location = fixtures.internalLocation();
+        String first = StockFixtures.newCode("EXA");
+        String second = StockFixtures.newCode("EXB");
+        fixtures.open(
+                adjuster,
+                product,
+                location,
+                2,
+                "[{\"serialNo\":\"%s\"},{\"serialNo\":\"%s\"}]".formatted(second, first));
+        String code = itemCode(product);
+        String place = locationCode(location);
+
+        List<String> lines = StockFixtures.csvLines(
+                fixtures.get(viewer, "/api/v1/equipment/export?locationId={l}&sort=serialNo,asc", location));
+        assertThat(lines)
+                .containsExactly(
+                        "시리얼,상태,Item Code,제품명,단위,현재 위치,소유,납품처,프로젝트,마지막 처리일",
+                        "%s,정상 재고,%s,재고 %s,EA,%s %s,자사,,,%s"
+                                .formatted(first, code, code, place, place, fixtures.cutover()),
+                        "%s,정상 재고,%s,재고 %s,EA,%s %s,자사,,,%s"
+                                .formatted(second, code, code, place, place, fixtures.cutover()));
+
+        assertThat(StockFixtures.csvLines(
+                        fixtures.get(viewer, "/api/v1/equipment/export?locationId={l}&status=DEFECTIVE", location)))
+                .hasSize(1);
+    }
+
+    private String itemCode(UUID product) {
+        return jdbc.sql("SELECT item_code FROM product.products WHERE id = :id")
+                .param("id", product)
+                .query(String.class)
+                .single();
+    }
+
+    private String locationCode(UUID location) {
+        return jdbc.sql("SELECT location_code FROM warehouse.locations WHERE id = :id")
+                .param("id", location)
+                .query(String.class)
+                .single();
+    }
+
+    private String warehouseName(UUID location) {
+        return jdbc.sql("""
+                        SELECT w.warehouse_name FROM warehouse.locations l
+                        JOIN warehouse.warehouses w ON w.id = l.warehouse_id WHERE l.id = :id
+                        """).param("id", location).query(String.class).single();
     }
 }

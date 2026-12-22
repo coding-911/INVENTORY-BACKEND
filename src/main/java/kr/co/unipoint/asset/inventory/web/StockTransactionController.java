@@ -1,10 +1,12 @@
 package kr.co.unipoint.asset.inventory.web;
 
 import jakarta.validation.Valid;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.ApiResponse;
+import kr.co.unipoint.asset.common.api.CsvExport;
 import kr.co.unipoint.asset.common.api.IdempotencyExecutor;
 import kr.co.unipoint.asset.common.api.PageResponse;
 import kr.co.unipoint.asset.inventory.application.ReversalService;
@@ -45,12 +47,15 @@ class StockTransactionController {
     private final ReversalService reversalService;
     private final IdempotencyExecutor idempotency;
     private final InventoryResponseMapper mapper;
+    private final Clock clock;
 
     StockTransactionController(
             StockQueryService queryService,
             ReversalService reversalService,
             IdempotencyExecutor idempotency,
-            InventoryResponseMapper mapper) {
+            InventoryResponseMapper mapper,
+            Clock clock) {
+        this.clock = clock;
         this.queryService = queryService;
         this.reversalService = reversalService;
         this.idempotency = idempotency;
@@ -120,6 +125,38 @@ class StockTransactionController {
                 sourceId);
         return ApiResponse.ok(
                 PageResponse.from(queryService.lines(filter, pageable).map(mapper::toResponse)));
+    }
+
+    /**
+     * 처리 줄 목록 내보내기(CSV, TB11). 조건·정렬은 처리 줄 목록과 같고 열은 처리 이력 품목별 보기와 같다(처리 번호·유형·처리 날짜·Item Code·제품명·단위·위치·
+     * 상태·소유·수량·시리얼·취소). 50,000줄이 넘으면 400 {@code EXPORT_TOO_LARGE}.
+     */
+    @GetMapping("/line/export")
+    ResponseEntity<byte[]> linesExport(
+            @RequestParam(required = false) List<TransactionType> transactionType,
+            @RequestParam(required = false) LocalDate businessDateFrom,
+            @RequestParam(required = false) LocalDate businessDateTo,
+            @RequestParam(required = false) UUID productId,
+            @RequestParam(required = false) UUID locationId,
+            @RequestParam(required = false) UUID equipmentId,
+            @RequestParam(required = false) UUID createdBy,
+            @RequestParam(required = false) String transactionNo,
+            @RequestParam(required = false) UUID sourceId,
+            @ParameterObject @SortDefault(sort = "businessDate", direction = Sort.Direction.DESC) Sort sort) {
+        TransactionFilter filter = new TransactionFilter(
+                transactionType,
+                businessDateFrom,
+                businessDateTo,
+                productId,
+                locationId,
+                equipmentId,
+                createdBy,
+                transactionNo,
+                sourceId);
+        List<List<Object>> rows = CsvExport.fetchAll(p -> queryService.lines(filter, p), sort).stream()
+                .map(InventoryCsv::lineRow)
+                .toList();
+        return CsvExport.response("처리이력_품목별", LocalDate.now(clock), InventoryCsv.LINE_HEADER, rows);
     }
 
     /** 줄 번호 순서로 줄을 넣는다. 없으면 404. */

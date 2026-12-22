@@ -11,6 +11,7 @@ import kr.co.unipoint.asset.inventory.application.StockCountCommand;
 import kr.co.unipoint.asset.inventory.application.StockCountFilter;
 import kr.co.unipoint.asset.inventory.application.StockCountService;
 import kr.co.unipoint.asset.inventory.application.StockCountService.Submitted;
+import kr.co.unipoint.asset.inventory.application.StockCountView;
 import kr.co.unipoint.asset.inventory.domain.StockCountStatus;
 import kr.co.unipoint.asset.inventory.web.request.StockCountCancelRequest;
 import kr.co.unipoint.asset.inventory.web.request.StockCountLinesRequest;
@@ -82,10 +83,15 @@ class StockCountController {
         return ApiResponse.ok(PageResponse.from(service.list(filter, pageable).map(mapper::toResponse)));
     }
 
-    /** 범위·품목·시리얼 대조를 넣어 준다. 없으면 404. */
+    /** 범위·품목·시리얼 대조를 넣어 준다. 세는 동안 실사 담당자와 {@code APPROVE}가 없는 사람에게는 장부를 숨긴다(OP2). 없으면 404. */
     @GetMapping("/{id}")
-    ApiResponse<StockCountResponse> get(@PathVariable UUID id) {
-        return ApiResponse.ok(mapper.toResponse(service.get(id)));
+    ApiResponse<StockCountResponse> get(@AuthenticationPrincipal LoginUser user, @PathVariable UUID id) {
+        return ApiResponse.ok(mapper.toResponse(view(id, user)));
+    }
+
+    /** 보는 사람에 맞춰 장부를 숨긴다(OP2, {@link StockCountView#forViewer}). */
+    private StockCountView view(UUID id, LoginUser user) {
+        return service.get(id).forViewer(user.id(), user.permissions().contains("APPROVE"));
     }
 
     /** 준비. 오류는 {@link StockCountService#prepare}. 201. */
@@ -102,7 +108,7 @@ class StockCountController {
                 request.assigneeId(),
                 request.note());
         UUID id = service.prepare(command, user.id());
-        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created(mapper.toResponse(service.get(id))));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created(mapper.toResponse(view(id, user))));
     }
 
     /** 시작(범위 잠금). 기준일 당일에만. 오류는 {@link StockCountService#start}. */
@@ -117,7 +123,7 @@ class StockCountController {
         return (ResponseEntity<ApiResponse<StockCountResponse>>) idempotency.execute(
                 key, user.id(), "inventory.stock-count.start", new Keyed(id, request), () -> {
                     service.start(id, request.version(), user.id());
-                    return ResponseEntity.ok(ApiResponse.ok(mapper.toResponse(service.get(id))));
+                    return ResponseEntity.ok(ApiResponse.ok(mapper.toResponse(view(id, user))));
                 });
     }
 
@@ -142,7 +148,7 @@ class StockCountController {
                         l.serials()))
                 .toList();
         service.enter(id, request.version(), lines, user.id());
-        return ApiResponse.ok(mapper.toResponse(service.get(id)));
+        return ApiResponse.ok(mapper.toResponse(view(id, user)));
     }
 
     /** 제출. 차이가 없으면 바로 끝나고, 있으면 승인 요청을 만든다. 오류는 {@link StockCountService#submit}. */
@@ -158,7 +164,7 @@ class StockCountController {
                 key, user.id(), "inventory.stock-count.submit", new Keyed(id, request), () -> {
                     Submitted submitted = service.submit(id, request.version(), request.reviewerId(), user.id());
                     return ResponseEntity.ok(ApiResponse.ok(new StockCountSubmitResponse(
-                            mapper.toResponse(service.get(id)), submitted.reviewRequestId())));
+                            mapper.toResponse(view(id, user)), submitted.reviewRequestId())));
                 });
     }
 
@@ -170,7 +176,7 @@ class StockCountController {
             @PathVariable UUID id,
             @Valid @RequestBody StockCountCancelRequest request) {
         service.cancel(id, request.version(), request.reason(), user.id());
-        return ApiResponse.ok(mapper.toResponse(service.get(id)));
+        return ApiResponse.ok(mapper.toResponse(view(id, user)));
     }
 
     /** 같은 중복 요청 키로 다른 실사를 처리하지 않게 실사 id까지 비교한다. */

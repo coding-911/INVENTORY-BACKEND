@@ -9,6 +9,8 @@ import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -185,6 +187,22 @@ public final class StockFixtures {
                 .param("c", condition)
                 .query(Integer.class)
                 .single();
+    }
+
+    /**
+     * 내보내기(CSV) 응답의 줄들. 200·{@code text/csv}·내려받기 헤더와 UTF-8 BOM을 확인하고 BOM 뒤를 CRLF로 나눈다(첫 줄이 머리 줄).
+     */
+    public static List<String> csvLines(MvcTestResult result) {
+        assertThat(result).hasStatus(HttpStatus.OK);
+        assertThat(result.getResponse().getContentType()).isEqualTo("text/csv;charset=UTF-8");
+        assertThat(result.getResponse().getHeader("Content-Disposition"))
+                .startsWith("attachment;")
+                .contains("filename*=UTF-8''");
+        byte[] bytes = result.getResponse().getContentAsByteArray();
+        assertThat(Arrays.copyOf(bytes, 3)).containsExactly(0xEF, 0xBB, 0xBF);
+        String text = new String(bytes, 3, bytes.length - 3, StandardCharsets.UTF_8);
+        assertThat(text).endsWith("\r\n");
+        return List.of(text.split("\r\n"));
     }
 
     /** 응답 본문에서 값 하나를 읽는다. */

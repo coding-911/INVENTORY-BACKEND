@@ -1,17 +1,23 @@
 package kr.co.unipoint.asset.project.web;
 
 import jakarta.validation.Valid;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import kr.co.unipoint.asset.common.api.ApiResponse;
 import kr.co.unipoint.asset.common.api.BusinessException;
+import kr.co.unipoint.asset.common.api.CsvExport;
 import kr.co.unipoint.asset.common.api.ErrorCode;
 import kr.co.unipoint.asset.common.api.IdempotencyExecutor;
 import kr.co.unipoint.asset.common.api.PageResponse;
 import kr.co.unipoint.asset.project.application.TradeDocumentFilter;
 import kr.co.unipoint.asset.project.application.TradeDocumentService;
 import kr.co.unipoint.asset.project.application.TradeDocumentUpdate;
+import kr.co.unipoint.asset.project.application.TradeDocumentView;
+import kr.co.unipoint.asset.project.application.TradeLineView;
 import kr.co.unipoint.asset.project.domain.TradeDocumentFields;
 import kr.co.unipoint.asset.project.domain.TradeDocumentStatus;
 import kr.co.unipoint.asset.project.domain.TradeLineFields;
@@ -61,9 +67,14 @@ class TradeDocumentController {
     private final TradeDocumentService documentService;
     private final IdempotencyExecutor idempotency;
     private final ProjectResponseMapper mapper;
+    private final Clock clock;
 
     TradeDocumentController(
-            TradeDocumentService documentService, IdempotencyExecutor idempotency, ProjectResponseMapper mapper) {
+            TradeDocumentService documentService,
+            IdempotencyExecutor idempotency,
+            ProjectResponseMapper mapper,
+            Clock clock) {
+        this.clock = clock;
         this.documentService = documentService;
         this.idempotency = idempotency;
         this.mapper = mapper;
@@ -123,6 +134,59 @@ class TradeDocumentController {
                 null);
         return ApiResponse.ok(PageResponse.from(
                 documentService.list(filter, priceMissing, pageable).map(mapper::toResponse)));
+    }
+
+    /**
+     * 거래 문서 품목 내보내기(CSV, TB11). 조건·정렬·권한은 거래 문서 목록과 같고({@code priceMissing}은 {@code COST_VIEW}), 그 문서들의 품목이 한 줄씩이다
+     * (문서 순서 안에서 줄 번호 순). 열: 문서번호·문서일·구분·상태·프로젝트 코드·프로젝트명·거래처·줄 번호·Item Code·제품명·단위·수량·처리 수량·마감 수량·
+     * 잔량·경로·품목 메모. 품목에 단가가 없어 금액 열은 없다. 품목이 50,000줄을 넘으면 400 {@code EXPORT_TOO_LARGE}.
+     */
+    @GetMapping("/line/export")
+    ResponseEntity<byte[]> linesExport(
+            @AuthenticationPrincipal LoginUser user,
+            @RequestParam(required = false) UUID projectId,
+            @RequestParam(required = false) List<TradeType> tradeType,
+            @RequestParam(required = false) UUID partnerId,
+            @RequestParam(required = false) List<TradeDocumentStatus> status,
+            @RequestParam(required = false) String documentNo,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate documentDateFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate documentDateTo,
+            @RequestParam(required = false) UUID productId,
+            @RequestParam(required = false) TradeRoute route,
+            @RequestParam(required = false) Boolean hasRemaining,
+            @RequestParam(required = false) Boolean fulfilled,
+            @RequestParam(defaultValue = "false") boolean deleted,
+            @RequestParam(defaultValue = "false") boolean priceMissing,
+            @ParameterObject @SortDefault(sort = "documentDate", direction = Sort.Direction.DESC) Sort sort) {
+        if (priceMissing && !user.permissions().contains("COST_VIEW")) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        TradeDocumentFilter filter = new TradeDocumentFilter(
+                projectId,
+                tradeType,
+                partnerId,
+                status,
+                documentNo,
+                documentDateFrom,
+                documentDateTo,
+                productId,
+                route,
+                hasRemaining,
+                fulfilled,
+                deleted,
+                null);
+        List<List<Object>> rows = new ArrayList<>();
+        CsvExport.forEachPage(p -> documentService.list(filter, priceMissing, p), sort, documents -> {
+            Map<UUID, List<TradeLineView>> lines = documentService.linesOf(
+                    documents.stream().map(TradeDocumentView::id).toList());
+            for (TradeDocumentView document : documents) {
+                for (TradeLineView line : lines.getOrDefault(document.id(), List.of())) {
+                    rows.add(TradeLineCsv.row(document, line));
+                }
+            }
+            CsvExport.checkSize(rows.size());
+        });
+        return CsvExport.response("거래문서_품목", LocalDate.now(clock), TradeLineCsv.HEADER, rows);
     }
 
     /**

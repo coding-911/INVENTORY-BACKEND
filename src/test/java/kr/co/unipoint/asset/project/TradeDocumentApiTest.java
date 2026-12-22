@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import kr.co.unipoint.asset.product.api.ProductUsage;
+import kr.co.unipoint.asset.support.StockFixtures;
 import kr.co.unipoint.asset.support.TestLogins;
 import kr.co.unipoint.asset.support.TestcontainersConfiguration;
 import org.junit.jupiter.api.AfterEach;
@@ -606,6 +608,46 @@ class TradeDocumentApiTest {
         assertThat(history).containsExactlyInAnyOrder(product, done);
         assertThat(open).isZero();
         assertThat(openDraft).isEqualTo(1);
+    }
+
+    @Test
+    void 품목_내보내기는_목록_조건의_문서_품목을_한_줄씩_주고_수식은_막는다() {
+        String documentNo = ProjectFixtures.newTag("EX-");
+        UUID document = fixtures.document(project, partner, "CONFIRMED", documentNo);
+        UUID other = fixtures.product(true);
+        fixtures.line(document, 1, product, 5);
+        UUID second = fixtures.line(document, 2, other, 2);
+        fixtures.set("trade_lines", second, "note = '=HYPERLINK(1), 메모', route = 'DIRECT'");
+        UUID draft = fixtures.document(project, partner, "DRAFT", ProjectFixtures.newTag("EX-"));
+        fixtures.line(draft, 1, product, 1);
+        String projectCode = value("SELECT project_code FROM project.projects WHERE id = :id", project);
+        String partnerName = value("SELECT partner_name FROM partner.partners WHERE id = :id", partner);
+
+        MvcTestResult result = fixtures.get(manager, BASE + "/line/export?projectId={p}&status=CONFIRMED", project);
+        assertThat(StockFixtures.csvLines(result))
+                .containsExactly(
+                        "문서번호,문서일,구분,상태,프로젝트 코드,프로젝트명,거래처,줄 번호,Item Code,제품명,단위,수량,처리 수량,마감 수량,잔량,경로,품목 메모",
+                        "%s,2026-11-01,발주서,확정,%s,시험 프로젝트,%s,1,%s,시험 제품,EA,5,0,0,5,창고 경유,"
+                                .formatted(documentNo, projectCode, partnerName, itemCode(product)),
+                        "%s,2026-11-01,발주서,확정,%s,시험 프로젝트,%s,2,%s,시험 제품,EA,2,0,0,2,현장 직납,\"'=HYPERLINK(1), 메모\""
+                                .formatted(documentNo, projectCode, partnerName, itemCode(other)));
+        assertThat(result.getResponse().getHeader("Content-Disposition"))
+                .contains(URLEncoder.encode("거래문서_품목_", StandardCharsets.UTF_8));
+
+        // 목록과 같은 조건이라 상태를 주지 않으면 작성 중 문서의 품목도 나온다
+        assertThat(StockFixtures.csvLines(fixtures.get(manager, BASE + "/line/export?projectId={p}", project)))
+                .hasSize(4);
+        // 단가 빠진 문서 조건은 목록처럼 COST_VIEW가 있어야 한다
+        assertThat(fixtures.get(manager, BASE + "/line/export?priceMissing=true"))
+                .hasStatus(HttpStatus.FORBIDDEN);
+    }
+
+    private String value(String sql, UUID id) {
+        return jdbc.sql(sql).param("id", id).query(String.class).single();
+    }
+
+    private String itemCode(UUID productId) {
+        return value("SELECT item_code FROM product.products WHERE id = :id", productId);
     }
 
     private MvcTestResult create(String documentNo, String lines) {
