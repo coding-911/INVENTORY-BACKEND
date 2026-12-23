@@ -15,6 +15,9 @@ public interface InventoryQueries {
     /** 정렬할 수 없는 항목이면 400 {@code VALIDATION_FAILED}. */
     Page<StockBalanceView> findStock(StockFilter filter, StockGrouping grouping, Pageable pageable);
 
+    /** 재고가 없는 창고도 준다. {@code keyword}는 창고 코드·이름(null이면 모두). 정렬할 수 없는 항목이면 400. */
+    Page<WarehouseStockView> findStockByWarehouse(String keyword, Pageable pageable);
+
     /** 줄({@code lines})은 null. 정렬할 수 없는 항목이면 400. */
     Page<StockTransactionView> findTransactions(TransactionFilter filter, Pageable pageable);
 

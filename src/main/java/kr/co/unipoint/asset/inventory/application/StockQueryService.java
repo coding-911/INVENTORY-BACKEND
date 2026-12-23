@@ -59,6 +59,12 @@ public class StockQueryService {
         return page.map(v -> v.withAllocation(allocation));
     }
 
+    /** 지우지 않은 창고마다 한 줄. 재고가 없는 창고도 0으로 준다. */
+    @Transactional(readOnly = true)
+    public Page<WarehouseStockView> stockByWarehouse(String keyword, Pageable pageable) {
+        return queries.findStockByWarehouse(keyword == null || keyword.isBlank() ? null : keyword.strip(), pageable);
+    }
+
     @Transactional(readOnly = true)
     public Page<StockTransactionView> transactions(TransactionFilter filter, Pageable pageable) {
         Page<StockTransactionView> page = queries.findTransactions(filter, pageable);
