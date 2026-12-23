@@ -34,10 +34,12 @@ import kr.co.unipoint.asset.inventory.web.response.CorrectionResponse;
 import kr.co.unipoint.asset.inventory.web.response.InventoryResponseMapper;
 import kr.co.unipoint.asset.inventory.web.response.StockBalanceResponse;
 import kr.co.unipoint.asset.inventory.web.response.StockTransactionResponse;
+import kr.co.unipoint.asset.inventory.web.response.WarehouseStockResponse;
 import kr.co.unipoint.asset.user.api.LoginUser;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.web.SortDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -52,7 +54,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 재고 목록, 초기 재고 넣기, 위치 옮기기, 검수 판정 (API 목록 "재고 목록", "초기 재고 넣기", "위치 옮기기", "검수 판정"). 조회는 로그인한 누구나, 초기
+ * 재고 목록, 창고별 재고, 초기 재고 넣기, 위치 옮기기, 검수 판정 (API 목록 "재고 목록", "창고별 재고", "초기 재고 넣기", "위치 옮기기", "검수 판정"). 조회는 로그인한 누구나, 초기
  * 재고는 {@code STOCK_ADJUST}, 옮기기·검수 판정은 {@code STOCK_OPERATE}. 처리는 {@code Idempotency-Key}가 필수다.
  */
 @RestController
@@ -127,6 +129,20 @@ class StockController {
                 internalOnly);
         return ApiResponse.ok(
                 PageResponse.from(queryService.stock(filter, groupBy, pageable).map(mapper::toResponse)));
+    }
+
+    /**
+     * 창고별 재고: 지우지 않은 창고마다 그 창고 위치들의 상태별 수량과 합계. 재고가 없는 창고도 0으로 준다.
+     *
+     * @param keyword 창고 코드·이름에 들어 있는 글자
+     * @param pageable 정렬할 수 있는 항목: warehouseCode, warehouseName, quantity. 기본 warehouseCode 오름차순
+     */
+    @GetMapping("/stock/warehouse")
+    ApiResponse<PageResponse<WarehouseStockResponse>> stockByWarehouse(
+            @RequestParam(required = false) String keyword,
+            @ParameterObject @SortDefault("warehouseCode") Pageable pageable) {
+        return ApiResponse.ok(PageResponse.from(
+                queryService.stockByWarehouse(keyword, pageable).map(mapper::toResponse)));
     }
 
     /**

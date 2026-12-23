@@ -10,6 +10,7 @@ import kr.co.unipoint.asset.inventory.application.StockBalanceView;
 import kr.co.unipoint.asset.inventory.application.StockCountView;
 import kr.co.unipoint.asset.inventory.application.StockTransactionLineView;
 import kr.co.unipoint.asset.inventory.application.StockTransactionView;
+import kr.co.unipoint.asset.inventory.application.WarehouseStockView;
 import org.mapstruct.Mapper;
 
 /** 재고 조회 결과 → 응답 (docs/dev/conventions.md 3절). 안의 참조(제품·위치 등)는 조회 결과의 record를 그대로 쓴다. */
@@ -19,6 +20,8 @@ public interface InventoryResponseMapper {
     CutoverResponse toResponse(CutoverView cutover);
 
     StockBalanceResponse toResponse(StockBalanceView balance);
+
+    WarehouseStockResponse toResponse(WarehouseStockView stock);
 
     StockTransactionResponse toResponse(StockTransactionView transaction);
 

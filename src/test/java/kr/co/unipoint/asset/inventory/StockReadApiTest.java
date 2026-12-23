@@ -162,6 +162,65 @@ class StockReadApiTest {
     }
 
     @Test
+    void 창고별_재고는_창고마다_상태별로_더하고_빈_창고도_준다() {
+        UUID a = fixtures.internalLocation();
+        UUID empty = fixtures.internalLocation();
+        UUID a2 = jdbc.sql("""
+                        INSERT INTO warehouse.locations (location_code, location_name, location_type, warehouse_id, created_by)
+                        SELECT location_code || '-2', location_name || '-2', 'INTERNAL', warehouse_id, created_by
+                        FROM warehouse.locations WHERE id = :id RETURNING id
+                        """).param("id", a).query(UUID.class).single();
+        fixtures.open(adjuster, fixtures.product(false), a, 4, null);
+        fixtures.open(adjuster, fixtures.product(false), a2, 6, null);
+
+        MvcTestResult stocked =
+                fixtures.get(viewer, "/api/v1/inventory/stock/warehouse?keyword={name}", warehouseName(a));
+        assertThat(stocked).hasStatus(HttpStatus.OK);
+        assertThat(stocked).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(stocked)
+                .bodyJson()
+                .extractingPath("$.data.items[0].warehouse.warehouseName")
+                .isEqualTo(warehouseName(a));
+        assertThat(stocked)
+                .bodyJson()
+                .extractingPath("$.data.items[0].isActive")
+                .isEqualTo(true);
+        assertThat(stocked)
+                .bodyJson()
+                .extractingPath("$.data.items[0].quantity")
+                .isEqualTo(10);
+        assertThat(stocked)
+                .bodyJson()
+                .extractingPath("$.data.items[0].conditionQuantities.AVAILABLE")
+                .isEqualTo(10);
+        assertThat(stocked)
+                .bodyJson()
+                .extractingPath("$.data.items[0].conditionQuantities.DEFECTIVE")
+                .isEqualTo(0);
+
+        MvcTestResult none =
+                fixtures.get(viewer, "/api/v1/inventory/stock/warehouse?keyword={name}", warehouseName(empty));
+        assertThat(none).bodyJson().extractingPath("$.data.totalCount").isEqualTo(1);
+        assertThat(none).bodyJson().extractingPath("$.data.items[0].quantity").isEqualTo(0);
+        assertThat(none)
+                .bodyJson()
+                .extractingPath("$.data.items[0].conditionQuantities.AVAILABLE")
+                .isEqualTo(0);
+
+        // 수량으로 정렬하면 재고가 있는 창고가 빈 창고보다 앞에 온다
+        MvcTestResult sorted = fixtures.get(viewer, "/api/v1/inventory/stock/warehouse?sort=quantity,desc&size=1");
+        assertThat(sorted)
+                .bodyJson()
+                .extractingPath("$.data.items[0].quantity")
+                .asNumber()
+                .satisfies(q -> assertThat(q.longValue()).isGreaterThanOrEqualTo(10));
+        assertThat(fixtures.get(viewer, "/api/v1/inventory/stock/warehouse?sort=nothing"))
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
     void 처리_묶음은_조건으로_찾고_상세에서_줄을_본다() {
         UUID product = fixtures.product(true);
         UUID a = fixtures.internalLocation();

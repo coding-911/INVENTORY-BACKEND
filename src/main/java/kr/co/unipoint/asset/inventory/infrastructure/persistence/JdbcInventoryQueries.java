@@ -35,6 +35,7 @@ import kr.co.unipoint.asset.inventory.application.StockGrouping;
 import kr.co.unipoint.asset.inventory.application.StockTransactionLineView;
 import kr.co.unipoint.asset.inventory.application.StockTransactionView;
 import kr.co.unipoint.asset.inventory.application.TransactionFilter;
+import kr.co.unipoint.asset.inventory.application.WarehouseStockView;
 import kr.co.unipoint.asset.inventory.domain.TransactionType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -47,7 +48,8 @@ import org.springframework.stereotype.Component;
  * 재고·처리 이력 화면의 읽기 (테이블 정의서 4.1·4.2). 제품·위치·창고·거래처·사용자 이름은 의존이 허용된 아래 모듈 테이블을 JOIN해 읽는다(규칙 7). 삭제된
  * 제품·위치·거래처도 지난 기록을 보이려고 그대로 JOIN한다.
  *
- * <p>인덱스: 재고 목록은 {@code ix_stock_balances_product_id}·{@code location_id}, 처리 묶음 목록은 {@code
+ * <p>인덱스: 재고 목록은 {@code ix_stock_balances_product_id}·{@code location_id}, 창고별 재고는 {@code
+ * ix_locations_warehouse_id}·{@code ix_stock_balances_location_id}, 처리 묶음 목록은 {@code
  * ix_stock_transactions_business_date}(기본 정렬)와 줄 조건의 {@code ix_ledger_entries_product_id}·{@code location_id}·{@code
  * equipment_id}, 상세의 줄은 {@code ix_ledger_entries_transaction_id}, 취소 표시는 {@code ix_ledger_entries_reversal_of_entry_id}.
  */
@@ -91,6 +93,13 @@ class JdbcInventoryQueries implements InventoryQueries {
                     "locationName", "l.location_name",
                     "quantity", "sum(b.quantity)"),
             "l.id");
+
+    static final SortColumns WAREHOUSE_SORT = new SortColumns(
+            Map.of(
+                    "warehouseCode", "w.warehouse_code",
+                    "warehouseName", "w.warehouse_name",
+                    "quantity", "coalesce(sum(b.quantity), 0)"),
+            "w.id");
 
     private static final String TRANSACTION_COLUMNS = """
             SELECT t.id, t.transaction_no, t.transaction_type, t.business_date, t.status, t.reason_code, t.reason,
@@ -288,6 +297,44 @@ class JdbcInventoryQueries implements InventoryQueries {
                                 conditionQuantities(rs),
                                 null,
                                 null))
+                        .list();
+        return new PageImpl<>(items, pageable, total);
+    }
+
+    @Override
+    public Page<WarehouseStockView> findStockByWarehouse(String keyword, Pageable pageable) {
+        String where = "WHERE w.deleted_at IS NULL\n";
+        Map<String, Object> params = new HashMap<>();
+        if (keyword != null) {
+            where +=
+                    "AND (w.warehouse_code ILIKE :pattern ESCAPE '\\' OR w.warehouse_name ILIKE :pattern ESCAPE '\\')\n";
+            params.put("pattern", "%" + escapeLike(keyword) + "%");
+        }
+        long total = jdbc.sql("SELECT count(*) FROM warehouse.warehouses w " + where)
+                .params(params)
+                .query(Long.class)
+                .single();
+        List<WarehouseStockView> items = total == 0
+                ? List.of()
+                : jdbc.sql("""
+                                SELECT w.id AS w_id, w.warehouse_code, w.warehouse_name, w.address, w.is_active,
+                                       coalesce(sum(b.quantity), 0) AS quantity,
+                                """ + CONDITION_SUMS + """
+                                FROM warehouse.warehouses w
+                                LEFT JOIN warehouse.locations l ON l.warehouse_id = w.id
+                                LEFT JOIN inventory.stock_balances b ON b.location_id = l.id
+                                """ + where + "GROUP BY w.id\n"
+                                + WAREHOUSE_SORT.orderBy(sortOr(pageable, "warehouseCode"))
+                                + " LIMIT :limit OFFSET :offset")
+                        .params(params)
+                        .param("limit", pageable.getPageSize())
+                        .param("offset", pageable.getOffset())
+                        .query((rs, n) -> new WarehouseStockView(
+                                warehouse(rs),
+                                rs.getString("address"),
+                                rs.getBoolean("is_active"),
+                                rs.getLong("quantity"),
+                                conditionQuantities(rs)))
                         .list();
         return new PageImpl<>(items, pageable, total);
     }
